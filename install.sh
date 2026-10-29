@@ -23,6 +23,19 @@ die(){ printf '\n  ✗ %s\n\n' "$*"; exit 1; }
 ask_yn(){ # question default(Y/N)
   local a; read -rp "  $1 [$( [ "$2" = Y ] && echo Y/n || echo y/N )] " a <&3; a=${a:-$2}; [[ "$a" =~ ^[Yy] ]]; }
 ask(){ local a; read -rp "  $1 [$2] " a <&3; echo "${a:-$2}"; }
+# ask_path question default allow_empty(0/1): keeps asking until it gets a full folder path
+ask_path(){
+  local q=$1 def=$2 empty=${3:-0} a hint
+  [[ "$def" == /* || ( -z "$def" && $empty = 1 ) ]] || def=$4
+  if [ -n "$def" ]; then hint="press Enter for $def"; else hint="press Enter to skip"; fi
+  while :; do
+    read -rp "  $q ($hint): " a <&3
+    a=${a:-$def}; a=${a/#\~/$HOME}; a=${a%/}
+    if [ -z "$a" ] && [ "$empty" = 1 ]; then echo ""; return; fi
+    if [[ "$a" == /* ]]; then echo "$a"; return; fi
+    echo "  That needs to be a folder path starting with / (for example /srv/media), not \"$a\"." >&2
+  done
+}
 port_used(){ ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1\$"; }
 free_port(){ local p=$1; while port_used "$p"; do p=$((p + 1)); done; echo "$p"; }
 setting(){ # name default: existing value from settings.env, else default
@@ -98,7 +111,7 @@ fi
 
 MEDIA_DIR=$(setting MEDIA_DIR /srv/media)
 if [[ " ${WANT[*]} " =~ (apollo|phantasos) ]]; then
-  MEDIA_DIR=$(ask "Where should your music and films live?" "$MEDIA_DIR")
+  MEDIA_DIR=$(ask_path "Folder for your music and films" "$MEDIA_DIR" 0 /srv/media)
 fi
 
 ODYSSEUS_URL=$(setting ODYSSEUS_URL "$ODYSSEUS_URL_DEFAULT"); ODYSSEUS_DIR=$(setting ODYSSEUS_DIR "")
@@ -114,7 +127,7 @@ if [ $DO_BACKUP = 1 ]; then
   echo
   echo "  Backups can go to a folder on a second drive (internal or USB). Drives I can see:"
   lsblk -rno MOUNTPOINT,SIZE,LABEL 2>/dev/null | awk '$1 ~ /^\/(media|mnt|run\/media)/ {printf "     %s  (%s %s)\n", $1, $2, $3}' || true
-  BACKUP_DIR=$(ask "Folder for backups (leave empty for cloud only)" "$BACKUP_DIR")
+  BACKUP_DIR=$(ask_path "Folder for backups, or leave empty for cloud only" "$BACKUP_DIR" 1 "")
 fi
 
 # ---------- 3. settings ----------
