@@ -57,6 +57,9 @@ header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-be
 .apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 /* extras: a slim rail on the left (desktop), a row of pills under the tiles (phone) */
 #app{padding-left:88px}
+#app.noextras{padding-left:0}
+.nofilms #cwSec,.nofilms #newFilmSec,.nomusic #newMusicSec{display:none !important}
+.app-tile.suggest{opacity:.75;border-style:dashed}
 .extras{position:fixed;z-index:5;left:0;top:0;bottom:0;width:88px;padding:max(24px,env(safe-area-inset-top)) 0 24px;border-right:1px solid var(--line-soft);background:var(--raised);display:flex;flex-direction:column;align-items:center;gap:6px}
 .extras h3{font-size:10px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:2px 0 8px}
 .ex{position:relative;width:72px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 4px;border-radius:14px;color:var(--soft);font-size:11px;text-align:center}
@@ -326,7 +329,7 @@ footer button{color:var(--muted);text-decoration:underline}
       </aside>
     </div>
 
-    <footer><span>Olympus 1.5 · <span id="where"></span></span><button id="logout">Sign out of Olympus</button></footer>
+    <footer><span>Mytheon 0.1 · Olympus · <span id="where"></span></span><button id="logout">Sign out of Olympus</button></footer>
   </div>
 </div>
 
@@ -341,6 +344,7 @@ footer button{color:var(--muted);text-decoration:underline}
 
 <div class="toast" id="toast" role="status"></div>
 
+<script src="/config.js"></script>
 <script>
 (() => {
 'use strict';
@@ -383,16 +387,33 @@ const TICKS = 10000000;
 /* ---------- where each app lives ---------- */
 const host = location.hostname;
 const viaTailscale = host.endsWith('.ts.net');
-const APPS = {
-  odysseus: viaTailscale ? `https://${host}:10000` : `http://${host}:7011`,
-  apollo: viaTailscale ? `https://${host}` : `http://${host}:8090`,
-  phantasos: viaTailscale ? `https://${host}:8443` : `http://${host}:8095`,
-  cerberus: viaTailscale ? `https://${host}:7443` : `http://${host}:8222`,
-};
+// Which apps this install has, and their ports, come from /config.js (written by the server from the installer's settings).
+const CFG = window.MYTHEON || { apps: ['apollo', 'phantasos', 'chrysos', 'cerberus', 'odysseus'],
+  local: { odysseus: 7011, apollo: 8090, phantasos: 8095, cerberus: 8222, budget: 5006, investments: 3333 },
+  ts: { odysseus: 10000, apollo: 443, phantasos: 8443, cerberus: 7443, budget: 5443, investments: 3443 }, tsHost: null, odysseusInfo: '' };
+const has = (a) => CFG.apps.includes(a);
+const tsUrl = (h, k) => `https://${h}${CFG.ts[k] === 443 ? '' : ':' + CFG.ts[k]}`;
+const appUrl = (k) => viaTailscale ? tsUrl(host, k) : `http://${host}:${CFG.local[k]}`;
+// Bitwarden and the money apps need https, so they always use the Tailscale address when there is one.
+const secureUrl = (k) => viaTailscale ? tsUrl(host, k) : CFG.tsHost ? tsUrl(CFG.tsHost, k) : appUrl(k);
+const APPS = { odysseus: appUrl('odysseus'), apollo: appUrl('apollo'), phantasos: appUrl('phantasos'),
+  cerberus: secureUrl('cerberus'), budget: secureUrl('budget'), investments: secureUrl('investments') };
 $('#where').textContent = viaTailscale ? 'via Tailscale' : 'on this PC';
-for (const k of Object.keys(APPS)) $('#t-' + k).href = APPS[k] + '/';
-$('#t-budget').href = `http://${host}:5006/`; $('#t-investments').href = `http://${host}:3333/`;
-fetch('/api/links').then(r => r.json()).then(l => { for (const k of ['cerberus', 'budget', 'investments']) if (l[k]) $('#t-' + k).href = l[k]; }).catch(() => {});
+for (const k of Object.keys(APPS)) { const el = $('#t-' + k); if (el) el.href = APPS[k] + '/'; }
+// Hide what isn't installed. Odysseus is recommended, never installed by Mytheon: show a link to it instead.
+const hide = (el) => el && el.classList.add('hidden');
+if (!has('apollo')) hide($('#t-apollo'));
+if (!has('phantasos')) hide($('#t-phantasos'));
+if (!has('odysseus')) {
+  const t = $('#t-odysseus');
+  if (CFG.odysseusInfo) { t.href = CFG.odysseusInfo; t.classList.add('suggest'); t.querySelector('.st').textContent = 'Not installed'; t.querySelector('.live span').textContent = 'Recommended AI workspace. Tap to learn more.'; }
+  else hide(t);
+}
+if (!has('cerberus')) hide($('#t-cerberus'));
+if (!has('chrysos')) hide($('#x-chrysos').closest('.exg'));
+if (!has('phantasos')) document.body.classList.add('nofilms');
+if (!has('apollo')) document.body.classList.add('nomusic');
+if (!has('cerberus') && !has('chrysos')) { hide(document.querySelector('.extras')); $('#app').classList.add('noextras'); }
 const moneyBtn = $('#x-chrysos'), moneyMenu = $('#moneyMenu');
 const setMoney = (open) => { moneyMenu.classList.toggle('hidden', !open); moneyBtn.setAttribute('aria-expanded', open); };
 moneyBtn.addEventListener('click', (e) => { e.stopPropagation(); setMoney(moneyMenu.classList.contains('hidden')); });
@@ -513,24 +534,24 @@ const SVC_NAMES = { odysseus: 'Odysseus', apollo: 'Apollo', phantasos: 'Phantaso
 async function loadStatus(){
   let s;
   try { s = await (await fetch('/api/status')).json(); } catch { return; }
-  {
+  if (has('chrysos')) {
     const b = s.budget && s.budget.up, i = s.investments && s.investments.up;
     $('#x-chrysos .dot').className = 'dot ' + (b && i ? 'up' : b || i ? 'warn' : 'down');
     $('#t-budget .dot').className = 'dot ' + (b ? 'up' : 'down');
     $('#t-investments .dot').className = 'dot ' + (i ? 'up' : 'down');
   }
-  for (const k of ['cerberus']) {
+  for (const k of ['cerberus'].filter(has)) {
     const t = $('#t-' + k); const up = s[k] && s[k].up;
     t.querySelector('.dot').className = 'dot ' + (up ? 'up' : 'down');
     t.querySelector('.st').textContent = 'Passwords · ' + (up ? 'running' : 'not running');
   }
-  for (const k of ['odysseus', 'apollo', 'phantasos']) {
+  for (const k of ['odysseus', 'apollo', 'phantasos'].filter(has)) {
     const t = $('#t-' + k); const engine = k === 'apollo' ? s.navidrome : k === 'phantasos' ? s.jellyfin : null;
     const up = s[k] && s[k].up && (!engine || engine.up);
     t.querySelector('.dot').className = 'dot ' + (up ? 'up' : 'down');
     t.querySelector('.st').textContent = up ? 'Running' : (s[k] && s[k].up ? `${k === 'apollo' ? 'Navidrome' : 'Jellyfin'} is down` : 'Not running');
   }
-  $('#svc').innerHTML = Object.entries(SVC_NAMES).map(([k, n]) => `<div><span class="dot ${s[k] && s[k].up ? 'up' : 'down'}"></span><span class="n">${esc(n)}</span><span class="ms">${s[k] && s[k].up ? s[k].ms + ' ms' : 'down'}</span></div>`).join('');
+  $('#svc').innerHTML = Object.entries(SVC_NAMES).filter(([k]) => k in s).map(([k, n]) => `<div><span class="dot ${s[k] && s[k].up ? 'up' : 'down'}"></span><span class="n">${esc(n)}</span><span class="ms">${s[k] && s[k].up ? s[k].ms + ' ms' : 'down'}</span></div>`).join('');
 }
 
 /* ---------- the PC ---------- */
@@ -677,15 +698,15 @@ async function loadFresh(){
 function paintChips(){
   const r = resumeItems[0];
   const chips = [
-    `<a class="chip" href="${APPS.apollo}/#/go/shuffle" target="_blank" rel="noopener">${icon('shuffle')}<span>Shuffle my music</span></a>`,
-    `<a class="chip" href="${APPS.apollo}/#/liked" target="_blank" rel="noopener">${icon('heart')}<span>Liked songs</span></a>`,
-    r ? `<a class="chip" href="${APPS.phantasos}/#/play/${encodeURIComponent(r.Id)}" target="_blank" rel="noopener">${icon('play')}<span>Resume ${esc(r.Type === 'Episode' ? r.SeriesName : r.Name)}</span></a>` : '',
-    `<a class="chip" href="${APPS.phantasos}/#/downloads" target="_blank" rel="noopener">${icon('dl')}<span>Film downloads</span></a>`,
-    `<a class="chip" href="${APPS.odysseus}/" target="_blank" rel="noopener">${icon('chat')}<span>Ask Odysseus</span></a>`,
-    `<button class="chip" id="scanBtn">${icon('scan')}<span>Scan for new media</span></button>`,
+    has('apollo') ? `<a class="chip" href="${APPS.apollo}/#/go/shuffle" target="_blank" rel="noopener">${icon('shuffle')}<span>Shuffle my music</span></a>` : '',
+    has('apollo') ? `<a class="chip" href="${APPS.apollo}/#/liked" target="_blank" rel="noopener">${icon('heart')}<span>Liked songs</span></a>` : '',
+    has('phantasos') && r ? `<a class="chip" href="${APPS.phantasos}/#/play/${encodeURIComponent(r.Id)}" target="_blank" rel="noopener">${icon('play')}<span>Resume ${esc(r.Type === 'Episode' ? r.SeriesName : r.Name)}</span></a>` : '',
+    has('phantasos') ? `<a class="chip" href="${APPS.phantasos}/#/downloads" target="_blank" rel="noopener">${icon('dl')}<span>Film downloads</span></a>` : '',
+    has('odysseus') ? `<a class="chip" href="${APPS.odysseus}/" target="_blank" rel="noopener">${icon('chat')}<span>Ask Odysseus</span></a>` : '',
+    has('apollo') || has('phantasos') ? `<button class="chip" id="scanBtn">${icon('scan')}<span>Scan for new media</span></button>` : '',
   ];
   $('#chips').innerHTML = chips.join('');
-  $('#scanBtn').onclick = async () => {
+  if ($('#scanBtn')) $('#scanBtn').onclick = async () => {
     const done = [];
     if (nav) { try { await navApi('startScan'); done.push('music'); } catch {} }
     if (jfa) { try { await jf('/Library/Refresh', { method: 'POST' }); done.push('films'); } catch {} }

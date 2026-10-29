@@ -34,19 +34,36 @@ BACKENDS = {
     "/nav/": os.environ.get("NAVIDROME_URL", "http://127.0.0.1:4533").rstrip("/"),
     "/jf/": os.environ.get("JELLYFIN_URL", "http://127.0.0.1:8096").rstrip("/"),
 }
-SERVICES = {
-    "odysseus": os.environ.get("ODYSSEUS_URL", "http://127.0.0.1:7011"),
-    "apollo": os.environ.get("APOLLO_URL", "http://127.0.0.1:8090"),
-    "phantasos": os.environ.get("PHANTASOS_URL", "http://127.0.0.1:8095"),
-    "cerberus": os.environ.get("CERBERUS_URL", "http://127.0.0.1:8222").rstrip("/") + "/alive",
-    "budget": os.environ.get("BUDGET_URL", "http://127.0.0.1:5006").rstrip("/") + "/",
-    "investments": os.environ.get("INVESTMENTS_URL", "http://127.0.0.1:3333").rstrip("/") + "/api/v1/health",
-    "navidrome": BACKENDS["/nav/"] + "/ping",
-    "jellyfin": BACKENDS["/jf/"] + "/System/Info/Public",
+# Which apps this install has (set by the Mytheon installer). Odysseus is only listed when it was found.
+APPS = [a for a in os.environ.get("MYTHEON_APPS", "apollo,phantasos,chrysos,cerberus,odysseus").split(",") if a]
+URLS = {
+    "odysseus": os.environ.get("ODYSSEUS_URL", "http://127.0.0.1:7011").rstrip("/"),
+    "apollo": os.environ.get("APOLLO_URL", "http://127.0.0.1:8090").rstrip("/"),
+    "phantasos": os.environ.get("PHANTASOS_URL", "http://127.0.0.1:8095").rstrip("/"),
+    "cerberus": os.environ.get("CERBERUS_URL", "http://127.0.0.1:8222").rstrip("/"),
+    "budget": os.environ.get("BUDGET_URL", "http://127.0.0.1:5006").rstrip("/"),
+    "investments": os.environ.get("INVESTMENTS_URL", "http://127.0.0.1:3333").rstrip("/"),
 }
+# Tailscale https ports for each app (443 = no port in the address)
+TS_PORTS = {k: int(os.environ.get(f"TS_{k.upper()}", d)) for k, d in
+            {"olympus": 9443, "odysseus": 10000, "apollo": 443, "phantasos": 8443, "cerberus": 7443,
+             "budget": 5443, "investments": 3443}.items()}
+_all_services = {
+    "odysseus": URLS["odysseus"],
+    "apollo": URLS["apollo"],
+    "navidrome": BACKENDS["/nav/"] + "/ping",
+    "phantasos": URLS["phantasos"],
+    "jellyfin": BACKENDS["/jf/"] + "/System/Info/Public",
+    "cerberus": URLS["cerberus"] + "/alive",
+    "budget": URLS["budget"] + "/",
+    "investments": URLS["investments"] + "/api/v1/health",
+}
+_needs = {"odysseus": "odysseus", "apollo": "apollo", "navidrome": "apollo", "phantasos": "phantasos",
+          "jellyfin": "phantasos", "cerberus": "cerberus", "budget": "chrysos", "investments": "chrysos"}
+SERVICES = {k: v for k, v in _all_services.items() if _needs[k] in APPS}   # only check what's installed
+ODYSSEUS_INFO = os.environ.get("ODYSSEUS_INFO", "")
 NTFY_URL = os.environ.get("NTFY_URL", "http://127.0.0.1:8091").rstrip("/")
-NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "olympus")
-CERBERUS_TS_PORT = os.environ.get("CERBERUS_TS_PORT", "7443")
+NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "mytheon")
 _ts_host = {"name": None, "at": 0}
 
 
@@ -62,7 +79,7 @@ def ts_host():
     return _ts_host["name"]
 
 
-BACKUP_STATUS = os.environ.get("BACKUP_STATUS", "/var/lib/homelab-backup/status.json")
+BACKUP_STATUS = os.environ.get("BACKUP_STATUS", "/var/lib/mytheon-backup/status.json")
 NTFY_TOKEN = os.environ.get("NTFY_TOKEN", "")
 NICE = {"odysseus": "Odysseus", "apollo": "Apollo", "phantasos": "Phantasos", "cerberus": "Cerberus (passwords)", "budget": "Chrysos budget", "investments": "Chrysos investments", "navidrome": "Navidrome (music library)", "jellyfin": "Jellyfin (film library)"}
 HOP_BY_HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
@@ -341,14 +358,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json(chrysos_balances())
             except Exception as e:
                 return self._json({"setup": True, "error": str(e)[:200]})
-        if self.path == "/api/links":
-            h = ts_host()
-            # Bitwarden only works over https, so Cerberus always opens on its Tailscale address.
-            return self._json({
-                "cerberus": f"https://{h}:{CERBERUS_TS_PORT}/" if h else None,
-                "budget": f"https://{h}:5443/" if h else None,
-                "investments": f"https://{h}:3443/" if h else None,
-            })
+        if self.path == "/config.js":
+            # Loaded by the page before anything else: which apps exist and where they live.
+            cfg = {"apps": APPS, "local": {k: int(u.rsplit(":", 1)[1]) for k, u in URLS.items() if u.rsplit(":", 1)[-1].isdigit()},
+                   "ts": TS_PORTS, "tsHost": ts_host(), "odysseusInfo": ODYSSEUS_INFO}
+            body = ("window.MYTHEON = " + json.dumps(cfg) + ";").encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            super().end_headers()
+            self.wfile.write(body)
+            return
         if self.path == "/api/backup":
             try:
                 with open(BACKUP_STATUS) as f:

@@ -1,5 +1,5 @@
 /* Olympus service worker: keeps the page itself on the phone so it opens instantly. */
-const SHELL = 'olympus-shell-1.5';
+const SHELL = 'mytheon-olympus-0.1';
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(['/', '/manifest.webmanifest', '/icon-192.png'])).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil((async () => { for (const k of await caches.keys()) if (k !== SHELL) await caches.delete(k); await self.clients.claim(); })()); });
 self.addEventListener('fetch', (e) => {
