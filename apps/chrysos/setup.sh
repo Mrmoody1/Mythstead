@@ -98,7 +98,9 @@ EOF
 sudo sed -i "s/__PB__/$PB/; s/__PI__/$PI/" "$DIR/docker-compose.yml"
 
 say "Downloading and starting (first time takes a few minutes)"
-(cd "$DIR" && sudo docker compose up -d --pull always --force-recreate 2>&1 | grep -vE 'Pulling fs|Waiting|Download|Extracting|Verifying|Pull complete|Already exists' | tail -n 8)
+OUT=$(cd "$DIR" && sudo docker compose up -d --pull always --force-recreate 2>&1) \
+  || { echo "$OUT" | tail -n 15; echo "✗ Docker couldn't start the money apps (see above)."; exit 1; }
+echo "$OUT" | grep -vE 'Pulling fs|Waiting|Download|Extracting|Verifying|Pull complete|Already exists' | tail -n 8 || true
 
 wait_for(){ # name url tries
   printf 'Waiting for %s' "$1"

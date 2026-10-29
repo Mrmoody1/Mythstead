@@ -1,7 +1,7 @@
-__pycache__/
 *.pyc
 .DS_Store
 /dist/
-plutus.json
+__pycache__/
 chrysos.json
+plutus.json
 settings.env

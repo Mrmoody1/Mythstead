@@ -21,7 +21,7 @@ command -v systemctl >/dev/null || { echo "This installer needs systemd (Ubuntu,
 
 # ---------- port: keep the one already in use by Apollo, else 8090 or the next free one ----------
 EXISTING=$(grep -oP 'APOLLO_PORT=\K[0-9]+' /etc/systemd/system/apollo.service 2>/dev/null || true)
-if [ -n "$EXISTING" ] && [ -z "$APOLLO_PORT" ]; then PORT=$EXISTING
+if [ -n "$EXISTING" ] && { [ -z "$APOLLO_PORT" ] || [ "$APOLLO_PORT" = "$EXISTING" ]; }; then PORT=$EXISTING
 else
   PORT="${APOLLO_PORT:-8090}"
   while ss -ltn | awk '{print $4}' | grep -qE "[:.]$PORT\$"; do PORT=$((PORT + 1)); done

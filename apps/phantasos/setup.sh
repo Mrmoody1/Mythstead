@@ -48,7 +48,7 @@ chmod 755 "$MEDIA_DIR" "$MEDIA_DIR/movies" "$MEDIA_DIR/shows"
 # ---------- 3. Phantasos service ----------
 # keep the port Phantasos already uses; otherwise 8095 or the next free one
 EXISTING=$(grep -oP 'PHANTASOS_PORT=\K[0-9]+' /etc/systemd/system/phantasos.service 2>/dev/null || true)
-if [ -n "$EXISTING" ] && [ -z "$PHANTASOS_PORT" ]; then PORT=$EXISTING
+if [ -n "$EXISTING" ] && { [ -z "$PHANTASOS_PORT" ] || [ "$PHANTASOS_PORT" = "$EXISTING" ]; }; then PORT=$EXISTING
 else
   PORT="${PHANTASOS_PORT:-8095}"
   while ss -ltn | awk '{print $4}' | grep -qE "[:.]$PORT\$"; do PORT=$((PORT + 1)); done

@@ -1,0 +1,262 @@
+#!/usr/bin/env bash
+# ┌──────────────────────────────────────────────────────────────┐
+# │  Mytheon installer: your own Olympus at home                 │
+# │  Run from the unzipped download, as yourself (not sudo):     │
+# │      bash install.sh                                         │
+# │  Safe to run again: it keeps your settings and data.         │
+# └──────────────────────────────────────────────────────────────┘
+set -euo pipefail
+
+SRC="$(cd "$(dirname "$0")" && pwd)"
+. "$SRC/mytheon.conf"
+DEST="$HOME/mytheon"                 # where Mytheon lives once installed
+SDIR="$HOME/.mytheon"; SETTINGS="$SDIR/settings.env"
+LOG="$SDIR/install.log"
+TTY="${MYTHEON_TTY:-/dev/tty}"      # where answers come from (a file, for automated tests)
+
+# ---------- look ----------
+C=$'\033[38;2;224;128;95m'; B=$'\033[1m'; D=$'\033[2m'; R=$'\033[0m'
+say(){ printf '\n%s▸ %s%s\n' "$C" "$*" "$R"; }
+ok(){ printf '  %s✓%s %s\n' "$C" "$R" "$*"; }
+warn(){ printf '  ⚠ %s\n' "$*"; }
+die(){ printf '\n  ✗ %s\n\n' "$*"; exit 1; }
+ask_yn(){ # question default(Y/N)
+  local a; read -rp "  $1 [$( [ "$2" = Y ] && echo Y/n || echo y/N )] " a <&3; a=${a:-$2}; [[ "$a" =~ ^[Yy] ]]; }
+ask(){ local a; read -rp "  $1 [$2] " a <&3; echo "${a:-$2}"; }
+port_used(){ ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1\$"; }
+free_port(){ local p=$1; while port_used "$p"; do p=$((p + 1)); done; echo "$p"; }
+setting(){ # name default: existing value from settings.env, else default
+  local v; v=$(grep -E "^$1=" "$SETTINGS" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"') || true; echo "${v:-$2}"; }
+
+exec 3<"$TTY"
+clear || true
+cat <<EOF
+
+  ${C}${B}${PRODUCT_NAME}${R}  ${D}${PRODUCT_TAGLINE} · v${MYTHEON_VERSION}${R}
+
+  This sets up your own music, films, money and password apps on this PC,
+  with ${HOME_NAME} as the home screen, reachable from your phone anywhere.
+
+  It installs free open-source apps from their official sources
+  (Navidrome, Jellyfin, Vaultwarden, Ghostfolio, Actual Budget, ntfy, Tailscale, Docker)
+  and changes some system settings. Read CREDITS.md and LICENSE.txt first.
+
+EOF
+ask_yn "Carry on?" Y || exit 0
+
+# ---------- 1. checks ----------
+say "Checking this PC"
+[ "$(id -u)" != 0 ] || die "Run this as yourself, not with sudo. It will ask for your password when it needs it."
+OS_IDS=$(. /etc/os-release; echo " ${ID:-} ${ID_LIKE:-} "); OS_NAME=$(. /etc/os-release; echo "${PRETTY_NAME:-unknown}")
+[[ "$OS_IDS" =~ (ubuntu|debian) ]] || die "Mytheon needs Ubuntu, Linux Mint or Debian (this is $OS_NAME)."
+ARCH=$(dpkg --print-architecture); [[ "$ARCH" =~ ^(amd64|arm64)$ ]] || die "Mytheon needs a 64-bit PC (this is $ARCH)."
+command -v systemctl >/dev/null || die "Mytheon needs systemd."
+FREE_GB=$(df -BG --output=avail "$HOME" | tail -1 | tr -dc 0-9); [ "${FREE_GB:-0}" -ge 10 ] || die "Needs at least 10 GB free (you have ${FREE_GB} GB)."
+ok "$OS_NAME, ${ARCH}, ${FREE_GB} GB free"
+sudo -v || die "Mytheon needs your password for installing."
+mkdir -p "$SDIR"; touch "$LOG"; chmod 700 "$SDIR"
+
+say "Installing the basics (curl, python3, rsync, qrencode)"
+sudo apt-get update -qq >>"$LOG" 2>&1
+sudo apt-get install -y -qq curl ca-certificates python3 rsync qrencode iproute2 unzip >>"$LOG" 2>&1 || die "apt couldn't install the basics. See $LOG"
+ok "Done"
+
+if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
+  say "Installing Docker (runs the password and money apps)"
+  sudo apt-get install -y -qq docker.io docker-compose-v2 >>"$LOG" 2>&1 \
+    || sudo apt-get install -y -qq docker.io docker-compose-plugin >>"$LOG" 2>&1 \
+    || die "Couldn't install Docker from your system's packages. See $LOG"
+  sudo systemctl enable --now docker >>"$LOG" 2>&1
+  sudo usermod -aG docker "$USER"
+fi
+ok "Docker $(docker --version 2>/dev/null | grep -oP '[0-9.]+' | head -1)"
+
+if ! command -v tailscale >/dev/null; then
+  say "Installing Tailscale (lets your phone reach this PC from anywhere, free)"
+  curl -fsSL https://tailscale.com/install.sh | sh >>"$LOG" 2>&1 || die "Tailscale didn't install. See $LOG"
+fi
+if ! tailscale status >/dev/null 2>&1; then
+  say "Sign in to Tailscale"
+  echo "  A link will appear. Open it, sign in (free account), then come back here."
+  sudo tailscale up
+fi
+TS_HOST=$(tailscale status --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
+ok "Tailscale: $TS_HOST"
+
+# ---------- 2. questions ----------
+say "Which apps do you want?"
+WANT=()
+ask_yn "${MUSIC_NAME}: music, like Spotify, for the music you own" Y && WANT+=(apollo)
+ask_yn "${FILMS_NAME}: films and shows, like Netflix, for your own films" Y && WANT+=(phantasos)
+ask_yn "${PASSWORDS_NAME}: password manager (works with the Bitwarden apps)" Y && WANT+=(cerberus)
+ask_yn "${MONEY_NAME}: budget and investments tracker" Y && WANT+=(chrysos)
+DO_BACKUP=0; ask_yn "Nightly encrypted backups (to a second drive and/or free Koofr cloud)" Y && DO_BACKUP=1
+[ ${#WANT[@]} -gt 0 ] || die "Nothing chosen. Run again and pick at least one app."
+if [[ ! " ${WANT[*]} " =~ (apollo|phantasos) ]]; then
+  warn "${HOME_NAME} signs in with your music or films account, so it's skipped without ${MUSIC_NAME} or ${FILMS_NAME}."
+fi
+
+MEDIA_DIR=$(setting MEDIA_DIR /srv/media)
+if [[ " ${WANT[*]} " =~ (apollo|phantasos) ]]; then
+  MEDIA_DIR=$(ask "Where should your music and films live?" "$MEDIA_DIR")
+fi
+
+ODYSSEUS_URL=$(setting ODYSSEUS_URL "$ODYSSEUS_URL_DEFAULT"); ODYSSEUS_DIR=$(setting ODYSSEUS_DIR "")
+HAVE_ODYSSEUS=0
+if curl -fs -m 3 -o /dev/null "$ODYSSEUS_URL" 2>/dev/null; then
+  HAVE_ODYSSEUS=1
+  [ -n "$ODYSSEUS_DIR" ] || ODYSSEUS_DIR=$(docker inspect odysseus-odysseus-1 --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' 2>/dev/null || true)
+  ok "Found Odysseus at $ODYSSEUS_URL. ${HOME_NAME} will link to it."
+fi
+
+BACKUP_DIR=$(setting BACKUP_DIR "")
+if [ $DO_BACKUP = 1 ]; then
+  echo
+  echo "  Backups can go to a folder on a second drive (internal or USB). Drives I can see:"
+  lsblk -rno MOUNTPOINT,SIZE,LABEL 2>/dev/null | awk '$1 ~ /^\/(media|mnt|run\/media)/ {printf "     %s  (%s %s)\n", $1, $2, $3}' || true
+  BACKUP_DIR=$(ask "Folder for backups (leave empty for cloud only)" "$BACKUP_DIR")
+fi
+
+# ---------- 3. settings ----------
+say "Saving settings"
+P_OLY=$(setting PORT_OLYMPUS "$(free_port $PORT_OLYMPUS)")
+P_APO=$(setting PORT_APOLLO "$(free_port $PORT_APOLLO)")
+P_PHA=$(setting PORT_PHANTASOS "$(free_port $PORT_PHANTASOS)")
+P_CER=$(setting PORT_CERBERUS "$(free_port $PORT_CERBERUS)")
+P_BUD=$(setting PORT_BUDGET "$(free_port $PORT_BUDGET)")
+P_INV=$(setting PORT_INVESTMENTS "$(free_port $PORT_INVESTMENTS)")
+TOPIC=$(setting NTFY_TOPIC "mytheon-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')")   # private: only you know it
+APPS_LIST=$(IFS=,; echo "${WANT[*]}")$( [ $HAVE_ODYSSEUS = 1 ] && echo ",odysseus" || true )
+
+write_settings(){
+cat > "$SETTINGS" <<EOF
+# Mytheon settings, written by the installer. Safe to read; change with care, then:
+#   sudo systemctl restart olympus
+MYTHEON_VERSION=$MYTHEON_VERSION
+MYTHEON_APPS=$APPS_LIST
+MEDIA_DIR=$MEDIA_DIR
+OLYMPUS_PORT=$P_OLY
+PORT_OLYMPUS=$P_OLY
+PORT_APOLLO=$P_APO
+PORT_PHANTASOS=$P_PHA
+PORT_CERBERUS=$P_CER
+PORT_BUDGET=$P_BUD
+PORT_INVESTMENTS=$P_INV
+PORT_NTFY=${PORT_NTFY_FINAL:-$(setting PORT_NTFY $PORT_NTFY)}
+APOLLO_URL=http://127.0.0.1:$P_APO
+PHANTASOS_URL=http://127.0.0.1:$P_PHA
+CERBERUS_URL=http://127.0.0.1:$P_CER
+BUDGET_URL=http://127.0.0.1:$P_BUD
+INVESTMENTS_URL=http://127.0.0.1:$P_INV
+NAVIDROME_URL=http://127.0.0.1:$PORT_NAVIDROME
+JELLYFIN_URL=http://127.0.0.1:$PORT_JELLYFIN
+ODYSSEUS_URL=$ODYSSEUS_URL
+ODYSSEUS_DIR=$ODYSSEUS_DIR
+ODYSSEUS_INFO=$ODYSSEUS_INFO
+TS_HOST=$TS_HOST
+TS_OLYMPUS=$TS_OLYMPUS
+TS_APOLLO=$TS_APOLLO
+TS_PHANTASOS=$TS_PHANTASOS
+TS_CERBERUS=$TS_CERBERUS
+TS_BUDGET=$TS_BUDGET
+TS_INVESTMENTS=$TS_INVESTMENTS
+TS_NTFY=$TS_NTFY
+NTFY_URL=${NTFY_URL_FINAL:-$(setting NTFY_URL http://127.0.0.1:$PORT_NTFY)}
+NTFY_TOPIC=$TOPIC
+NTFY_PHONE=${NTFY_PHONE_FINAL:-$(setting NTFY_PHONE "")}
+BACKUP_DIR=$BACKUP_DIR
+BACKUP_STATUS=/var/lib/mytheon-backup/status.json
+CHRYSOS_CONF=$DEST/apps/olympus/chrysos.json
+EOF
+chmod 600 "$SETTINGS"
+}
+write_settings
+ok "$SETTINGS"
+
+say "Copying ${PRODUCT_NAME} to $DEST"
+if [ "$SRC" != "$DEST" ]; then
+  mkdir -p "$DEST"
+  rsync -a --delete --exclude 'apps/olympus/chrysos.json' --exclude '__pycache__' "$SRC/" "$DEST/"
+fi
+find "$DEST" -name '*.sh' -exec chmod +x {} +
+ok "Done"
+
+export MYTHEON=1 MEDIA_DIR MYTHEON_SETTINGS="$SETTINGS"
+set -a; . "$SETTINGS"; set +a
+RESULT=$(mktemp)
+run_app(){ # name, script
+  say "Setting up $1"
+  : > "$RESULT"
+  MYTHEON_RESULT="$RESULT" bash "$2" 2>&1 | tee -a "$LOG" || die "$1 didn't finish. See $LOG"
+}
+
+# ---------- 4. phone alerts ----------
+MYTHEON_RESULT="$RESULT" bash "$DEST/apps/ntfy/setup.sh" 2>&1 | tee -a "$LOG"
+NTFY_URL_FINAL=$(grep -oP '^NTFY_URL=\K.*' "$RESULT" || true); NTFY_PHONE_FINAL=$(grep -oP '^NTFY_PHONE=\K.*' "$RESULT" || true)
+PORT_NTFY_FINAL=$(grep -oP '^PORT_NTFY=\K.*' "$RESULT" || true)
+write_settings; set -a; . "$SETTINGS"; set +a
+
+# ---------- 5. the apps ----------
+[[ " ${WANT[*]} " =~ " apollo " ]]    && APOLLO_PORT=$P_APO run_app "$MUSIC_NAME (music)" "$DEST/apps/apollo/setup.sh"
+[[ " ${WANT[*]} " =~ " phantasos " ]] && PHANTASOS_PORT=$P_PHA run_app "$FILMS_NAME (films)" "$DEST/apps/phantasos/setup.sh"
+if [[ " ${WANT[*]} " =~ " cerberus " ]]; then
+  say "Setting up $PASSWORDS_NAME (passwords)"
+  sg docker -c "bash '$DEST/apps/cerberus/setup.sh'" 2>&1 | tee -a "$LOG" || warn "$PASSWORDS_NAME didn't finish. See $LOG"
+fi
+if [[ " ${WANT[*]} " =~ " chrysos " ]]; then
+  say "Setting up $MONEY_NAME (money)"
+  sg docker -c "bash '$DEST/apps/chrysos/setup.sh'" 2>&1 | tee -a "$LOG" || warn "$MONEY_NAME didn't finish. See $LOG"
+fi
+if [[ " ${WANT[*]} " =~ (apollo|phantasos) ]]; then
+  run_app "$HOME_NAME (home screen)" "$DEST/apps/olympus/setup.sh"
+fi
+
+# ---------- 6. phone addresses ----------
+say "Making the apps reachable on your phone (Tailscale https)"
+serve(){ sudo tailscale serve --bg --https="$1" "$2" >>"$LOG" 2>&1 && ok "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")" || warn "Couldn't set up https on port $1. Is HTTPS turned on in your Tailscale admin page (DNS → HTTPS Certificates)?"; }
+[[ " ${WANT[*]} " =~ " apollo " ]]    && serve "$TS_APOLLO" "$P_APO"
+[[ " ${WANT[*]} " =~ " phantasos " ]] && serve "$TS_PHANTASOS" "$P_PHA"
+[[ " ${WANT[*]} " =~ (apollo|phantasos) ]] && serve "$TS_OLYMPUS" "$P_OLY"
+
+# ---------- 7. backups ----------
+if [ $DO_BACKUP = 1 ]; then
+  say "Setting up nightly backups"
+  sg docker -c "bash '$DEST/backup/setup.sh'" 2>&1 | tee -a "$LOG" || warn "Backups didn't finish. Run again later:  bash $DEST/backup/setup.sh"
+fi
+
+# ---------- 8. the mytheon command ----------
+sudo install -m 755 "$DEST/tools/mytheon" /usr/local/bin/mytheon
+
+# ---------- 9. welcome ----------
+U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
+{
+  echo "${PRODUCT_NAME} ${MYTHEON_VERSION}: ${PRODUCT_TAGLINE}"
+  echo "Installed $(date '+%d %b %Y'). Open these on any device with Tailscale switched on."
+  echo
+  [[ " ${WANT[*]} " =~ (apollo|phantasos) ]] && echo "  ${HOME_NAME} (start here)   $(U "$TS_OLYMPUS")"
+  [[ " ${WANT[*]} " =~ " apollo " ]]    && echo "  ${MUSIC_NAME} (music)        $(U "$TS_APOLLO")"
+  [[ " ${WANT[*]} " =~ " phantasos " ]] && echo "  ${FILMS_NAME} (films)     $(U "$TS_PHANTASOS")"
+  [[ " ${WANT[*]} " =~ " cerberus " ]]  && echo "  ${PASSWORDS_NAME} (passwords)  $(U "$TS_CERBERUS")"
+  [[ " ${WANT[*]} " =~ " chrysos " ]]   && echo "  ${MONEY_NAME} budget        $(U "$TS_BUDGET")" && echo "  ${MONEY_NAME} investments   $(U "$TS_INVESTMENTS")"
+  [ -n "${NTFY_PHONE:-}" ] && echo "  Phone alerts: install the ntfy app, add server ${NTFY_PHONE}, subscribe to topic: ${NTFY_TOPIC}"
+  echo
+  echo "First steps:"
+  [[ " ${WANT[*]} " =~ " apollo " ]]    && echo "  - Music: open http://localhost:$PORT_NAVIDROME on this PC, create your admin account, put music in $MEDIA_DIR/music"
+  [[ " ${WANT[*]} " =~ " phantasos " ]] && echo "  - Films: open http://localhost:$PORT_JELLYFIN, create your account, add libraries $MEDIA_DIR/movies and $MEDIA_DIR/shows"
+  [[ " ${WANT[*]} " =~ " cerberus " ]]  && echo "  - Passwords: create your account, then run:  mytheon cerberus-lock"
+  [[ " ${WANT[*]} " =~ " chrysos " ]]   && echo "  - Money: set a Budget password; in Investments click Get started and SAVE THE TOKEN"
+  echo "  - Write your passwords on the emergency kit (docs/emergency-kit.md). Never only on this PC."
+  echo
+  echo "Help any time:  mytheon help"
+} > "$DEST/WELCOME.txt"
+
+clear || true
+printf '\n  %s%s is ready.%s\n\n' "$C$B" "$PRODUCT_NAME" "$R"
+cat "$DEST/WELCOME.txt" | sed 's/^/  /'
+if [[ " ${WANT[*]} " =~ (apollo|phantasos) ]]; then
+  echo; echo "  Scan to open ${HOME_NAME} on your phone (Tailscale on):"
+  qrencode -t ANSIUTF8 -m 2 "$(U "$TS_OLYMPUS")" | sed 's/^/  /' || true
+fi
+echo; echo "  (Saved in $DEST/WELCOME.txt)"
+groups | grep -qw docker || echo "  Note: log out and back in once, so 'docker' works without sudo."
+echo

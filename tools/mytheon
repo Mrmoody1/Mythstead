@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# mytheon: everyday commands for your Mytheon install.  Run  mytheon help
+set -uo pipefail
+DEST="$HOME/mytheon"; SETTINGS="$HOME/.mytheon/settings.env"
+[ -f "$SETTINGS" ] || { echo "Mytheon isn't installed for this user (no $SETTINGS)."; exit 1; }
+set -a; . "$SETTINGS"; set +a
+. "$DEST/mytheon.conf"
+C=$'\033[38;2;224;128;95m'; R=$'\033[0m'
+has(){ [[ ",$MYTHEON_APPS," == *",$1,"* ]]; }
+u(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
+dot(){ if "$@" >/dev/null 2>&1; then printf '%s●%s' "$C" "$R"; else printf '○'; fi; }
+up_svc(){ systemctl is-active --quiet "$1"; }
+up_ctr(){ [ "$(sudo docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
+
+case "${1:-help}" in
+  status)
+    echo "${C}${PRODUCT_NAME} ${MYTHEON_VERSION}${R}  (● running  ○ stopped)"
+    has apollo || has phantasos && echo "  $(dot up_svc olympus) ${HOME_NAME}            $(u "$TS_OLYMPUS")"
+    has apollo    && echo "  $(dot up_svc apollo) ${MUSIC_NAME}             $(u "$TS_APOLLO")   $(dot up_svc navidrome) Navidrome"
+    has phantasos && echo "  $(dot up_svc phantasos) ${FILMS_NAME}          $(u "$TS_PHANTASOS")  $(dot up_svc jellyfin) Jellyfin"
+    has cerberus  && echo "  $(dot up_ctr cerberus) ${PASSWORDS_NAME}           $(u "$TS_CERBERUS")"
+    has chrysos   && echo "  $(dot up_ctr chrysos-actual) ${MONEY_NAME} budget      $(u "$TS_BUDGET")" \
+                  && echo "  $(dot up_ctr chrysos-ghostfolio) ${MONEY_NAME} investments $(u "$TS_INVESTMENTS")"
+    has odysseus  && echo "  $(dot curl -fs -m 3 -o /dev/null "$ODYSSEUS_URL") Odysseus (recommended, yours)"
+    echo "  $(dot curl -fs -m 3 -o /dev/null "$NTFY_URL/v1/health") Phone alerts    topic: $NTFY_TOPIC  ${NTFY_PHONE:+server: $NTFY_PHONE}"
+    if [ -f /var/lib/mytheon-backup/status.json ]; then
+      echo "  Last backup: $(python3 -c 'import json;d=json.load(open("/var/lib/mytheon-backup/status.json"));print(d.get("finished","?")[:16].replace("T"," "), "OK" if d.get("ok") else "PROBLEM")')"
+    fi ;;
+  addresses|welcome) cat "$DEST/WELCOME.txt" ;;
+  cerberus-lock) bash "$DEST/apps/cerberus/setup.sh" lock ;;
+  trading212) bash "$DEST/apps/chrysos/sync-setup.sh" "${@:2}" ;;
+  balances) bash "$DEST/apps/chrysos/sync-setup.sh" --olympus ;;
+  sync) sudo chrysos-sync "${@:2}" ;;
+  backup) sudo mytheon-backup "${@:2}" ;;
+  alert-test)
+    curl -fsS -H "Title: ${PRODUCT_NAME} test" -d "Phone alerts are working." "$NTFY_URL/$NTFY_TOPIC" >/dev/null && echo "Sent. Check your phone." || echo "Couldn't reach ntfy at $NTFY_URL" ;;
+  update)
+    ZIP="${2:-}"; [ -n "$ZIP" ] && [ -f "$ZIP" ] || { echo "Usage: mytheon update ~/Downloads/mytheon-x.y.z.zip"; exit 1; }
+    T=$(mktemp -d); unzip -q "$ZIP" -d "$T" || exit 1
+    NEW=$(dirname "$(find "$T" -maxdepth 2 -name install.sh | head -1)")
+    [ -f "$NEW/install.sh" ] || { echo "That zip doesn't look like a Mytheon download."; exit 1; }
+    echo "Updating to $(grep -oP '^MYTHEON_VERSION="\K[^"]+' "$NEW/mytheon.conf"). Your settings and data are kept."
+    bash "$NEW/install.sh"; rm -rf "$T" ;;
+  logs) journalctl -u "${2:-olympus}" -n 40 --no-pager 2>/dev/null || sudo docker logs --tail 40 "${2:-}" ;;
+  help|*)
+    cat <<EOF
+${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
+
+  mytheon status          what's running, and the addresses
+  mytheon addresses       the welcome sheet: addresses and first steps
+  mytheon alert-test      send a test alert to your phone
+  mytheon backup          back up now   (also: backup list | test | check)
+  mytheon cerberus-lock   close ${PASSWORDS_NAME} sign-ups once your account exists
+  mytheon trading212      connect Trading 212 to ${MONEY_NAME} investments
+  mytheon balances        turn on "Update balances" in ${HOME_NAME}
+  mytheon sync            sync Trading 212 now  (also: sync --dry-run | --repair)
+  mytheon update FILE     install a new version from its zip
+  mytheon logs [app]      recent log lines (olympus, apollo, phantasos, cerberus…)
+EOF
+    ;;
+esac

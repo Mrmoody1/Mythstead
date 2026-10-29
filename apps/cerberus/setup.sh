@@ -74,7 +74,7 @@ if [ "$SIGNUPS" = true ]; then
   echo "  1. Click 'Create account'. Pick a long master password you can remember."
   echo "     WRITE IT ON YOUR EMERGENCY KIT. It can't be reset — lose it and the vault is gone."
   echo "  2. Then close sign-ups so nobody else can make an account:"
-  echo "       bash $(readlink -f "$0") lock"
+  if [ -n "${MYTHEON:-}" ]; then echo "       mytheon cerberus-lock"; else echo "       bash $(readlink -f "$0") lock"; fi
 else
   echo "  Sign-ups are closed."
 fi

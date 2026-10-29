@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Builds the buyer's download:  dist/mytheon-<version>.zip
+# Contains everything a buyer needs, and none of the developer tools or git history.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$ROOT/mytheon.conf"
+NAME="mytheon-$MYTHEON_VERSION"
+OUT="$ROOT/dist"; STAGE=$(mktemp -d)
+mkdir -p "$OUT" "$STAGE/$NAME"
+(cd "$ROOT" && tar cf - --exclude=./.git --exclude=./dist --exclude=__pycache__ --exclude='*.pyc' \
+  --exclude=./tools/rebrand.py --exclude=./tools/build-release.sh --exclude=./apps/olympus/chrysos.json .) | (cd "$STAGE/$NAME" && tar xf -)
+find "$STAGE/$NAME" -name '*.sh' -exec chmod +x {} +
+chmod +x "$STAGE/$NAME/tools/mytheon"
+# sanity: no personal details may ship
+if grep -rniE "neil|mrmoody1@|tailcdc|no-neil|192\.168\.0\.102|2c:f0:5d|connorm|pm\.me" "$STAGE/$NAME" --exclude=hls.min.js -l; then
+  echo "✗ Personal details found in the files above. Not building."; rm -rf "$STAGE"; exit 1
+fi
+(cd "$STAGE" && rm -f "$OUT/$NAME.zip" && zip -qr "$OUT/$NAME.zip" "$NAME")
+rm -rf "$STAGE"
+echo "✓ $OUT/$NAME.zip ($(du -h "$OUT/$NAME.zip" | cut -f1))"
