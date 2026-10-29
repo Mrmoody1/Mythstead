@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # Home lab backups: restic to the HDD (everything) + Koofr (everything except films & shows).
-# Run as yourself (not sudo):   bash ~/olympus/backup/homelab-backup-setup.sh
-# Phone alerts go to $NTFY_URL (default http://127.0.0.1:8091/HomeLab).
+# Called by the Mytheon installer (or run by hand:  bash ~/mytheon/backup/setup.sh).
+# Reads ~/.mytheon/settings.env: BACKUP_DIR (a folder on another drive; empty = no local copy),
+# NTFY_URL / NTFY_TOPIC for phone alerts, ODYSSEUS_DIR if Odysseus is installed.
 # Safe to run again: it keeps your existing password, repos and Koofr login.
 set -euo pipefail
 
 if [ "$(id -u)" = 0 ]; then echo "Run this as yourself, without sudo."; exit 1; fi
 [ "$(uname -m)" = x86_64 ] || { echo "This script expects a 64-bit Intel/AMD PC."; exit 1; }
 ME_HOME="$HOME"
-CONF=/etc/homelab-backup
+CONF=/etc/mytheon-backup
 RESTIC_VER=0.17.3
 say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
 
+[ -f "$HOME/.mytheon/settings.env" ] && . "$HOME/.mytheon/settings.env"
 sudo -v
 
 # ---------------------------------------------------------------- 1. tools
@@ -34,7 +36,7 @@ fi
 # ---------------------------------------------------------------- 2. config + password
 say "Creating settings in $CONF"
 sudo install -d -m 700 "$CONF"
-sudo install -d -m 755 /var/lib/homelab-backup
+sudo install -d -m 755 /var/lib/mytheon-backup
 if ! sudo test -s "$CONF/restic-pass"; then
   python3 -c "import secrets;a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';s=''.join(secrets.choice(a) for _ in range(25));print('-'.join(s[i:i+5] for i in range(0,25,5)))" \
     | sudo tee "$CONF/restic-pass" >/dev/null
@@ -46,39 +48,42 @@ sudo test -f "$CONF/env" && KOOFR_ENABLED=$(sudo sh -c ". $CONF/env; echo \${KOO
 write_env(){
 sudo tee "$CONF/env" >/dev/null <<EOF
 HOME_DIR=$ME_HOME
-HDD_MOUNT=/mnt/backup
-HDD_REPO=/mnt/backup/restic
-KOOFR_REPO=rclone:koofr:homelab-backup
+HDD_MOUNT=${BACKUP_DIR:-}
+HDD_REPO=${BACKUP_DIR:+$BACKUP_DIR/mytheon-restic}
+KOOFR_REPO=rclone:koofr:mytheon-backup
 KOOFR_ENABLED=$KOOFR_ENABLED
-NTFY_URL=${NTFY_URL:-http://127.0.0.1:8091/HomeLab}
+NTFY_URL=${NTFY_URL:-http://127.0.0.1:8091}/${NTFY_TOPIC:-mytheon}
+ODYSSEUS_DIR=${ODYSSEUS_DIR:-}
 EOF
 sudo chmod 600 "$CONF/env"
 }
 write_env
 
 # ---------------------------------------------------------------- 3. the backup command
-say "Installing the homelab-backup command"
-sudo tee /usr/local/bin/homelab-backup >/dev/null <<'RUNNER'
+say "Installing the mytheon-backup command"
+sudo tee /usr/local/bin/mytheon-backup >/dev/null <<'RUNNER'
 #!/usr/bin/env bash
-# homelab-backup            run a backup now (HDD + Koofr)
-# homelab-backup list       show snapshots
-# homelab-backup test       restore a few files from each place and compare them
-# homelab-backup check      verify the backups aren't damaged
-# homelab-backup restore <hdd|koofr> <path> [snapshot]   restore a folder to /tmp/restore
+# mytheon-backup            run a backup now (HDD + Koofr)
+# mytheon-backup list       show snapshots
+# mytheon-backup test       restore a few files from each place and compare them
+# mytheon-backup check      verify the backups aren't damaged
+# mytheon-backup restore <hdd|koofr> <path> [snapshot]   restore a folder to /tmp/restore
 set -uo pipefail
 [ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
-CONF=/etc/homelab-backup
+CONF=/etc/mytheon-backup
 . "$CONF/env"
 export RESTIC_PASSWORD_FILE="$CONF/restic-pass" RCLONE_CONFIG="$CONF/rclone.conf"
 export RESTIC_CACHE_DIR=/var/cache/restic
-STATE=/var/lib/homelab-backup
+STATE=/var/lib/mytheon-backup
 SNAP="$STATE/snap"
 R=/usr/local/bin/restic
 mkdir -p "$STATE" "$SNAP"
 
 notify(){ # title priority tags message
   curl -fsS -m 10 -H "Title: $1" -H "Priority: $2" -H "Tags: $3" -d "$4" "$NTFY_URL" >/dev/null 2>&1 || true; }
-hdd_ok(){ mountpoint -q "$HDD_MOUNT" && [ -w "$HDD_MOUNT" ]; }
+# The local copy only counts when its folder really is on another drive (mounted), never on the system disk.
+hdd_ok(){ [ -n "$HDD_MOUNT" ] && [ -d "$HDD_MOUNT" ] && [ -w "$HDD_MOUNT" ] && \
+  { mountpoint -q "$HDD_MOUNT" || [ "$(stat -c %d "$HDD_MOUNT")" != "$(stat -c %d /)" ]; }; }
 repos(){ # name repo pairs that are available
   hdd_ok && echo "hdd $HDD_REPO"
   [ "$KOOFR_ENABLED" = 1 ] && echo "koofr $KOOFR_REPO"; }
@@ -106,10 +111,10 @@ stage(){
     rsync -a --delete --exclude transcodes --exclude cache "$d/" "$SNAP$d/" || rc=1
   done
   # Odysseus: chats, settings, memory, skills. Leaves out tools/caches that reinstall themselves.
-  if [ -d "$HOME_DIR/odysseus/data" ]; then
+  if [ -n "$ODYSSEUS_DIR" ] && [ -d "$ODYSSEUS_DIR/data" ]; then
     mkdir -p "$SNAP/odysseus-data"
     rsync -a --delete --exclude /local --exclude /fastembed_cache --exclude /huggingface \
-      --exclude /cache --exclude /logs --exclude /tts_cache "$HOME_DIR/odysseus/data/" "$SNAP/odysseus-data/" || rc=1
+      --exclude /cache --exclude /logs --exclude /tts_cache "$ODYSSEUS_DIR/data/" "$SNAP/odysseus-data/" || rc=1
   fi
   for s in "${stopped[@]}"; do systemctl start "$s"; done
   for c in "${dstopped[@]}"; do docker start "$c" >/dev/null; done
@@ -117,15 +122,14 @@ stage(){
 }
 
 paths(){
-  for p in /srv/media "$SNAP" /etc/jellyfin /etc/navidrome "$HOME_DIR/odysseus" \
-           "$HOME_DIR/apollo" "$HOME_DIR/phantasos" "$HOME_DIR/olympus" \
+  for p in "${MEDIA_DIR:-/srv/media}" "$SNAP" /etc/jellyfin /etc/navidrome ${ODYSSEUS_DIR:+"$ODYSSEUS_DIR"} \
+           "$HOME_DIR/mytheon" "$HOME_DIR/.mytheon" \
            /etc/systemd/system/apollo.service /etc/systemd/system/phantasos.service \
            /etc/systemd/system/olympus.service /etc/fstab; do
     [ -e "$p" ] && echo "$p"
   done; }
 excludes(){
-  echo "--exclude=$HOME_DIR/odysseus/data"
-  echo "--exclude=$HOME_DIR/odysseus/logs"
+  if [ -n "$ODYSSEUS_DIR" ]; then echo "--exclude=$ODYSSEUS_DIR/data"; echo "--exclude=$ODYSSEUS_DIR/logs"; fi
   echo "--exclude=**/transcodes"
   if [ "$1" = koofr ]; then echo "--exclude=/srv/media/movies"; echo "--exclude=/srv/media/shows"; fi; }
 
@@ -138,16 +142,16 @@ backup(){
   local lines=() fail=0 status="{"
   if ! stage; then lines+=("⚠ copying the app databases had a problem"); fail=1; fi
   mapfile -t P < <(paths)
-  if ! hdd_ok; then lines+=("✗ HDD: backup drive not mounted at $HDD_MOUNT"); fail=1
+  if [ -n "$HDD_MOUNT" ] && ! hdd_ok; then lines+=("✗ HDD: backup drive not plugged in / not mounted at $HDD_MOUNT"); fail=1
     status+="\"hdd\":{\"ok\":false,\"error\":\"not mounted\"},"
   fi
   while read -r name repo; do
     mapfile -t X < <(excludes "$name")
-    local out; out=$("$R" -r "$repo" backup --host homelab --tag nightly --json --quiet "${X[@]}" "${P[@]}" 2>&1 | tail -n 5)
+    local out; out=$("$R" -r "$repo" backup --host mytheon --tag nightly --json --quiet "${X[@]}" "${P[@]}" 2>&1 | tail -n 5)
     local summary; summary=$(echo "$out" | grep '"message_type":"summary"' | tail -n1)
     if [ -n "$summary" ]; then
       local added; added=$(echo "$summary" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("data_added",0))')
-      "$R" -r "$repo" forget --host homelab --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune --quiet >/dev/null 2>&1 \
+      "$R" -r "$repo" forget --host mytheon --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune --quiet >/dev/null 2>&1 \
         || lines+=("⚠ $name: tidying old backups failed")
       local count; count=$("$R" -r "$repo" snapshots --json 2>/dev/null | python3 -c 'import json,sys;print(len(json.load(sys.stdin)))' 2>/dev/null || echo 0)
       local total; total=$("$R" -r "$repo" stats --mode raw-data --json 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin).get("total_size",0))' 2>/dev/null || echo 0)
@@ -186,9 +190,10 @@ testrestore(){
   local bad=0
   while read -r name repo; do
     local t; t=$(mktemp -d)
-    "$R" -r "$repo" restore latest --host homelab --target "$t" --include /etc/jellyfin --include "$SNAP/var/lib/navidrome" --quiet
-    if diff -rq /etc/jellyfin "$t/etc/jellyfin" >/dev/null && [ -d "$t$SNAP/var/lib/navidrome" ]; then
-      echo "✓ ${name^^}: restored Jellyfin settings + Navidrome database and they match"
+    local f="$HOME_DIR/.mytheon/settings.env"
+    "$R" -r "$repo" restore latest --host mytheon --target "$t" --include "$f" --quiet
+    if cmp -s "$f" "$t$f"; then
+      echo "✓ ${name^^}: restored your Mytheon settings and they match"
     else echo "✗ ${name^^}: restore test failed"; bad=1; fi
     rm -rf "$t"
   done < <(repos)
@@ -204,22 +209,24 @@ case "${1:-backup}" in
     name=${2:?hdd or koofr}; what=${3:?path to restore, e.g. /srv/media/music}; snap=${4:-latest}
     repo=$HDD_REPO; [ "$name" = koofr ] && repo=$KOOFR_REPO
     mkdir -p /tmp/restore
-    "$R" -r "$repo" restore "$snap" --host homelab --target /tmp/restore --include "$what"
+    "$R" -r "$repo" restore "$snap" --host mytheon --target /tmp/restore --include "$what"
     chown -R "$(stat -c %U "$HOME_DIR")": /tmp/restore
     echo "Restored into /tmp/restore$what — copy back what you need." ;;
   *) sed -n '2,7p' "$0" ;;
 esac
 RUNNER
-sudo chmod 755 /usr/local/bin/homelab-backup
+sudo chmod 755 /usr/local/bin/mytheon-backup
 
 # ---------------------------------------------------------------- 4. HDD repository
 say "Setting up the HDD backup"
-if mountpoint -q /mnt/backup; then
-  if ! sudo test -f /mnt/backup/restic/config; then
-    sudo RESTIC_PASSWORD_FILE="$CONF/restic-pass" /usr/local/bin/restic -r /mnt/backup/restic init
+if [ -z "${BACKUP_DIR:-}" ]; then
+  echo "No backup drive chosen, so there's no local copy (Koofr only)."
+elif [ -d "$BACKUP_DIR" ] && { mountpoint -q "$BACKUP_DIR" || [ "$(stat -c %d "$BACKUP_DIR")" != "$(stat -c %d /)" ]; }; then
+  if ! sudo test -f "$BACKUP_DIR/mytheon-restic/config"; then
+    sudo RESTIC_PASSWORD_FILE="$CONF/restic-pass" /usr/local/bin/restic -r "$BACKUP_DIR/mytheon-restic" init
   else echo "Already set up."; fi
 else
-  echo "⚠ The backup drive isn't mounted at /mnt/backup — run: sudo mount /mnt/backup"; exit 1
+  echo "⚠ $BACKUP_DIR isn't on a separate drive (or isn't plugged in). Plug it in and run this again."; exit 1
 fi
 
 # ---------------------------------------------------------------- 5. Koofr
@@ -227,7 +234,7 @@ say "Koofr (offsite copy)"
 if [ "$KOOFR_ENABLED" = 1 ]; then
   echo "Already set up."
 else
-  read -rp "Set up Koofr now? You'll need your Koofr email and the 'homelab-backup' app password. [y/N] " yn </dev/tty
+  read -rp "Set up Koofr now? You'll need your Koofr email and the 'mytheon-backup' app password. [y/N] " yn </dev/tty
   if [[ "$yn" =~ ^[Yy] ]]; then
     read -rp "Koofr email: " KEMAIL </dev/tty
     read -rsp "Koofr app password (hidden as you type): " KPASS </dev/tty; echo
@@ -237,9 +244,9 @@ else
     sudo chmod 600 "$CONF/rclone.conf"
     if sudo RCLONE_CONFIG="$CONF/rclone.conf" rclone lsd koofr: >/dev/null 2>&1; then
       echo "✓ Logged in to Koofr"
-      if ! sudo RCLONE_CONFIG="$CONF/rclone.conf" rclone lsf koofr:homelab-backup/config >/dev/null 2>&1; then
+      if ! sudo RCLONE_CONFIG="$CONF/rclone.conf" rclone lsf koofr:mytheon-backup/config >/dev/null 2>&1; then
         sudo RCLONE_CONFIG="$CONF/rclone.conf" RESTIC_PASSWORD_FILE="$CONF/restic-pass" \
-          /usr/local/bin/restic -r rclone:koofr:homelab-backup init
+          /usr/local/bin/restic -r rclone:koofr:mytheon-backup init
       fi
       KOOFR_ENABLED=1; write_env
     else
@@ -254,7 +261,7 @@ fi
 
 # ---------------------------------------------------------------- 6. nightly timer
 say "Scheduling it for 3am every night (or at the next start-up if the PC was off)"
-sudo tee /etc/systemd/system/homelab-backup.service >/dev/null <<'EOF'
+sudo tee /etc/systemd/system/mytheon-backup.service >/dev/null <<'EOF'
 [Unit]
 Description=Home lab backup (restic → HDD + Koofr)
 After=network-online.target docker.service mnt-backup.mount
@@ -262,11 +269,11 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/homelab-backup backup
+ExecStart=/usr/local/bin/mytheon-backup backup
 Nice=10
 IOSchedulingClass=idle
 EOF
-sudo tee /etc/systemd/system/homelab-backup.timer >/dev/null <<'EOF'
+sudo tee /etc/systemd/system/mytheon-backup.timer >/dev/null <<'EOF'
 [Unit]
 Description=Nightly home lab backup
 
@@ -279,14 +286,14 @@ RandomizedDelaySec=10m
 WantedBy=timers.target
 EOF
 sudo systemctl daemon-reload
-sudo systemctl enable --now homelab-backup.timer >/dev/null
-systemctl list-timers homelab-backup.timer --no-pager 2>/dev/null | head -2 || true
+sudo systemctl enable --now mytheon-backup.timer >/dev/null
+systemctl list-timers mytheon-backup.timer --no-pager 2>/dev/null | head -2 || true
 
 # ---------------------------------------------------------------- 7. first run + test
 say "Running the first backup now"
-sudo /usr/local/bin/homelab-backup backup || true
+sudo /usr/local/bin/mytheon-backup backup || true
 say "Test restore"
-sudo /usr/local/bin/homelab-backup test || true
+sudo /usr/local/bin/mytheon-backup test || true
 
 if [ $NEW_PASS = 1 ]; then
   say "WRITE THIS DOWN — your backup password (it's on the PC too, but if the PC dies you need it)"
@@ -298,4 +305,4 @@ if [ $NEW_PASS = 1 ]; then
   echo "     Show it again later with:  sudo cat $CONF/restic-pass"
   sudo touch "$CONF/.password-shown"
 fi
-say "Done. Handy commands: homelab-backup | homelab-backup list | homelab-backup test | homelab-backup check"
+say "Done. Handy commands: mytheon-backup | mytheon-backup list | mytheon-backup test | mytheon-backup check"

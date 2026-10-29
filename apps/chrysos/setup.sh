@@ -5,6 +5,7 @@
 # Run as yourself:  bash chrysos-setup.sh      (safe to run again to update)
 set -euo pipefail
 DIR=/opt/chrysos
+PB=${PORT_BUDGET:-5006}; PI=${PORT_INVESTMENTS:-3333}; TB=${TS_BUDGET:-5443}; TI=${TS_INVESTMENTS:-3443}
 say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
 command -v docker >/dev/null || { echo "Docker isn't installed."; exit 1; }
@@ -14,7 +15,7 @@ HOST=$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys;print(j
 sudo -v
 
 # Ports must be free (or already ours).
-for p in 5006 3333; do
+for p in $PB $PI; do
   if ss -ltn | awk '{print $4}' | grep -qE "[:.]$p\$" && ! docker ps --format '{{.Names}}' | grep -q '^chrysos-'; then
     echo "✗ Port $p is already used by something else:"; sudo ss -ltnp | grep ":$p " ; exit 1
   fi
@@ -49,7 +50,7 @@ services:
     image: actualbudget/actual-server:latest
     container_name: chrysos-actual
     restart: unless-stopped
-    ports: ["127.0.0.1:5006:5006"]
+    ports: ["127.0.0.1:__PB__:5006"]
     volumes: ["/opt/chrysos/actual:/data"]
 
   ghostfolio:
@@ -59,7 +60,7 @@ services:
     init: true
     security_opt: ["no-new-privileges:true"]
     env_file: .env
-    ports: ["127.0.0.1:3333:3333"]
+    ports: ["127.0.0.1:__PI__:3333"]
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -94,6 +95,8 @@ services:
       retries: 5
 EOF
 
+sudo sed -i "s/__PB__/$PB/; s/__PI__/$PI/" "$DIR/docker-compose.yml"
+
 say "Downloading and starting (first time takes a few minutes)"
 (cd "$DIR" && sudo docker compose up -d --pull always --force-recreate 2>&1 | grep -vE 'Pulling fs|Waiting|Download|Extracting|Verifying|Pull complete|Already exists' | tail -n 8)
 
@@ -102,17 +105,17 @@ wait_for(){ # name url tries
   for _ in $(seq 1 "$3"); do curl -fsS -m 3 "$2" >/dev/null 2>&1 && { echo " ✓"; return 0; }; printf '.'; sleep 3; done
   echo " ✗"; return 1
 }
-wait_for "Budget (Actual)" http://127.0.0.1:5006/ 40 || { echo "See why: docker logs chrysos-actual --tail 30"; exit 1; }
-wait_for "Investments (Ghostfolio)" http://127.0.0.1:3333/api/v1/health 80 || { echo "See why: docker logs chrysos-ghostfolio --tail 30"; exit 1; }
+wait_for "Budget (Actual)" http://127.0.0.1:$PB/ 40 || { echo "See why: docker logs chrysos-actual --tail 30"; exit 1; }
+wait_for "Investments (Ghostfolio)" http://127.0.0.1:$PI/api/v1/health 80 || { echo "See why: docker logs chrysos-ghostfolio --tail 30"; exit 1; }
 
 say "Making them reachable on your phone over Tailscale"
-sudo tailscale serve --bg --https=5443 5006 >/dev/null
-sudo tailscale serve --bg --https=3443 3333 >/dev/null
+sudo tailscale serve --bg --https=$TB $PB >/dev/null
+sudo tailscale serve --bg --https=$TI $PI >/dev/null
 
 say "Done"
 cat <<EOF
-  Budget:       https://$HOST:5443
-  Investments:  https://$HOST:3443
+  Budget:       https://$HOST:$TB
+  Investments:  https://$HOST:$TI
   (If you use Olympus, both are behind its Chrysos icon.)
 
   Budget (Actual): on first open it asks you to set a server password.

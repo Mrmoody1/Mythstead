@@ -30,7 +30,7 @@ fi
 # ---------- Navidrome ----------
 if [ "${SKIP_NAVIDROME:-0}" != "1" ] && ! dpkg -s navidrome >/dev/null 2>&1 && ! curl -fs "$NAVIDROME_URL/ping" >/dev/null 2>&1; then
   bold "Navidrome (the music server Apollo uses) isn't installed."
-  read -r -p "Install it now? [Y/n] " yn
+  if [ -n "$MYTHEON" ]; then yn=y; else read -r -p "Install it now? [Y/n] " yn; fi
   if [[ ! "$yn" =~ ^[Nn] ]]; then
     ARCH=$(dpkg --print-architecture)
     URL=$(curl -fsSL https://api.github.com/repos/navidrome/navidrome/releases/latest \
@@ -95,9 +95,6 @@ if [ -n "$NEW_NAVIDROME" ]; then
 else
   echo "  Sign in with your Navidrome username and password."
 fi
-if command -v tailscale >/dev/null; then
-  echo
-  echo "  For your phone (offline downloads + install need https):"
-  echo "    sudo tailscale serve --bg $PORT"
-fi
 echo
+[ -n "$MYTHEON" ] && echo "APOLLO_PORT=$PORT" > "${MYTHEON_RESULT:-/dev/null}"
+true

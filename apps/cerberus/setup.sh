@@ -4,8 +4,8 @@
 #   bash cerberus-setup.sh lock     close sign-ups once your account exists
 set -euo pipefail
 DIR=/opt/cerberus
-PORT=8222      # on this PC only
-TS_PORT=7443   # https over Tailscale
+PORT=${PORT_CERBERUS:-8222}      # on this PC only
+TS_PORT=${TS_CERBERUS:-7443}     # https over Tailscale
 say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
 command -v docker >/dev/null || { echo "Docker isn't installed."; exit 1; }

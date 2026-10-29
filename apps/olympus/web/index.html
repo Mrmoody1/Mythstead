@@ -436,7 +436,7 @@ async function openBalances(){
   $('#balScrim').classList.remove('hidden');
   $('#balRows').innerHTML = '<div class="note">Loading…</div>';
   const d = await loadBalances();
-  if (!d || !d.setup) { $('#balRows').innerHTML = '<div class="note">Not set up yet. Run <code>bash ~/chrysos/chrysos-sync-setup.sh --olympus</code> on the PC.</div>'; $('#balSave').disabled = true; return; }
+  if (!d || !d.setup) { $('#balRows').innerHTML = '<div class="note">Not set up yet. Run <code>mytheon balances</code> on the PC.</div>'; $('#balSave').disabled = true; return; }
   if (d.error) { $('#balRows').innerHTML = `<div class="note">Couldn't reach Ghostfolio: ${esc(d.error)}</div>`; $('#balSave').disabled = true; return; }
   $('#balSave').disabled = false;
   $('#balRows').innerHTML = d.accounts.map(a => `<label class="balrow"><span class="hd"><b>${esc(a.name)}</b><small class="${(daysAgo(a.updated) ?? 99) > 35 ? 'old' : ''}">${ago(a.updated)}</small></span>

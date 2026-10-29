@@ -11,6 +11,7 @@ set -e
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
 JELLYFIN_URL="${JELLYFIN_URL:-http://127.0.0.1:8096}"
+MEDIA_DIR="${MEDIA_DIR:-/srv/media}"
 
 if ! command -v python3 >/dev/null; then
   echo "python3 is missing — install it with: sudo apt install python3"; exit 1
@@ -40,9 +41,9 @@ else
 fi
 
 # ---------- 2. Media folders ----------
-sudo mkdir -p /srv/media/movies /srv/media/shows
-sudo chown -R "$USER:$USER" /srv/media/movies /srv/media/shows
-chmod 755 /srv/media /srv/media/movies /srv/media/shows
+sudo mkdir -p "$MEDIA_DIR/movies" "$MEDIA_DIR/shows"
+sudo chown -R "$USER:$USER" "$MEDIA_DIR/movies" "$MEDIA_DIR/shows"
+chmod 755 "$MEDIA_DIR" "$MEDIA_DIR/movies" "$MEDIA_DIR/shows"
 
 # ---------- 3. Phantasos service ----------
 # keep the port Phantasos already uses; otherwise 8095 or the next free one
@@ -82,11 +83,11 @@ if systemctl is-active --quiet phantasos; then
   echo
   echo "  Next: finish Jellyfin's setup at http://localhost:8096"
   echo "    - create your account"
-  echo "    - add a 'Movies' library -> /srv/media/movies"
-  echo "    - add a 'Shows' library  -> /srv/media/shows"
+  echo "    - add a 'Movies' library -> $MEDIA_DIR/movies"
+  echo "    - add a 'Shows' library  -> $MEDIA_DIR/shows"
   echo
-  echo "  For your phone (https, needed for downloads):  sudo tailscale serve --bg --https=8443 $PORT"
-  echo
+  [ -n "$MYTHEON" ] && echo "PHANTASOS_PORT=$PORT" > "${MYTHEON_RESULT:-/dev/null}"
+  true
 else
   echo "Phantasos didn't start. See what went wrong with:  journalctl -u phantasos -n 30"
   exit 1
