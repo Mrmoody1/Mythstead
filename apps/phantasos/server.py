@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Phantasos server.
+
+Serves the Phantasos web app and passes requests under /jf/ through to
+Jellyfin, so the app and the films come from one address.
+
+Settings (environment variables):
+  PHANTASOS_PORT      port Phantasos listens on         (default 8095)
+  JELLYFIN_URL    where Jellyfin is running     (default http://127.0.0.1:8096)
+"""
+import http.server
+import json
+import os
+import random
+import threading
+import time
+import urllib.error
+import urllib.request
+
+PORT = int(os.environ.get("PHANTASOS_PORT", "8095"))
+BACKEND = os.environ.get("JELLYFIN_URL", "http://127.0.0.1:8096").rstrip("/")
+WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
+
+# Headers that belong to a single connection and must not be passed along.
+HOP_BY_HOP = {
+    "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
+    "te", "trailers", "transfer-encoding", "upgrade", "host",
+}
+PROXIED = ("/jf/",)
+
+
+# ---------- Watch together ----------
+# A room is a tiny shared state: what's playing, where, paused or not.
+# Every device in the room long-polls it and nudges its own player to match.
+ROOMS = {}
+ROOMS_LOCK = threading.Condition()
+CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def new_code():
+    while True:
+        code = "".join(random.choice(CODE_CHARS) for _ in range(4))
+        if code not in ROOMS:
+            return code
+
+
+def room_view(room, me=None):
+    now = time.time()
+    members = [{"id": k, "name": v["name"], "me": k == me} for k, v in room["members"].items() if now - v["seen"] < 25]
+    return {"v": room["v"], "state": room["state"], "members": members, "now": now}
+
+
+def tidy_rooms():
+    now = time.time()
+    for code in [c for c, r in ROOMS.items() if now - r["touched"] > 6 * 3600]:
+        del ROOMS[code]
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
+class FilmsHandler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {
+        **http.server.SimpleHTTPRequestHandler.extensions_map,
+        ".webmanifest": "application/manifest+json",
+        ".js": "text/javascript",
+    }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=WEB_DIR, **kwargs)
+
+    def log_message(self, fmt, *args):
+        # Keep the journal quiet: only log errors.
+        pass
+
+    def _is_proxied(self):
+        return self.path.startswith(PROXIED)
+
+    def _json(self, obj, code=200):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        http.server.SimpleHTTPRequestHandler.end_headers(self)
+        self.wfile.write(body)
+
+    def _read_json(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        try:
+            return json.loads(self.rfile.read(n) or b"{}")
+        except ValueError:
+            return {}
+
+    def _together(self):
+        obj, code = self._room_logic()
+        return self._json(obj, code)
+
+    def _room_logic(self):
+        # /together/new  |  /together/<CODE>?since=<v>&me=<id>  |  POST /together/<CODE>
+        from urllib.parse import urlparse, parse_qs
+        u = urlparse(self.path)
+        parts = u.path.strip("/").split("/")
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        with ROOMS_LOCK:
+            tidy_rooms()
+            if self.command == "POST" and parts[1:] == ["new"]:
+                code = new_code()
+                ROOMS[code] = {"v": 1, "state": None, "members": {}, "touched": time.time()}
+                return {"code": code}, 200
+            code = (parts[1] if len(parts) > 1 else "").upper()
+            room = ROOMS.get(code)
+            if not room:
+                return {"error": "No room with that code"}, 404
+            room["touched"] = time.time()
+            if self.command == "POST":
+                body = self._read_json()
+                me = str(body.get("me", ""))[:40]
+                if me:
+                    room["members"][me] = {"name": str(body.get("name", "Someone"))[:30], "seen": time.time()}
+                if body.get("leave"):
+                    room["members"].pop(me, None)
+                elif "state" in body and body["state"]:
+                    st = body["state"]
+                    room["state"] = {"itemId": str(st.get("itemId", ""))[:64], "pos": float(st.get("pos") or 0),
+                                     "paused": bool(st.get("paused")), "at": time.time(), "by": me,
+                                     "title": str(st.get("title", ""))[:120]}
+                room["v"] += 1
+                ROOMS_LOCK.notify_all()
+                return room_view(room, me), 200
+            me = q.get("me", "")
+            if me in room["members"]:
+                room["members"][me]["seen"] = time.time()
+            since = int(q.get("since", "0") or 0)
+            deadline = time.time() + 20
+            while room["v"] <= since and time.time() < deadline:
+                ROOMS_LOCK.wait(timeout=deadline - time.time())
+            return room_view(room, me), 200
+
+    def do_GET(self):
+        if self.path.startswith("/together/"):
+            return self._together()
+        if self._is_proxied():
+            return self._proxy()
+        return super().do_GET()
+
+    def do_HEAD(self):
+        if self._is_proxied():
+            return self._proxy()
+        return super().do_HEAD()
+
+    def do_POST(self):
+        if self.path.startswith("/together/"):
+            return self._together()
+        if self._is_proxied():
+            return self._proxy()
+        self.send_error(405)
+
+    def do_DELETE(self):
+        if self._is_proxied():
+            return self._proxy()
+        self.send_error(405)
+
+    def end_headers(self):
+        if not self._is_proxied():
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
+    def _proxy(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(length) if length else None
+        req = urllib.request.Request(BACKEND + self.path[3:], data=body, method=self.command)
+        for key, value in self.headers.items():
+            if key.lower() not in HOP_BY_HOP:
+                req.add_header(key, value)
+        try:
+            resp = OPENER.open(req, timeout=120)
+        except urllib.error.HTTPError as err:
+            resp = err
+        except Exception:
+            self.send_error(502, "Can't reach Jellyfin at " + BACKEND)
+            return
+        try:
+            self.send_response(resp.status if hasattr(resp, "status") else resp.code)
+            for key, value in resp.headers.items():
+                if key.lower() not in HOP_BY_HOP and key.lower() not in ("server", "date"):
+                    self.send_header(key, value)
+            self.send_header("Connection", "close")
+            super().end_headers()
+            if self.command == "HEAD":
+                return
+            while True:
+                chunk = resp.read(64 * 1024)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # viewer skipped ahead or closed the tab
+        finally:
+            resp.close()
+
+
+def main():
+    server = http.server.ThreadingHTTPServer(("0.0.0.0", PORT), FilmsHandler)
+    server.daemon_threads = True
+    print(f"Phantasos is up on http://localhost:{PORT}  (Jellyfin: {BACKEND})", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

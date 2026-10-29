@@ -1,0 +1,1466 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f1e1c">
+<title>Phantasos</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#1f1e1c; --panel:#2a2826; --raised:#262522; --line:#3a3836; --line-soft:#33312e;
+  --hover:#36332f; --bar:#181716; --text:#e8e4dc; --soft:#b8b2a8; --muted:#9a958c;
+  --accent:#e0805f; --accent-ink:#1f1e1c; --cover:#3a2a24; --ok:#7fb98a;
+  --font:'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:var(--font);font-size:13px}
+a{color:inherit;text-decoration:none}
+a:hover{color:#fff}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;padding:0}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+img{display:block}
+.hidden{display:none !important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+.app{display:grid;grid-template-columns:240px minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:100vh;height:100dvh}
+.side{background:var(--panel);border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:24px;overflow-y:auto}
+.main{overflow-y:auto;display:flex;flex-direction:column;min-width:0}
+.mnav{display:none}
+.brand{display:flex;align-items:center;gap:10px;padding:0 8px;font-size:20px;font-weight:700;color:var(--accent);letter-spacing:.02em}
+.navgroup{display:flex;flex-direction:column;gap:2px}
+.navlabel{padding:0 10px 8px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.nav{display:flex;align-items:center;gap:12px;padding:10px;border-radius:8px;color:var(--soft)}
+.nav:hover,.nav.on{background:var(--hover);color:#fff}
+.nav svg{flex:none}
+.me{margin-top:auto;display:flex;align-items:center;gap:10px;padding:14px 8px 0;border-top:1px solid var(--line)}
+.avatar{width:28px;height:28px;border-radius:50%;background:var(--line);display:grid;place-items:center;font-size:12px;font-weight:700;flex:none;text-transform:uppercase}
+.me .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ibtn{width:44px;height:44px;display:grid;place-items:center;color:var(--soft);border-radius:50%;flex:none}
+.ibtn:hover{color:#fff}
+.ibtn.on{color:var(--accent)}
+
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px clamp(16px,4vw,48px);background:rgba(31,30,28,.92);backdrop-filter:blur(8px)}
+.search{display:flex;align-items:center;gap:10px;flex:0 1 420px;min-width:0;height:44px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--raised);color:var(--muted)}
+.search input{flex:1;min-width:0;background:transparent;border:none;outline:none;color:var(--text);font:inherit}
+.search:focus-within{border-color:var(--accent)}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:12px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.pill.bad .dot{background:#e06a5f}
+.topgear{display:none}
+
+.view{padding:0 clamp(16px,4vw,48px) 56px;display:flex;flex-direction:column;gap:34px}
+h2{margin:0;font-size:20px}
+.sub{margin:0;color:var(--muted);line-height:1.6}
+.sec{display:flex;flex-direction:column;gap:14px;min-width:0}
+.sechead{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.sechead a{color:var(--muted);font-size:12px}
+
+/* hero */
+.hero{position:relative;margin:0 calc(-1 * clamp(16px,4vw,48px));min-height:clamp(340px,52vh,560px);display:flex;align-items:flex-end;padding:40px clamp(16px,4vw,48px);overflow:hidden;background:#2c2420}
+.hero .bd{position:absolute;inset:0;background-size:cover;background-position:center 25%}
+.hero .bd::after{content:'';position:absolute;inset:0;background:linear-gradient(to top,var(--bg) 0%,rgba(31,30,28,.75) 35%,rgba(31,30,28,.15) 75%),linear-gradient(to right,rgba(31,30,28,.85),rgba(31,30,28,0) 65%)}
+.hero .meta{position:relative;display:flex;flex-direction:column;gap:12px;max-width:640px}
+.kind{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#d8c4b8}
+.hero h1{margin:0;font-size:clamp(30px,5vw,60px);line-height:1.05;word-break:break-word}
+.facts{display:flex;flex-wrap:wrap;gap:6px 14px;color:#d8c4b8}
+.facts .badge{border:1px solid rgba(216,196,184,.5);border-radius:4px;padding:0 6px;font-size:11px;line-height:18px}
+.overview{margin:0;line-height:1.65;color:#e2dcd2;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.overview.full{-webkit-line-clamp:unset}
+.actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.primary{height:48px;padding:0 24px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-weight:700;display:inline-flex;align-items:center;gap:10px}
+.primary:hover{filter:brightness(1.08)}
+.primary:disabled{opacity:.6;cursor:wait}
+.ghost{height:48px;padding:0 20px;border-radius:999px;border:1px solid rgba(232,228,220,.35);color:var(--text);display:inline-flex;align-items:center;gap:10px;background:rgba(31,30,28,.35)}
+.ghost:hover{border-color:var(--text)}
+.ghost.on{color:var(--accent);border-color:var(--accent)}
+.ghost.small{height:40px;padding:0 16px;font-size:12px}
+.ghost.danger:hover{color:#f0a090;border-color:#f0a090}
+
+/* rows & cards */
+.row{display:grid;grid-auto-flow:column;grid-auto-columns:var(--w,170px);gap:16px;overflow-x:auto;padding-bottom:8px;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.row.wide{--w:300px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:22px 18px}
+.card{display:flex;flex-direction:column;gap:8px;min-width:0;scroll-snap-align:start}
+.card .cv{position:relative;aspect-ratio:2/3;border-radius:10px;overflow:hidden;background:var(--cover);border:1px solid var(--line-soft);transition:transform .15s,border-color .15s}
+.card.land .cv{aspect-ratio:16/9}
+.card:hover .cv{border-color:var(--accent);transform:translateY(-2px)}
+.card .cv img{position:relative;z-index:1;width:100%;height:100%;object-fit:cover}
+.card .cv .prog,.card .cv .seen,.card .cv .playov{z-index:2}
+.ep .cv img{position:relative;z-index:1}
+.ep .cv .prog,.ep .cv .seen{z-index:2}
+.card .ph{position:absolute;inset:0;display:flex;align-items:flex-end;padding:12px;color:var(--accent);font-weight:700;font-size:14px;word-break:break-word}
+.card .ti{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .me2{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prog{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(0,0,0,.5)}
+.prog span{display:block;height:100%;background:var(--accent)}
+.seen{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center}
+.seen svg{width:14px;height:14px}
+.seen.fav{right:auto;left:8px;background:rgba(24,23,22,.85);color:var(--accent)}
+.seen.fav svg{fill:currentColor}
+.ghost.on svg{color:var(--accent)}
+.ghost[data-fav].on svg{fill:currentColor}
+.nowbar{display:flex;align-items:center;gap:16px;padding:12px;border-radius:14px;background:var(--raised);border:1px solid var(--line-soft);text-align:left;width:100%}
+.nowbar:hover{background:var(--panel)}
+.nowbar .cv{position:relative;width:min(320px,42%);aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:var(--cover);flex:none}
+.nowbar .cv img{width:100%;height:100%;object-fit:cover}
+.nowbar .txt{display:flex;flex-direction:column;gap:8px;min-width:0}
+.nowbar .tt{font-size:clamp(16px,2vw,22px);font-weight:700}
+.nowbar .bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden;max-width:320px}
+.nowbar .bar span{display:block;height:100%;background:var(--accent)}
+.playov{position:absolute;inset:0;display:grid;place-items:center;opacity:0;transition:opacity .15s;background:rgba(0,0,0,.25)}
+.card:hover .playov{opacity:1}
+.playov span{width:48px;height:48px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center}
+
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:40px 20px;border:1px dashed #4a4744;border-radius:12px;color:var(--muted);text-align:center;line-height:1.7}
+.empty b{color:var(--text)}
+code{background:var(--panel);padding:2px 6px;border-radius:4px;color:var(--soft)}
+.loading{color:var(--muted);padding:40px 0}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.tab{height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line);color:var(--soft);white-space:nowrap;flex:none}
+.tab.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.eps{display:flex;flex-direction:column;gap:10px}
+.ep{display:flex;align-items:flex-start;gap:4px;border-radius:12px}
+.ep:hover{background:var(--panel)}
+.epplay{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;padding:10px;align-items:start;text-align:left;flex:1;min-width:0}
+.epdl{margin-top:10px;margin-right:6px;color:var(--muted)}
+.epdl.on{color:var(--accent)}
+.epdl .pc{font-size:10px;font-weight:700}
+.ep .cv{position:relative;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:var(--cover)}
+.ep .cv img{width:100%;height:100%;object-fit:cover}
+.ep .t{font-weight:500;display:flex;gap:10px;justify-content:space-between}
+.ep .t .rt{color:var(--muted);font-weight:400;white-space:nowrap}
+.ep p{margin:6px 0 0;color:var(--muted);line-height:1.55;font-size:12px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+select{height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--raised);color:var(--text);font:inherit}
+
+/* settings & login */
+.set{display:flex;flex-direction:column;gap:14px;padding:22px 24px;background:var(--raised);border:1px solid var(--line-soft);border-radius:14px;max-width:720px}
+.set h2{font-size:16px}
+.set p{margin:0;color:var(--muted);line-height:1.6}
+.line{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
+.field{display:flex;flex-direction:column;gap:6px;color:var(--soft);font-size:12px;flex:1 1 240px}
+.field input{height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--raised);color:var(--text);font:inherit;outline:none}
+.field input:focus{border-color:var(--accent)}
+.swatches{display:flex;flex-wrap:wrap;gap:10px}
+.sw{width:44px;height:44px;border-radius:50%;border:3px solid transparent;display:grid;place-items:center;color:var(--accent-ink)}
+.sw.on{border-color:#fff}
+.login{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px}
+.login form{width:100%;max-width:380px;display:flex;flex-direction:column;gap:16px;padding:32px;background:var(--panel);border:1px solid var(--line);border-radius:16px}
+.login .brand{padding:0;font-size:28px;justify-content:center}
+.login p{margin:0 0 8px;text-align:center;color:var(--muted)}
+.login .primary{justify-content:center}
+.login .field{flex:none}
+.login .hint{font-size:11px;color:var(--muted);text-align:center;line-height:1.6;margin:0}
+.err{color:#f0a090;font-size:12px;min-height:16px;text-align:center}
+.toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:12px;z-index:90;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+
+/* player */
+.player{position:fixed;inset:0;z-index:80;background:#000;display:flex;flex-direction:column}
+.player video{flex:1;width:100%;min-height:0;background:#000}
+.ptop{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:12px;padding:max(12px,env(safe-area-inset-top)) 16px 28px;background:linear-gradient(to bottom,rgba(0,0,0,.75),transparent);transition:opacity .3s;z-index:2}
+.player.idle .ptop{opacity:0;pointer-events:none}
+.ptop .ibtn{color:#fff}
+.ptitle{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ptitle b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.ptitle span{color:#cfc8bd;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ptop select{height:36px;background:rgba(0,0,0,.55);border-color:rgba(255,255,255,.3);color:#fff;max-width:160px}
+.pmsg{position:absolute;inset:0;display:grid;place-items:center;color:#cfc8bd;pointer-events:none;text-align:center;padding:24px;line-height:1.6}
+.upnext{position:absolute;right:20px;bottom:90px;z-index:3;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:12px;background:rgba(24,23,22,.92);border:1px solid var(--line)}
+.upnext .primary{height:40px;padding:0 16px}
+
+.dl-row{display:flex;align-items:center;gap:14px;padding:10px 12px;border-radius:12px;background:var(--raised);border:1px solid var(--line-soft)}
+.dl-row .pv{width:64px;aspect-ratio:2/3;flex:none;border-radius:6px;overflow:hidden;background:var(--cover)}
+.dl-row .pv img{width:100%;height:100%;object-fit:cover}
+.dl-row .txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.dl-row .tt{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dl-row .st{color:var(--muted);font-size:12px}
+.dl-row .bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden;max-width:360px}
+.dl-row .bar span{display:block;height:100%;background:var(--accent);transition:width .3s}
+.banner{display:flex;align-items:center;gap:12px;padding:14px 18px;border-radius:12px;background:#2c2420;border:1px solid #4a3328;color:#e8d4c8;line-height:1.5}
+.banner svg{flex:none;color:var(--accent)}
+.pill.off .dot{background:#e0a85f}
+/* sheet, play on, watch together */
+#sheet{border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);padding:0;width:min(440px,calc(100vw - 24px));max-height:min(80vh,640px)}
+#sheet::backdrop{background:rgba(0,0,0,.6)}
+.shead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 10px 6px 20px}
+.shead h3{margin:0;font-size:17px}
+#sheetBody{padding:4px 20px 22px;display:flex;flex-direction:column;gap:12px;line-height:1.6}
+#sheetBody p{margin:0;color:var(--muted)}
+.target{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;padding:10px 12px;border-radius:12px;background:var(--raised);border:1px solid var(--line-soft);text-align:left}
+.target:hover{border-color:var(--accent)}
+.target svg{color:var(--accent);flex:none}
+.target b{display:block;font-weight:500}
+.target small{display:block;color:var(--muted);font-size:12px}
+.code{font-size:42px;font-weight:700;letter-spacing:.18em;color:var(--accent);text-align:center;padding:8px 0}
+.joinrow{display:flex;gap:10px}
+.joinrow input{flex:1;min-width:0;height:48px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--raised);color:var(--text);font:inherit;font-size:18px;letter-spacing:.2em;text-transform:uppercase;outline:none}
+.joinrow input:focus{border-color:var(--accent)}
+.who{display:flex;flex-wrap:wrap;gap:8px}
+.who span{padding:4px 10px;border-radius:999px;background:var(--raised);border:1px solid var(--line-soft);font-size:12px}
+.tbadge{height:34px;padding:0 12px;border-radius:999px;background:rgba(224,128,95,.2);border:1px solid var(--accent);color:#fff;font-size:12px;white-space:nowrap}
+.tpill{position:fixed;right:16px;bottom:20px;z-index:60;height:40px;padding:0 14px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:12px;box-shadow:0 8px 20px rgba(0,0,0,.4)}
+.remote{position:fixed;right:16px;bottom:20px;z-index:61;width:min(440px,calc(100vw - 32px));display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:16px;background:#2f2d2a;border:1px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.5)}
+.remote .r1{display:flex;align-items:center;gap:12px;min-width:0}
+.remote .r1 img{width:72px;aspect-ratio:16/9;border-radius:6px;object-fit:cover;flex:none;background:var(--cover)}
+.remote .r1 .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.remote .r1 .tx b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.remote .r1 .tx span{font-size:11px;color:var(--accent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.remote .bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.remote .bar span{display:block;height:100%;background:var(--accent)}
+.remote .r2{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.remote .r2 .pp{width:48px;height:48px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center}
+.remote .r2 .ibtn{font-size:11px;font-weight:700}
+@media (max-width: 760px){
+  .remote{left:12px;right:12px;width:auto;bottom:calc(64px + env(safe-area-inset-bottom))}
+  .tpill{bottom:calc(68px + env(safe-area-inset-bottom))}
+  .tbadge{display:none}
+  .app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+  .side{display:none}
+  .mnav{display:flex;justify-content:space-around;background:var(--bar);border-top:1px solid var(--line-soft);padding-bottom:env(safe-area-inset-bottom)}
+  .mnav a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:56px;color:var(--muted);font-size:10px}
+  .mnav a.on{color:var(--accent)}
+  .top{padding:12px 16px}
+  .pill{display:none}
+  .topgear{display:grid}
+  .search{flex:1}
+  .hero{min-height:420px;padding-bottom:24px}
+  .hero .bd::after{background:linear-gradient(to top,var(--bg) 5%,rgba(31,30,28,.7) 50%,rgba(31,30,28,.2))}
+  .row{--w:128px;gap:12px}
+  .row.wide{--w:240px}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:16px 12px}
+  .epplay{grid-template-columns:120px minmax(0,1fr);gap:12px;padding:6px}
+  .dl-row .pv{width:48px}
+  .primary,.ghost{height:44px}
+  .ptop select{max-width:110px}
+}
+</style>
+</head>
+<body>
+
+<div id="login" class="login hidden">
+  <form id="loginForm">
+    <div class="brand"><span data-icon="eye"></span>Phantasos</div>
+    <p>Sign in with your Jellyfin account</p>
+    <label class="field">Username<input id="lu" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+    <label class="field">Password<input id="lp" type="password" autocomplete="current-password"></label>
+    <button class="primary" id="lbtn" type="submit">Sign in</button>
+    <div class="err" id="lerr" role="alert"></div>
+    <p class="hint">Use the account you made in Jellyfin's setup at <b>localhost:8096</b>. Usernames are case-sensitive.</p>
+  </form>
+</div>
+
+<div id="app" class="app hidden">
+  <nav class="side" aria-label="Main">
+    <div class="brand"><span data-icon="eye"></span>Phantasos</div>
+    <div class="navgroup">
+      <a class="nav" href="#/home" data-route="home"><span data-icon="home"></span>Home</a>
+      <a class="nav" href="#/search" data-route="search"><span data-icon="search"></span>Search</a>
+      <a class="nav" href="#/watching" data-route="watching"><span data-icon="clock"></span>Watching</a>
+      <a class="nav" href="#/favourites" data-route="favourites"><span data-icon="heart"></span>Favourites</a>
+      <a class="nav" href="#/downloads" data-route="downloads"><span data-icon="dl"></span>Downloads</a>
+    </div>
+    <div class="navgroup" id="libNav"><div class="navlabel">Libraries</div></div>
+    <div class="me">
+      <span class="avatar" id="meAv">N</span>
+      <span class="name" id="meName"></span>
+      <a class="ibtn" href="#/settings" data-route="settings" aria-label="Settings"><span data-icon="gear"></span></a>
+    </div>
+  </nav>
+
+  <div class="main" id="scroller">
+    <header class="top">
+      <label class="search">
+        <span data-icon="search"></span><span class="sr">Search films and shows</span>
+        <input id="q" type="search" placeholder="Search films and shows…" autocomplete="off">
+      </label>
+      <span class="pill" id="status"><span class="dot"></span><span id="statusText">Jellyfin</span></span>
+      <a class="ibtn topgear" href="#/settings" aria-label="Settings"><span data-icon="gear"></span></a>
+    </header>
+    <div class="view" id="view"></div>
+  </div>
+
+  <nav class="mnav" aria-label="Main" id="mnav">
+    <a href="#/home" data-route="home"><span data-icon="home"></span>Home</a>
+    <a href="#/search" data-route="search"><span data-icon="search"></span>Search</a>
+  </nav>
+</div>
+
+<div class="player hidden" id="player" role="dialog" aria-label="Video player">
+  <div class="ptop">
+    <button class="ibtn" id="pBack" aria-label="Close player"><span data-icon="back"></span></button>
+    <div class="ptitle"><b id="pTitle"></b><span id="pSub"></span></div>
+    <button class="tbadge hidden" id="tBadge" aria-label="Watch together room"></button>
+    <button class="ibtn" id="pTogether" aria-label="Watch together"><span data-icon="people"></span></button>
+    <button class="ibtn" id="pCast" aria-label="Play on another screen"><span data-icon="cast"></span></button>
+    <label class="sr" for="pSubs">Subtitles</label>
+    <select id="pSubs" class="hidden"></select>
+    <button class="ibtn hidden" id="pNext" aria-label="Next episode"><span data-icon="skip"></span></button>
+  </div>
+  <video id="video" playsinline controls preload="auto"></video>
+  <div class="pmsg hidden" id="pMsg"></div>
+  <div class="upnext hidden" id="upNext"><span id="upNextText"></span><button class="primary" id="upNextGo">Play now</button><button class="ibtn" id="upNextX" aria-label="Cancel">✕</button></div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+<div class="remote hidden" id="remote" role="region" aria-label="Playing on another screen"></div>
+<button class="tpill hidden" id="tPill"></button>
+<dialog id="sheet" aria-labelledby="sheetTitle">
+  <div class="shead"><h3 id="sheetTitle"></h3><button class="ibtn" id="sheetClose" aria-label="Close"><span data-icon="x"></span></button></div>
+  <div id="sheetBody"></div>
+</dialog>
+
+<script src="/hls.min.js"></script>
+<script>
+(() => {
+'use strict';
+const P = (d, extra='') => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;
+const ICONS = {
+  eye: P('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', 'width="22" height="22"'),
+  home: P('<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'),
+  search: P('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'),
+  film: P('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>'),
+  tv: P('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 3l4 3 4-3"/>'),
+  folder: P('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+  gear: P('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  play: `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>`,
+  back: P('<path d="M15 18l-6-6 6-6"/>', 'width="24" height="24"'),
+  skip: P('<path d="M5 4l10 8-10 8zM19 5v14"/>'),
+  check: P('<path d="M5 12l5 5 9-10"/>'),
+  restart: P('<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>'),
+  heart: P('<path d="M12 21s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z"/>'),
+  clock: P('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  dl: P('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
+  done: P('<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>'),
+  trash: P('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
+  cloudoff: P('<path d="M3 3l18 18M7 7a5 5 0 0 0 1 10h9M12 6a5 5 0 0 1 5 5 4 4 0 0 1 3 6"/>'),
+  cast: P('<path d="M2 16a5 5 0 0 1 5 5M2 12a9 9 0 0 1 9 9M2 8a13 13 0 0 1 13 13M6 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/>'),
+  people: P('<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 4a3 3 0 0 1 0 6M21 20a6 6 0 0 0-4-5.6"/>'),
+  pause: `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`,
+  stop: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>`,
+  x: P('<path d="M6 6l12 12M18 6L6 18"/>'),
+  logout: P('<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l-5-5 5-5M5 12h11"/>'),
+};
+const icon = (n) => ICONS[n] || '';
+const paintIcons = (r=document) => r.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); el.style.display = 'inline-flex'; });
+
+const $ = (s, r=document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d=null){ try { const v = localStorage.getItem('phantasos.'+k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v){ try { localStorage.setItem('phantasos.'+k, JSON.stringify(v)); } catch {} },
+  del(k){ try { localStorage.removeItem('phantasos.'+k); } catch {} },
+};
+let toastT;
+function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2400); }
+const TICKS = 10000000;
+function runtime(ticks){ if (!ticks) return ''; const m = Math.round(ticks / TICKS / 60); return m >= 60 ? `${Math.floor(m/60)}h ${m%60}m` : `${m}m`; }
+function left(item){ const u = item.UserData || {}; if (!u.PlaybackPositionTicks || !item.RunTimeTicks) return ''; const m = Math.round((item.RunTimeTicks - u.PlaybackPositionTicks) / TICKS / 60); return m > 0 ? `${m}m left` : ''; }
+function pct(item){ const u = item.UserData || {}; if (u.PlayedPercentage) return u.PlayedPercentage; if (u.PlaybackPositionTicks && item.RunTimeTicks) return u.PlaybackPositionTicks / item.RunTimeTicks * 100; return 0; }
+function epCode(e){ return (e.ParentIndexNumber != null ? `S${e.ParentIndexNumber}` : '') + (e.IndexNumber != null ? `:E${e.IndexNumber}` : ''); }
+
+/* ================= settings ================= */
+const DEFAULTS = { name: '', accent: '#e0805f', bitrate: 0, subs: 'auto', dlRate: 2000000 };
+let settings = { ...DEFAULTS, ...store.get('settings', {}) };
+const ACCENTS = [['#e0805f','Coral'],['#e0a85f','Amber'],['#7fb98a','Sage'],['#8fa8e0','Sky'],['#d98aa8','Rose'],['#b59ae0','Lilac']];
+function applySettings(){
+  document.documentElement.style.setProperty('--accent', settings.accent);
+  const n = displayName(); $('#meName').textContent = n; $('#meAv').textContent = (n || '?').charAt(0);
+}
+const saveSettings = () => { store.set('settings', settings); applySettings(); };
+const displayName = () => settings.name || (auth && auth.name) || '';
+
+/* ================= Jellyfin API ================= */
+let auth = store.get('auth');
+let deviceId = store.get('device');
+if (!deviceId) { deviceId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)); store.set('device', deviceId); }
+const deviceName = () => /Android/i.test(navigator.userAgent) ? 'Phone' : /iPhone|iPad/i.test(navigator.userAgent) ? 'iPhone' : 'Browser';
+const authHeader = () => `MediaBrowser Client="Phantasos", Device="${deviceName()}", DeviceId="${deviceId}", Version="1.0.0"` + (auth ? `, Token="${auth.token}"` : '');
+
+class HttpError extends Error { constructor(status, msg){ super(msg); this.status = status; } }
+async function jf(path, { method='GET', body, params, keepalive=false } = {}){
+  const q = params ? '?' + new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null)).toString() : '';
+  let res;
+  try {
+    res = await fetch('/jf' + path + q, { method, keepalive, headers: { 'Authorization': authHeader(), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  } catch { setStatus(false); throw new HttpError(0, "Can't reach Phantasos's server"); }
+  if (res.status === 502) { setStatus(false); throw new HttpError(502, "Can't reach Jellyfin — is it running?"); }
+  setStatus(true);
+  if (res.status === 401 && auth && !path.includes('AuthenticateByName')) { logout(); throw new HttpError(401, 'Please sign in again'); }
+  if (!res.ok) throw new HttpError(res.status, `Jellyfin said ${res.status}`);
+  const t = await res.text();
+  return t ? JSON.parse(t) : null;
+}
+// Newer Jellyfin moved some routes; try the new one first, then the old one.
+async function jfAny(paths, opts){
+  let last;
+  for (const p of paths) { try { return await jf(p, opts); } catch (e) { last = e; if (e.status !== 404 && e.status !== 405) throw e; } }
+  throw last;
+}
+const uid = () => auth.userId;
+const FIELDS = 'Overview,Genres,PrimaryImageAspectRatio,ParentId';
+const api = {
+  views: () => jfAny(['/UserViews', `/Users/${uid()}/Views`], { params: { userId: uid() } }).then(r => r.Items || []),
+  resume: (n=16) => jfAny(['/UserItems/Resume', `/Users/${uid()}/Items/Resume`], { params: { userId: uid(), Limit: n, MediaTypes: 'Video', Fields: FIELDS, EnableImageTypes: 'Primary,Backdrop,Thumb' } }).then(r => r.Items || []),
+  nextUp: (seriesId, n=16) => jf('/Shows/NextUp', { params: { userId: uid(), Limit: seriesId ? 1 : n, seriesId, Fields: FIELDS } }).then(r => r.Items || []),
+  latest: (parentId, n=16) => jfAny(['/Items/Latest', `/Users/${uid()}/Items/Latest`], { params: { userId: uid(), parentId, Limit: n, Fields: FIELDS } }),
+  item: (id) => jfAny([`/Items/${id}`, `/Users/${uid()}/Items/${id}`], { params: { userId: uid() } }),
+  items: (params) => jf('/Items', { params: { userId: uid(), Recursive: true, Fields: FIELDS, ...params } }),
+  seasons: (id) => jf(`/Shows/${id}/Seasons`, { params: { userId: uid() } }).then(r => r.Items || []),
+  episodes: (id, seasonId) => jf(`/Shows/${id}/Episodes`, { params: { userId: uid(), seasonId, Fields: 'Overview' } }).then(r => r.Items || []),
+  setFav: (id, on) => jfAny([`/UserFavoriteItems/${id}`, `/Users/${uid()}/FavoriteItems/${id}`], { method: on ? 'POST' : 'DELETE', params: { userId: uid() } }),
+  setPlayed: (id, on) => jfAny([`/UserPlayedItems/${id}`, `/Users/${uid()}/PlayedItems/${id}`], { method: on ? 'POST' : 'DELETE', params: { userId: uid() } }),
+};
+
+let offline = false;
+function setStatus(ok){
+  const was = offline; offline = !ok;
+  const p = $('#status'); if (!p) return;
+  const has = typeof dls !== 'undefined' && Object.values(dls).some(d => d.status === 'done');
+  p.classList.toggle('bad', !ok && !has); p.classList.toggle('off', !ok && has);
+  $('#statusText').textContent = ok ? 'Jellyfin · connected' : (has ? 'Offline · downloads only' : 'Jellyfin · offline');
+  if (was && ok && typeof syncPending === 'function') { syncPending(); resumeQueue(); }
+}
+
+async function login(u, pw){
+  let r;
+  try { r = await jf('/Users/AuthenticateByName', { method: 'POST', body: { Username: u, Pw: pw } }); }
+  catch (e) {
+    if (e.status === 401) throw new Error('Jellyfin turned down that username or password');
+    if (e.status === 0 || e.status === 502) throw new Error(e.message);
+    throw new Error(`Jellyfin couldn't sign you in (error ${e.status}). Has its setup at localhost:8096 been finished?`);
+  }
+  auth = { token: r.AccessToken, userId: r.User.Id, name: r.User.Name };
+  store.set('auth', auth);
+}
+function logout(){
+  if (auth) jf('/Sessions/Logout', { method: 'POST' }).catch(() => {});
+  auth = null; store.del('auth'); closePlayer(); showLogin();
+}
+
+/* ================= images ================= */
+const imgUrl = (id, type, w) => `/jf/Items/${encodeURIComponent(id)}/Images/${type}?fillWidth=${w}&quality=88`;
+const localImg = (it, kind) => { const d = dls[it.Id]; return d && d.status === 'done' && d.img && d.img[kind] ? dlKey(it.Id, kind + '.jpg') : null; };
+function posterOf(it){
+  const loc = localImg(it, 'poster'); if (loc) return loc;
+  if (it.Type === 'Episode' && it.SeriesId) return imgUrl(it.SeriesId, 'Primary', 360);
+  if (it.Type === 'Season' && it.SeriesId && !(it.ImageTags && it.ImageTags.Primary)) return imgUrl(it.SeriesId, 'Primary', 360);
+  return imgUrl(it.Id, 'Primary', 360);
+}
+function landOf(it){
+  const loc = localImg(it, 'thumb') || localImg(it, 'backdrop'); if (loc) return loc;
+  if (it.Type === 'Episode') return imgUrl(it.Id, 'Primary', 600);
+  if (it.ImageTags && it.ImageTags.Thumb) return imgUrl(it.Id, 'Thumb', 600);
+  if (it.BackdropImageTags && it.BackdropImageTags.length) return imgUrl(it.Id, 'Backdrop', 600);
+  if (it.ParentBackdropItemId) return imgUrl(it.ParentBackdropItemId, 'Backdrop', 600);
+  return imgUrl(it.Id, 'Primary', 600);
+}
+function backdropOf(it){
+  const loc = localImg(it, 'backdrop'); if (loc) return loc;
+  const id = (it.BackdropImageTags && it.BackdropImageTags.length) ? it.Id : (it.ParentBackdropItemId || it.SeriesId || it.Id);
+  return imgUrl(id, 'Backdrop', 1920);
+}
+const imgTag = (src, alt='') => `<img src="${src}" alt="${esc(alt)}" loading="lazy" onerror="this.remove()">`;
+
+/* ================= cards ================= */
+function titleOf(it){ return it.Type === 'Episode' ? (it.SeriesName || it.Name) : it.Name; }
+function subOf(it){
+  if (it.Type === 'Episode') return `${epCode(it)} · ${it.Name}`;
+  if (it.Type === 'Series') return [it.ProductionYear, it.ChildCount ? `${it.ChildCount} seasons` : ''].filter(Boolean).join(' · ') || 'Series';
+  return [it.ProductionYear, runtime(it.RunTimeTicks)].filter(Boolean).join(' · ');
+}
+const hrefOf = (it) => '#/item/' + encodeURIComponent(it.Type === 'Episode' && it.SeriesId ? it.SeriesId : it.Id);
+function posterCard(it){
+  const played = it.UserData && it.UserData.Played;
+  return `<a class="card" href="${hrefOf(it)}">
+    <div class="cv"><span class="ph">${esc(titleOf(it))}</span>${imgTag(posterOf(it), titleOf(it))}
+      ${played ? `<span class="seen" title="Watched">${icon('check')}</span>` : ''}
+      ${it.UserData && it.UserData.IsFavorite ? `<span class="seen fav" title="Favourite">${icon('heart')}</span>` : ''}
+      ${pct(it) > 1 && !played ? `<span class="prog"><span style="width:${pct(it)}%"></span></span>` : ''}</div>
+    <span class="ti">${esc(titleOf(it))}</span><span class="me2">${esc(subOf(it))}</span></a>`;
+}
+function landCard(it, { resume=false } = {}){
+  return `<button class="card land" data-play="${esc(it.Id)}" ${resume ? 'data-resume="1"' : ''} aria-label="Play ${esc(titleOf(it))}">
+    <div class="cv"><span class="ph">${esc(titleOf(it))}</span>${imgTag(landOf(it), titleOf(it))}
+      <span class="playov"><span>${icon('play')}</span></span>
+      ${pct(it) > 1 ? `<span class="prog"><span style="width:${pct(it)}%"></span></span>` : ''}</div>
+    <span class="ti" style="text-align:left">${esc(titleOf(it))}</span>
+    <span class="me2" style="text-align:left">${esc(it.Type === 'Episode' ? subOf(it) : (left(it) || subOf(it)))}</span></button>`;
+}
+const rowOf = (title, items, kind='poster', link='') => items.length ? `<section class="sec">
+  <div class="sechead"><h2>${esc(title)}</h2>${link ? `<a href="${link}">Show all</a>` : ''}</div>
+  <div class="row ${kind === 'land' ? 'wide' : ''}">${items.map(it => kind === 'land' ? landCard(it, { resume: true }) : posterCard(it)).join('')}</div></section>` : '';
+
+/* ================= views ================= */
+let views = [];
+const view = () => $('#view');
+const libIcon = (v) => v.CollectionType === 'movies' ? 'film' : v.CollectionType === 'tvshows' ? 'tv' : 'folder';
+const VIDEO_TYPES = ['movies', 'tvshows', 'homevideos', 'musicvideos', 'mixed', undefined, null, ''];
+function paintLibNav(){
+  const vids = views.filter(v => VIDEO_TYPES.includes(v.CollectionType));
+  $('#libNav').innerHTML = `<div class="navlabel">Libraries</div>` + (vids.length ? vids.map(v => `<a class="nav" href="#/library/${encodeURIComponent(v.Id)}" data-route="library/${esc(v.Id)}">${icon(libIcon(v))}${esc(v.Name)}</a>`).join('') : `<span class="sub" style="padding:0 10px;font-size:12px">None yet</span>`);
+  const m = vids.slice(0, 3).map(v => `<a href="#/library/${encodeURIComponent(v.Id)}" data-route="library/${esc(v.Id)}">${icon(libIcon(v))}${esc(v.Name.length > 9 ? v.Name.slice(0, 8) + '…' : v.Name)}</a>`).join('');
+  const m2 = vids.slice(0, 2).map(v => `<a href="#/library/${encodeURIComponent(v.Id)}" data-route="library/${esc(v.Id)}">${icon(libIcon(v))}${esc(v.Name.length > 8 ? v.Name.slice(0, 7) + '…' : v.Name)}</a>`).join('');
+  $('#mnav').innerHTML = `<a href="#/home" data-route="home">${icon('home')}Home</a>${m2}<a href="#/watching" data-route="watching">${icon('clock')}Watching</a><a href="#/favourites" data-route="favourites">${icon('heart')}Faves</a><a href="#/downloads" data-route="downloads">${icon('dl')}Downloads</a>`;
+}
+
+const noLibraries = `<div class="empty" style="margin-top:24px">${icon('film')}<b>No libraries yet</b>
+  <span>Open Jellyfin's setup at <code>http://localhost:8096</code> on your PC and add a <b>Movies</b> library pointing at <code>/srv/media/movies</code>
+  (and a <b>Shows</b> library at <code>/srv/media/shows</code>).</span></div>`;
+
+function heroFor(it, { label='', detail=false } = {}){
+  const isSeries = it.Type === 'Series';
+  const u = it.UserData || {};
+  const resumable = u.PlaybackPositionTicks > 0 && !isSeries;
+  const facts = [
+    it.ProductionYear, it.Type === 'Episode' ? epCode(it) : '', runtime(it.RunTimeTicks),
+    it.OfficialRating ? `<span class="badge">${esc(it.OfficialRating)}</span>` : '',
+    it.CommunityRating ? `★ ${Number(it.CommunityRating).toFixed(1)}` : '',
+    isSeries && it.ChildCount ? `${it.ChildCount} ${it.ChildCount === 1 ? 'season' : 'seasons'}` : '',
+  ].filter(Boolean).map(x => typeof x === 'string' && x.startsWith('<') ? x : `<span>${esc(x)}</span>`).join('');
+  const genres = (it.Genres || []).slice(0, 3).join(' · ');
+  return `<section class="hero">
+    <div class="bd" style="background-image:url('${backdropOf(it)}')"></div>
+    <div class="meta">
+      ${label ? `<span class="kind">${esc(label)}</span>` : ''}
+      <h1>${esc(it.Type === 'Episode' ? it.SeriesName : it.Name)}</h1>
+      ${it.Type === 'Episode' ? `<span style="font-size:16px">${esc(it.Name)}</span>` : ''}
+      <div class="facts">${facts}</div>
+      ${it.Overview ? `<p class="overview ${detail ? 'full' : ''}">${esc(it.Overview)}</p>` : ''}
+      ${genres && detail ? `<span class="sub">${esc(genres)}</span>` : ''}
+      <div class="actions">
+        <button class="primary" data-play="${esc(it.Id)}" ${resumable ? 'data-resume="1"' : ''}>${icon('play')}${resumable ? `Resume${left(it) ? ' · ' + esc(left(it)) : ''}` : 'Play'}</button>
+        ${resumable ? `<button class="ghost" data-play="${esc(it.Id)}">${icon('restart')}From the start</button>` : ''}
+        ${detail && !it._offline && (it.Type === 'Movie' || it.Type === 'Episode' || it.Type === 'Video') ? `<button class="ghost" data-cast="${esc(it.Id)}" data-pos="${resumable ? u.PlaybackPositionTicks : 0}">${icon('cast')}Play on…</button>` : ''}
+        ${detail && (it.Type === 'Movie' || it.Type === 'Episode' || it.Type === 'Video') ? dlButton(it.Id) : ''}
+        ${detail && !it._offline ? `<button class="ghost ${u.IsFavorite ? 'on' : ''}" data-fav="${esc(it.Id)}" data-on="${u.IsFavorite ? 1 : 0}" aria-pressed="${!!u.IsFavorite}">${icon('heart')}${u.IsFavorite ? 'Favourite' : 'Add to favourites'}</button>` : ''}
+        ${detail && it._offline ? '' : detail ? `<button class="ghost ${u.Played ? 'on' : ''}" data-played="${esc(it.Id)}" data-on="${u.Played ? 1 : 0}">${icon('check')}${u.Played ? 'Watched' : 'Mark watched'}</button>`
+                 : `<a class="ghost" href="${hrefOf(it)}">More info</a>`}
+      </div>
+    </div></section>`;
+}
+
+const routes = {
+  async home(){
+    views = await api.views(); paintLibNav();
+    const vids = views.filter(v => VIDEO_TYPES.includes(v.CollectionType));
+    if (!vids.length) return `<section class="sec" style="margin-top:12px"><h2 style="font-size:28px;color:var(--accent)">Welcome to Phantasos</h2></section>` + noLibraries;
+    const [resume, nextUp, ...latest] = await Promise.all([
+      api.resume().catch(() => []), api.nextUp().catch(() => []),
+      ...vids.map(v => api.latest(v.Id).catch(() => [])),
+    ]);
+    const all = latest.flat();
+    const featured = resume.find(x => x.Type === 'Movie') || all.find(x => x.BackdropImageTags && x.BackdropImageTags.length) || all[0] || resume[0];
+    const featLabel = featured && resume.includes(featured) ? 'Continue watching' : 'Just added';
+    const seen = new Set(resume.map(x => x.SeriesId || x.Id));
+    const up = nextUp.filter(x => !seen.has(x.SeriesId));
+    let html = featured ? heroFor(featured, { label: featLabel }) : `<div style="height:12px"></div>`;
+    html += rowOf('Continue watching', resume, 'land');
+    html += rowOf('Next up', up, 'land');
+    const favs = await api.items({ Filters: 'IsFavorite', IncludeItemTypes: 'Movie,Series', SortBy: 'DateCreated', SortOrder: 'Descending', Limit: 16 }).then(r => r.Items || []).catch(() => []);
+    html += rowOf('Your favourites', favs, 'poster', '#/favourites');
+    vids.forEach((v, i) => { html += rowOf(`Recently added in ${v.Name}`, latest[i] || [], 'poster', `#/library/${encodeURIComponent(v.Id)}`); });
+    if (!all.length && !resume.length) html += `<div class="empty">${icon('film')}<b>Your libraries are empty</b><span>Put films in <code>/srv/media/movies</code> named like <code>Film Name (2010)/Film Name (2010).mkv</code>, then Jellyfin picks them up.</span></div>`;
+    return html;
+  },
+
+  async library(id){
+    if (!views.length) { views = await api.views(); paintLibNav(); }
+    const lib = views.find(v => v.Id === id) || { Name: 'Library' };
+    const sort = store.get('sort', 'SortName');
+    const params = { ParentId: id, SortBy: sort === 'SortName' ? 'SortName' : sort + ',SortName', SortOrder: sort === 'SortName' ? 'Ascending' : 'Descending', Limit: 600 };
+    if (lib.CollectionType === 'movies') params.IncludeItemTypes = 'Movie';
+    else if (lib.CollectionType === 'tvshows') params.IncludeItemTypes = 'Series';
+    else params.IncludeItemTypes = 'Movie,Series,Video';
+    const r = await api.items(params);
+    const items = r.Items || [];
+    return `<section class="sec" style="margin-top:12px">
+      <div class="toolbar"><h2 style="font-size:28px;color:var(--accent)">${esc(lib.Name)}</h2>
+        <label class="sr" for="sortSel">Sort</label>
+        <select id="sortSel" data-sort>${[['SortName','A–Z'],['DateCreated','Recently added'],['ProductionYear','Newest'],['CommunityRating','Top rated']].map(([v, l]) => `<option value="${v}" ${sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <span class="sub">${r.TotalRecordCount ?? items.length} titles</span>
+      ${items.length ? `<div class="grid">${items.map(posterCard).join('')}</div>` : `<div class="empty"><b>Nothing here yet</b><span>Add files to this library's folder and Jellyfin will scan them in.</span></div>`}
+    </section>`;
+  },
+
+  async item(id){
+    let it;
+    try { it = await api.item(id); }
+    catch (e) {
+      if (dls[id] && dls[id].status === 'done') return heroFor({ ...dls[id].item, _offline: true }, { label: 'Downloaded', detail: true });
+      const eps = Object.values(dls).filter(d => d.status === 'done' && d.item.SeriesId === id);
+      if (eps.length) return downloadsList(eps, eps[0].item.SeriesName);
+      throw e;
+    }
+    if (it.Type === 'Series') {
+      const [seasons, next] = await Promise.all([api.seasons(id), api.nextUp(id).catch(() => [])]);
+      const pick = store.get('season:' + id) && seasons.find(s => s.Id === store.get('season:' + id)) || (next[0] && seasons.find(s => s.Id === next[0].SeasonId)) || seasons[0];
+      const eps = pick ? await api.episodes(id, pick.Id) : [];
+      const nx = next[0];
+      const hero = heroFor(it, { label: 'Series', detail: true }).replace(
+        `data-play="${esc(it.Id)}"`, nx ? `data-play="${esc(nx.Id)}" data-resume="1"` : (eps[0] ? `data-play="${esc(eps[0].Id)}"` : 'disabled')
+      ).replace('>Play<', nx ? `>${esc(nx.UserData && nx.UserData.PlaybackPositionTicks ? 'Resume' : 'Play')} ${esc(epCode(nx))}<` : '>Play<');
+      return hero + `<section class="sec">
+        <div class="tabs" role="tablist">${seasons.map(s => `<button class="tab ${pick && s.Id === pick.Id ? 'on' : ''}" role="tab" aria-selected="${pick && s.Id === pick.Id}" data-season="${esc(s.Id)}" data-series="${esc(id)}">${esc(s.Name)}</button>`).join('')}</div>
+        ${eps.length && CAN_OFFLINE ? `<div><button class="ghost small" data-dl-season="${esc(id)}" data-season-id="${esc(pick.Id)}">${icon('dl')}Download ${esc(pick.Name)}</button></div>` : ''}
+        <div class="eps">${eps.map(e => `<div class="ep"><button class="epplay" data-play="${esc(e.Id)}" ${e.UserData && e.UserData.PlaybackPositionTicks ? 'data-resume="1"' : ''}>
+          <div class="cv">${imgTag(imgUrl(e.Id, 'Primary', 400), e.Name)}${e.UserData && e.UserData.Played ? `<span class="seen">${icon('check')}</span>` : ''}${pct(e) > 1 && !(e.UserData && e.UserData.Played) ? `<span class="prog"><span style="width:${pct(e)}%"></span></span>` : ''}</div>
+          <div><div class="t"><span>${e.IndexNumber != null ? e.IndexNumber + '. ' : ''}${esc(e.Name)}</span><span class="rt">${esc(runtime(e.RunTimeTicks))}</span></div>${e.Overview ? `<p>${esc(e.Overview)}</p>` : ''}</div>
+        </button>${CAN_OFFLINE ? `<button class="ibtn epdl" data-dl-icon="${esc(e.Id)}" aria-label="Download ${esc(e.Name)}"></button>` : ''}</div>`).join('') || `<p class="sub">No episodes found in this season.</p>`}</div></section>`;
+    }
+    return heroFor(it, { label: it.Type === 'Episode' ? 'Episode' : 'Film', detail: true }) +
+      (it.Type === 'Episode' && it.SeriesId ? `<div><a class="ghost small" href="#/item/${encodeURIComponent(it.SeriesId)}">Go to ${esc(it.SeriesName)}</a></div>` : '');
+  },
+
+  async play(id){
+    // links from Olympus, e.g. #/play/<id>: open straight into the player
+    history.replaceState(null, '', '#/home');
+    setTimeout(() => playItem(id, { resume: true }).catch(e => toast(e.message)), 0);
+    return routes.home();
+  },
+
+  async watching(){
+    const [resume, nextUp] = await Promise.all([api.resume(60).catch(() => []), api.nextUp(null, 40).catch(() => [])]);
+    const seen = new Set(resume.map(x => x.SeriesId || x.Id));
+    const up = nextUp.filter(x => !seen.has(x.SeriesId));
+    const head = `<section class="sec" style="margin-top:12px"><h2 style="font-size:28px;color:var(--accent)">Watching</h2>
+      <p class="sub">Everything you're part-way through, and the next episode of each show you're following.</p>
+      <div class="actions"><button class="ghost small" data-t-open>${icon('people')}Watch together</button></div></section>`;
+    if (!resume.length && !up.length) return head + `<div class="empty">${icon('clock')}<b>Nothing on the go</b><span>Start a film or an episode and it shows up here, on every device.</span></div>`;
+    const cur = resume[0];
+    const now = cur ? `<section class="sec"><h2>Pick up where you left off</h2>
+      <button class="nowbar" data-play="${esc(cur.Id)}" data-resume="1">
+        <span class="cv">${imgTag(landOf(cur), titleOf(cur))}<span class="playov" style="opacity:1"><span>${icon('play')}</span></span></span>
+        <span class="txt"><span class="kind" style="color:var(--muted)">${cur.Type === 'Episode' ? 'Episode' : 'Film'}</span>
+          <span class="tt">${esc(titleOf(cur))}</span>
+          <span class="sub">${esc(cur.Type === 'Episode' ? subOf(cur) : [cur.ProductionYear, runtime(cur.RunTimeTicks)].filter(Boolean).join(' · '))}</span>
+          <span class="bar"><span style="width:${pct(cur)}%"></span></span>
+          <span class="sub">${esc(left(cur) || 'Resume')}</span></span>
+      </button></section>` : '';
+    return head + now +
+      (resume.length > 1 ? `<section class="sec"><h2>Continue watching</h2><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">${resume.slice(1).map(it => landCard(it, { resume: true })).join('')}</div></section>` : '') +
+      (up.length ? `<section class="sec"><h2>Next up in your shows</h2><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">${up.map(it => landCard(it, { resume: true })).join('')}</div></section>` : '');
+  },
+
+  async favourites(){
+    const r = await api.items({ Filters: 'IsFavorite', IncludeItemTypes: 'Movie,Series,Episode', SortBy: 'SortName', SortOrder: 'Ascending', Limit: 500 });
+    const items = r.Items || [];
+    const head = `<section class="sec" style="margin-top:12px"><h2 style="font-size:28px;color:var(--accent)">Favourites</h2></section>`;
+    if (!items.length) return head + `<div class="empty">${icon('heart')}<b>No favourites yet</b><span>Open any film or show and tap <b>Add to favourites</b>.</span></div>`;
+    const films = items.filter(x => x.Type === 'Movie'), shows = items.filter(x => x.Type === 'Series'), eps = items.filter(x => x.Type === 'Episode');
+    return head +
+      (films.length ? `<section class="sec"><h2>Films</h2><div class="grid">${films.map(posterCard).join('')}</div></section>` : '') +
+      (shows.length ? `<section class="sec"><h2>Shows</h2><div class="grid">${shows.map(posterCard).join('')}</div></section>` : '') +
+      (eps.length ? `<section class="sec"><h2>Episodes</h2><div class="row wide">${eps.map(e => landCard(e)).join('')}</div></section>` : '');
+  },
+
+  async search(q){
+    q = (q || '').trim();
+    if (!q) { setTimeout(() => $('#q').focus(), 0); return `<section class="sec" style="margin-top:12px"><h2>Search</h2><p class="sub">Type in the box above to find films, shows and episodes.</p></section>`; }
+    const r = await api.items({ searchTerm: q, IncludeItemTypes: 'Movie,Series,Episode', Limit: 60 });
+    const items = r.Items || [];
+    if (!items.length) return `<section class="sec" style="margin-top:12px"><h2>No results for “${esc(q)}”</h2><p class="sub">Check the spelling, or try fewer words.</p></section>`;
+    const films = items.filter(x => x.Type === 'Movie'), shows = items.filter(x => x.Type === 'Series'), eps = items.filter(x => x.Type === 'Episode');
+    return `<div style="height:4px"></div>` +
+      (films.length ? `<section class="sec"><h2>Films</h2><div class="grid">${films.map(posterCard).join('')}</div></section>` : '') +
+      (shows.length ? `<section class="sec"><h2>Shows</h2><div class="grid">${shows.map(posterCard).join('')}</div></section>` : '') +
+      (eps.length ? `<section class="sec"><h2>Episodes</h2><div class="row wide">${eps.map(e => landCard(e)).join('')}</div></section>` : '');
+  },
+
+  async downloads(){
+    const head = `<section class="sec" style="margin-top:12px"><h2 style="font-size:28px;color:var(--accent)">Downloads</h2>
+      <p class="sub">Films and episodes saved on this device. They play with no Wi-Fi or signal.</p></section>`;
+    if (!CAN_OFFLINE) return head + `<div class="banner">${icon('dl')}<span>Downloads need Phantasos opened over <b>https</b> (for example through Tailscale), or on <b>localhost</b> on the PC.</span></div>`;
+    const all = Object.values(dls).sort((a, b) => (b.at || 0) - (a.at || 0));
+    if (!all.length) return head + `<div class="empty">${icon('dl')}<b>Nothing downloaded yet</b><span>Open a film or episode and tap <b>Download</b>, on Wi-Fi, before you head out.</span></div>`;
+    let used = '';
+    try { const est = await navigator.storage.estimate(); used = `${fmtBytes(est.usage)} used · ${fmtBytes(Math.max(0, est.quota - est.usage))} free on this device`; } catch {}
+    return head + (used ? `<p class="sub">${used}</p>` : '') + downloadsList(all) +
+      `<div><button class="ghost small danger" data-dl-clear>${icon('trash')}Remove all downloads</button></div>`;
+  },
+
+  async settings(){
+    const jfUrl = `http://${location.hostname}:8096`;
+    const rates = [[0,'Auto (best the connection allows)'],[20000000,'20 Mbps (1080p)'],[8000000,'8 Mbps (720p)'],[4000000,'4 Mbps (saves data)'],[1500000,'1.5 Mbps (lowest)']];
+    return `<section class="sec" style="margin-top:12px"><h2 style="font-size:28px;color:var(--accent)">Settings</h2></section>
+      <form class="set" data-form="profile"><h2>Profile</h2>
+        <p>Signed in to Jellyfin as <b style="color:var(--text)">${esc(auth.name)}</b>.</p>
+        <div class="line"><label class="field">Display name<input name="name" value="${esc(settings.name)}" placeholder="${esc(auth.name)}" maxlength="40"></label>
+        <button class="primary" type="submit">Save</button></div></form>
+      <div class="set"><h2>Accent colour</h2><p>Coral is the default.</p>
+        <div class="swatches">${ACCENTS.map(([c, n]) => `<button class="sw ${settings.accent === c ? 'on' : ''}" style="background:${c}" data-accent="${c}" aria-label="${n}" aria-pressed="${settings.accent === c}">${settings.accent === c ? icon('check') : ''}</button>`).join('')}</div></div>
+      <div class="set"><h2>Streaming quality</h2><p>Saved per device. Lower it on your phone when you're on mobile data — Jellyfin shrinks the video on the fly.</p>
+        <label class="field" style="max-width:340px">Quality on this device<select data-bitrate>${rates.map(([v, l]) => `<option value="${v}" ${+settings.bitrate === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      <div class="set"><h2>Downloads</h2><p>Lower quality downloads faster and fits more on your phone. A 2-hour film is roughly 1 GB at 1 Mbps, 2 GB at 2 Mbps, 4 GB at 4 Mbps.</p>
+        <label class="field" style="max-width:340px">Download quality<select data-dlrate>${[[4000000,'High · 4 Mbps (1080p)'],[2000000,'Standard · 2 Mbps (720p)'],[1000000,'Data saver · 1 Mbps']].map(([v, l]) => `<option value="${v}" ${+settings.dlRate === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <div class="line"><a class="ghost small" href="#/downloads">${icon('dl')}Manage downloads</a></div></div>
+      <div class="set"><h2>Subtitles</h2>
+        <label class="field" style="max-width:340px">When a film has subtitles<select data-subs>${[['auto','Use Jellyfin\'s default'],['off','Start with them off'],['on','Always turn them on']].map(([v, l]) => `<option value="${v}" ${settings.subs === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      <div class="set"><h2>Library &amp; account</h2><p>Add libraries, scan for new files, change your password or add other people in Jellyfin's dashboard.</p>
+        <div class="line"><a class="ghost small" href="${esc(jfUrl)}" target="_blank" rel="noopener">Open Jellyfin</a>
+        <button class="ghost small danger" data-logout>${icon('logout')}Sign out</button></div></div>
+      <p class="sub" style="font-size:11px">Phantasos 1.4</p>`;
+  },
+};
+
+let renderSeq = 0;
+async function render(){
+  if (!auth) return;
+  const parts = (location.hash || '#/home').slice(2).split('/');
+  const name = routes[parts[0]] ? parts[0] : 'home';
+  const arg = parts.slice(1).map(decodeURIComponent).join('/');
+  const routeKey = name === 'library' ? 'library/' + arg : name;
+  document.querySelectorAll('[data-route]').forEach(a => a.classList.toggle('on', a.dataset.route === routeKey));
+  if (name !== 'search') { const q = $('#q'); if (document.activeElement !== q) q.value = ''; }
+  const seq = ++renderSeq;
+  view().innerHTML = '<div class="loading">Loading…</div>';
+  try {
+    const html = await routes[name](arg);
+    if (seq !== renderSeq) return;
+    view().innerHTML = html;
+    paintDl();
+    if (name !== 'search') $('#scroller').scrollTop = 0;
+  } catch (e) {
+    if (seq !== renderSeq || !auth) return;
+    if (offline && name !== 'downloads') {
+      const html = await routes.downloads();
+      if (seq !== renderSeq) return;
+      view().innerHTML = `<div class="banner" style="margin-top:12px">${icon('cloudoff')}<span>You're offline, so here are your downloads. Everything else comes back when you have signal.</span></div>` + html;
+      paintDl(); return;
+    }
+    view().innerHTML = `<div class="empty" style="margin-top:24px"><b>Couldn't load this</b><span>${esc(e.message)}</span></div>`;
+  }
+}
+
+/* ================= player ================= */
+const video = $('#video');
+const playerEl = $('#player');
+let hls = null;
+let session = null;       // { item, src, psid, method, timer }
+let upNextTimer = null;
+
+function deviceProfile(){
+  const can = (t) => !!video.canPlayType(t);
+  const vMp4 = ['h264'];
+  if (can('video/mp4; codecs="hvc1.1.6.L93.B0"') || can('video/mp4; codecs="hev1.1.6.L93.B0"')) vMp4.push('hevc');
+  if (can('video/mp4; codecs="av01.0.05M.08"')) vMp4.push('av1');
+  if (can('video/mp4; codecs="vp09.00.10.08"')) vMp4.push('vp9');
+  const aMp4 = ['aac', 'mp3'];
+  if (can('audio/mp4; codecs="opus"')) aMp4.push('opus');
+  if (can('audio/mp4; codecs="flac"')) aMp4.push('flac');
+  if (can('audio/mp4; codecs="ac-3"')) aMp4.push('ac3');
+  if (can('audio/mp4; codecs="ec-3"')) aMp4.push('eac3');
+  return {
+    MaxStreamingBitrate: settings.bitrate || 120000000,
+    MaxStaticBitrate: 120000000,
+    DirectPlayProfiles: [
+      { Container: 'mp4,m4v,mov', Type: 'Video', VideoCodec: vMp4.join(','), AudioCodec: aMp4.join(',') },
+      { Container: 'webm', Type: 'Video', VideoCodec: 'vp8,vp9,av1', AudioCodec: 'vorbis,opus' },
+    ],
+    TranscodingProfiles: [
+      { Container: 'ts', Type: 'Video', VideoCodec: 'h264', AudioCodec: 'aac', Context: 'Streaming', Protocol: 'hls', MaxAudioChannels: '2', MinSegments: 1, BreakOnNonKeyFrames: true },
+    ],
+    ContainerProfiles: [], CodecProfiles: [],
+    SubtitleProfiles: [{ Format: 'vtt', Method: 'External' }],
+  };
+}
+const withKey = (url) => url + (url.includes('?') ? '&' : '?') + (/[?&](api_key|ApiKey)=/i.test(url) ? '' : 'ApiKey=' + encodeURIComponent(auth.token));
+
+async function playItem(id, { resume=false, startAt=null } = {}){
+  if (dls[id] && dls[id].status === 'done') return playLocal(id, { resume, startAt });
+  let item = await api.item(id);
+  if (item.Type === 'Series') {
+    const nx = (await api.nextUp(item.Id).catch(() => []))[0];
+    const target = nx || (await api.items({ ParentId: item.Id, IncludeItemTypes: 'Episode', SortBy: 'ParentIndexNumber,IndexNumber', Limit: 1 })).Items[0];
+    if (!target) { toast('No episodes to play yet'); return; }
+    item = await api.item(target.Id); resume = true;
+  }
+  const startTicks = startAt != null ? Math.round(startAt * TICKS) : (resume && item.UserData ? (item.UserData.PlaybackPositionTicks || 0) : 0);
+  openPlayer(item);
+  pmsg('Loading…');
+  let info;
+  try {
+    info = await jf(`/Items/${item.Id}/PlaybackInfo`, { method: 'POST', params: { userId: uid() }, body: {
+      UserId: uid(), DeviceProfile: deviceProfile(), MaxStreamingBitrate: settings.bitrate || 120000000, StartTimeTicks: 0,
+      AutoOpenLiveStream: true, EnableDirectPlay: true, EnableDirectStream: true, EnableTranscoding: true, AllowVideoStreamCopy: true, AllowAudioStreamCopy: true,
+    } });
+  } catch (e) { pmsg("Couldn't start playback. " + e.message); return; }
+  const src = info.MediaSources && info.MediaSources[0];
+  if (!src) { pmsg('Jellyfin found nothing to play for this title.'); return; }
+  let url, method;
+  if (src.SupportsDirectPlay) {
+    method = 'DirectPlay';
+    url = withKey(`/jf/Videos/${item.Id}/stream?static=true&mediaSourceId=${encodeURIComponent(src.Id)}&PlaySessionId=${encodeURIComponent(info.PlaySessionId || '')}`);
+  } else if (src.TranscodingUrl) {
+    method = src.SupportsDirectStream ? 'DirectStream' : 'Transcode';
+    url = withKey('/jf' + src.TranscodingUrl);
+  } else { pmsg("This file can't be played in the browser."); return; }
+  session = { item, src, psid: info.PlaySessionId, method, timer: null, started: false };
+  setupSubs(src);
+  const startSec = startTicks / TICKS;
+  if (/\.m3u8/i.test(url) && window.Hls && Hls.isSupported()) {
+    hls = new Hls({ startPosition: startSec || -1, maxBufferLength: 30 });
+    hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) { pmsg('Playback hit a problem. Try a lower quality in Settings.'); } });
+    hls.loadSource(url); hls.attachMedia(video);
+  } else {
+    video.src = url;
+    if (startSec) video.addEventListener('loadedmetadata', () => { video.currentTime = startSec; }, { once: true });
+  }
+  video.play().catch(() => {});
+}
+
+function openPlayer(item){
+  stopSession(true);
+  $('#pTitle').textContent = item.Type === 'Episode' ? item.SeriesName : item.Name;
+  $('#pSub').textContent = item.Type === 'Episode' ? `${epCode(item)} · ${item.Name}` : [item.ProductionYear, runtime(item.RunTimeTicks)].filter(Boolean).join(' · ');
+  $('#pNext').classList.toggle('hidden', item.Type !== 'Episode');
+  $('#upNext').classList.add('hidden');
+  playerEl.classList.remove('hidden');
+  $('#tPill').classList.add('hidden');
+  if (!(history.state && history.state.player)) history.pushState({ player: 1 }, '');
+  poke();
+}
+function pmsg(t){ const m = $('#pMsg'); m.textContent = t || ''; m.classList.toggle('hidden', !t); }
+function teardownMedia(){
+  if (hls) { hls.destroy(); hls = null; }
+  video.pause(); video.removeAttribute('src'); [...video.querySelectorAll('track')].forEach(t => t.remove()); video.load();
+}
+function closePlayer(fromPop=false){
+  setTimeout(() => paintTogether(null), 0);
+  if (playerEl.classList.contains('hidden')) return;
+  stopSession();
+  teardownMedia();
+  clearTimeout(upNextTimer);
+  playerEl.classList.add('hidden');
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (!fromPop && history.state && history.state.player) history.back();
+  setTimeout(render, 300);
+}
+window.addEventListener('popstate', () => { if (!playerEl.classList.contains('hidden')) closePlayer(true); });
+$('#pBack').addEventListener('click', () => closePlayer());
+
+/* subtitles */
+function setupSubs(src){
+  const subs = (src.MediaStreams || []).filter(s => s.Type === 'Subtitle' && s.DeliveryUrl && (s.DeliveryMethod === 'External' || !s.DeliveryMethod));
+  const sel = $('#pSubs');
+  sel.innerHTML = `<option value="-1">Subtitles off</option>` + subs.map((s, i) => `<option value="${i}">${esc(s.DisplayTitle || s.Language || 'Subtitles ' + (i + 1))}</option>`).join('');
+  sel.classList.toggle('hidden', !subs.length);
+  subs.forEach((s, i) => {
+    const t = document.createElement('track');
+    t.kind = 'subtitles'; t.label = s.DisplayTitle || s.Language || ('Subtitles ' + (i + 1)); t.srclang = (s.Language || 'en').slice(0, 2);
+    t.src = withKey('/jf' + s.DeliveryUrl);
+    video.appendChild(t);
+  });
+  let pick = -1;
+  if (settings.subs === 'on' && subs.length) pick = 0;
+  else if (settings.subs === 'auto') { const d = subs.findIndex(s => s.Index === src.DefaultSubtitleStreamIndex || s.IsForced); pick = d; }
+  sel.value = String(pick);
+  setTimeout(() => applySub(pick), 50);
+}
+function applySub(i){ [...video.textTracks].forEach((t, k) => { t.mode = k === i ? 'showing' : 'disabled'; }); }
+$('#pSubs').addEventListener('change', (e) => applySub(+e.target.value));
+
+/* progress reporting, so Continue watching works everywhere */
+function report(kind, extra={}){
+  if (!session) return;
+  if (session.local) { saveLocalPos(session.item.Id, kind); if (offline || !navigator.onLine) return; }
+  const body = { ItemId: session.item.Id, MediaSourceId: session.src.Id, PlaySessionId: session.psid, PositionTicks: Math.round((video.currentTime || 0) * TICKS),
+    IsPaused: video.paused, CanSeek: true, PlayMethod: session.method, ...extra };
+  const path = kind === 'start' ? '/Sessions/Playing' : kind === 'stop' ? '/Sessions/Playing/Stopped' : '/Sessions/Playing/Progress';
+  return jf(path, { method: 'POST', body, keepalive: kind === 'stop' }).catch(() => {});
+}
+function stopSession(quiet=false){
+  if (!session) return;
+  clearInterval(session.timer);
+  if (session.started) report('stop');
+  if (session.psid && session.method !== 'DirectPlay' && !session.local) jf('/Videos/ActiveEncodings', { method: 'DELETE', params: { deviceId, playSessionId: session.psid } }).catch(() => {});
+  session = null;
+}
+video.addEventListener('playing', () => {
+  pmsg('');
+  if (session && !session.started) { session.started = true; report('start'); session.timer = setInterval(() => report('progress'), 10000); }
+});
+video.addEventListener('pause', () => report('progress'));
+video.addEventListener('seeked', () => report('progress'));
+video.addEventListener('waiting', () => { if (session && !session.started) pmsg('Loading…'); });
+video.addEventListener('error', () => { if (session) pmsg("This video couldn't play here. Try lowering the quality in Settings."); });
+window.addEventListener('pagehide', () => { if (session && session.started) report('stop'); });
+
+/* next episode */
+async function nextEpisode(){
+  if (!session || session.item.Type !== 'Episode') return null;
+  const it = session.item;
+  const r = await jf(`/Shows/${it.SeriesId}/Episodes`, { params: { userId: uid(), startItemId: it.Id, Limit: 2 } }).catch(() => null);
+  if (r && r.Items) return r.Items[1] || null;
+  // offline: the next downloaded episode of the same show
+  const mine = Object.values(dls).filter(d => d.status === 'done' && d.item.SeriesId === it.SeriesId).map(d => d.item)
+    .sort((a, b) => (a.ParentIndexNumber - b.ParentIndexNumber) || (a.IndexNumber - b.IndexNumber));
+  const i = mine.findIndex(x => x.Id === it.Id);
+  return i >= 0 ? mine[i + 1] || null : null;
+}
+async function playNextEpisode(){ const nx = await nextEpisode(); if (nx) playItem(nx.Id); else toast("That's the last episode"); }
+$('#pNext').addEventListener('click', playNextEpisode);
+video.addEventListener('ended', async () => {
+  report('progress');
+  const nx = await nextEpisode();
+  if (!nx) { closePlayer(); return; }
+  let n = 10;
+  const box = $('#upNext'); box.classList.remove('hidden');
+  const tick = () => { $('#upNextText').textContent = `Up next: ${epCode(nx)} ${nx.Name} in ${n}s`; if (n-- <= 0) { box.classList.add('hidden'); playItem(nx.Id); } else upNextTimer = setTimeout(tick, 1000); };
+  tick();
+  $('#upNextGo').onclick = () => { clearTimeout(upNextTimer); box.classList.add('hidden'); playItem(nx.Id); };
+  $('#upNextX').onclick = () => { clearTimeout(upNextTimer); box.classList.add('hidden'); };
+});
+
+/* hide the top bar while watching */
+let idleT;
+function poke(){ playerEl.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (!video.paused) playerEl.classList.add('idle'); }, 3000); }
+['mousemove', 'touchstart', 'click'].forEach(ev => playerEl.addEventListener(ev, poke, { passive: true }));
+video.addEventListener('pause', poke);
+document.addEventListener('keydown', (e) => {
+  if (playerEl.classList.contains('hidden') || e.target.closest('input, select')) return;
+  if (e.key === 'Escape' && !document.fullscreenElement) closePlayer();
+  else if (e.code === 'Space') { e.preventDefault(); video.paused ? video.play() : video.pause(); }
+  else if (e.key === 'ArrowRight') video.currentTime += 10;
+  else if (e.key === 'ArrowLeft') video.currentTime -= 10;
+  else if (e.key === 'f') { document.fullscreenElement ? document.exitFullscreen() : playerEl.requestFullscreen().catch(() => {}); }
+  poke();
+});
+
+/* ================= downloads (offline watching) =================
+   Phantasos asks Jellyfin for a phone-friendly version (H.264 + AAC, at the
+   chosen quality), saves it in small HLS pieces into the browser's storage,
+   and plays it back from there. Works with no signal. */
+const CAN_OFFLINE = 'caches' in window && 'serviceWorker' in navigator && window.isSecureContext;
+const DL_CACHE = 'phantasos-downloads';
+const dlKey = (id, f) => `/offline/film/${encodeURIComponent(id)}/${f}`;
+let dls = store.get('downloads', {});      // id -> { item, status, segs, done, bytes, subs, img, at, pos, sync }
+const saveDls = () => store.set('downloads', dls);
+const dlQueue = [];
+let dlActive = null, wakeLock = null;
+function fmtBytes(b){ if (!b) return '0 MB'; const u = ['B','KB','MB','GB','TB']; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return b.toFixed(i > 2 ? 1 : 0) + ' ' + u[i]; }
+const slimItem = (it) => ({ Id: it.Id, Name: it.Name, Type: it.Type, SeriesId: it.SeriesId, SeriesName: it.SeriesName, SeasonId: it.SeasonId,
+  ParentIndexNumber: it.ParentIndexNumber, IndexNumber: it.IndexNumber, ProductionYear: it.ProductionYear, RunTimeTicks: it.RunTimeTicks,
+  Overview: it.Overview, OfficialRating: it.OfficialRating, CommunityRating: it.CommunityRating, Genres: it.Genres,
+  UserData: { PlaybackPositionTicks: (it.UserData && it.UserData.PlaybackPositionTicks) || 0, Played: !!(it.UserData && it.UserData.Played) } });
+
+function dlState(id){
+  const d = dls[id];
+  if (!d) return { label: 'Download', icon: 'dl' };
+  if (d.status === 'done') return { label: 'Downloaded', icon: 'done', on: true };
+  if (d.status === 'downloading') return { label: `Downloading ${d.segs ? Math.floor(d.done / d.segs * 100) : 0}%`, icon: 'dl', on: true, pc: d.segs ? Math.floor(d.done / d.segs * 100) : 0 };
+  if (d.status === 'queued') return { label: 'Queued', icon: 'clock', on: true };
+  return { label: d.status === 'error' ? 'Retry download' : 'Resume download', icon: 'dl' };
+}
+const dlButton = (id) => CAN_OFFLINE ? `<button class="ghost" data-dl="${esc(id)}"></button>` : '';
+function paintDl(){
+  document.querySelectorAll('[data-dl]').forEach(b => { const st = dlState(b.dataset.dl); b.innerHTML = icon(st.icon) + esc(st.label); b.classList.toggle('on', !!st.on); });
+  document.querySelectorAll('[data-dl-icon]').forEach(b => {
+    const st = dlState(b.dataset.dlIcon);
+    b.innerHTML = st.pc != null ? `<span class="pc">${st.pc}%</span>` : icon(st.icon);
+    b.classList.toggle('on', !!st.on); b.title = st.label;
+  });
+  document.querySelectorAll('[data-dl-row]').forEach(r => {
+    const d = dls[r.dataset.dlRow]; if (!d) return;
+    const bar = r.querySelector('.bar span'); if (bar) bar.style.width = (d.segs ? d.done / d.segs * 100 : 0) + '%';
+    const st = r.querySelector('.stat'); if (st) st.textContent = rowStatus(d);
+  });
+}
+function rowStatus(d){
+  if (d.status === 'done') return `${fmtBytes(d.bytes)} · ready offline`;
+  if (d.status === 'downloading') return `Downloading ${d.segs ? Math.floor(d.done / d.segs * 100) : 0}% · ${fmtBytes(d.bytes)}`;
+  if (d.status === 'queued') return 'Waiting to download';
+  if (d.status === 'error') return `Stopped: ${d.err || 'connection lost'}`;
+  return 'Paused — tap to carry on';
+}
+function downloadsList(list, title){
+  const row = (d) => {
+    const it = d.item; const done = d.status === 'done';
+    return `<div class="dl-row" data-dl-row="${esc(it.Id)}">
+      <div class="pv">${d.img && d.img.poster ? `<img src="${dlKey(it.Id, 'poster.jpg')}" alt="">` : ''}</div>
+      <div class="txt"><span class="tt">${esc(it.Type === 'Episode' ? it.Name : titleOf(it))}</span>
+        <span class="st" style="color:var(--soft)">${esc(it.Type === 'Episode' ? [epCode(it), runtime(it.RunTimeTicks)].filter(Boolean).join(' · ') : [it.ProductionYear, runtime(it.RunTimeTicks)].filter(Boolean).join(' · '))}</span>
+        <span class="st stat">${esc(rowStatus(d))}</span>
+        ${done ? '' : `<span class="bar"><span style="width:${d.segs ? d.done / d.segs * 100 : 0}%"></span></span>`}</div>
+      ${done ? `<button class="ibtn" data-play="${esc(it.Id)}" data-resume="1" aria-label="Play ${esc(it.Name)}">${icon('play')}</button>` :
+        (d.status === 'error' || d.status === 'paused') ? `<button class="ibtn" data-dl-retry="${esc(it.Id)}" aria-label="Carry on downloading">${icon('dl')}</button>` : ''}
+      <button class="ibtn" data-dl-remove="${esc(it.Id)}" aria-label="${done ? 'Remove download' : 'Cancel download'}">${icon(done ? 'trash' : 'x')}</button>
+    </div>`;
+  };
+  const films = list.filter(d => d.item.Type !== 'Episode');
+  const shows = {};
+  list.filter(d => d.item.Type === 'Episode').forEach(d => { (shows[d.item.SeriesName || 'Episodes'] = shows[d.item.SeriesName || 'Episodes'] || []).push(d); });
+  let html = '';
+  if (title) html += `<section class="sec" style="margin-top:12px"><h2 style="font-size:28px">${esc(title)}</h2></section>`;
+  if (films.length) html += `<section class="sec"><h2>Films</h2><div style="display:flex;flex-direction:column;gap:8px">${films.map(row).join('')}</div></section>`;
+  for (const [name, eps] of Object.entries(shows)) {
+    eps.sort((a, b) => (a.item.ParentIndexNumber - b.item.ParentIndexNumber) || (a.item.IndexNumber - b.item.IndexNumber));
+    html += `<section class="sec"><h2>${esc(name)}</h2><div style="display:flex;flex-direction:column;gap:8px">${eps.map(row).join('')}</div></section>`;
+  }
+  return html;
+}
+
+function queueDownload(id, item){
+  if (!dls[id]) dls[id] = { item: item ? slimItem(item) : { Id: id, Name: 'Loading…', Type: 'Movie' }, status: 'queued', segs: 0, done: 0, bytes: 0, at: Date.now() };
+  else { dls[id].status = 'queued'; dls[id].err = ''; }
+  saveDls();
+  if (!dlQueue.includes(id)) dlQueue.push(id);
+  paintDl();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  toast(dlActive ? 'Added to downloads' : 'Downloading — keep Phantasos open on Wi-Fi');
+  pump();
+}
+function resumeQueue(){
+  Object.entries(dls).forEach(([id, d]) => { if ((d.status === 'queued' || d.status === 'downloading') && !dlQueue.includes(id) && dlActive !== id) dlQueue.push(id); });
+  pump();
+}
+async function pump(){
+  if (dlActive || !dlQueue.length || !auth) return;
+  const id = dlQueue.shift();
+  if (!dls[id] || dls[id].status === 'done') return pump();
+  dlActive = id;
+  try { if ('wakeLock' in navigator && !wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch {}
+  try { await runDownload(id); }
+  catch (e) {
+    if (dls[id]) { dls[id].status = navigator.onLine === false || e.status === 0 ? 'paused' : 'error'; dls[id].err = e.message; saveDls(); toast(`Download stopped: ${e.message}`); }
+  }
+  dlActive = null; paintDl();
+  if (!dlQueue.length && wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  pump();
+}
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && dlActive && !wakeLock && 'wakeLock' in navigator) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch {} }
+});
+
+async function fetchRetry(url, tries=4){
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try { const r = await fetch(url); if (r.ok) return r; last = new Error('Jellyfin said ' + r.status); last.status = r.status; if (r.status === 401) break; }
+    catch (e) { last = new Error('connection lost'); last.status = 0; }
+    await new Promise(res => setTimeout(res, 1500 * (i + 1)));
+  }
+  throw last;
+}
+async function putCounting(cache, key, res, onBytes){
+  let n = 0;
+  const counter = new TransformStream({ transform(chunk, ctl){ n += chunk.byteLength; onBytes(chunk.byteLength); ctl.enqueue(chunk); } });
+  await cache.put(key, new Response(res.body.pipeThrough(counter), { headers: { 'Content-Type': res.headers.get('Content-Type') || 'application/octet-stream' } }));
+  return n;
+}
+
+async function runDownload(id){
+  const d = dls[id];
+  const item = await api.item(id);
+  d.item = slimItem(item); d.status = 'downloading'; saveDls(); paintDl();
+  // 1) ask Jellyfin for a phone-friendly HLS version
+  const profile = { ...deviceProfile(), DirectPlayProfiles: [] };
+  const info = await jf(`/Items/${id}/PlaybackInfo`, { method: 'POST', params: { userId: uid() }, body: {
+    UserId: uid(), DeviceProfile: profile, MaxStreamingBitrate: settings.dlRate, StartTimeTicks: 0,
+    EnableDirectPlay: false, EnableDirectStream: false, EnableTranscoding: true, AllowVideoStreamCopy: true, AllowAudioStreamCopy: true,
+  } });
+  const src = info.MediaSources && info.MediaSources[0];
+  if (!src || !src.TranscodingUrl) throw new Error("Jellyfin couldn't make a downloadable copy");
+  const masterUrl = new URL(withKey('/jf' + src.TranscodingUrl), location.origin);
+  let mainUrl = masterUrl, text = await (await fetchRetry(masterUrl)).text();
+  if (/#EXT-X-STREAM-INF/.test(text)) {
+    const v = text.split(/\r?\n/).find(l => l.trim() && !l.startsWith('#'));
+    mainUrl = new URL(v.trim(), masterUrl);
+    text = await (await fetchRetry(mainUrl)).text();
+  }
+  // 2) rewrite the playlist so every piece points at its saved copy
+  const segs = []; const out = [];
+  let n = 0;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line.startsWith('#EXT-X-MAP')) {
+      const m = /URI="([^"]+)"/.exec(line);
+      if (m) { segs.push({ url: new URL(m[1], mainUrl).href, file: 'init.mp4' }); out.push(line.replace(m[1], 'init.mp4')); continue; }
+    }
+    if (line.startsWith('#')) { out.push(line); continue; }
+    const ext = (/\.(ts|mp4|m4s|aac)(\?|$)/.exec(line) || [, 'ts'])[1];
+    const file = `seg${n++}.${ext}`;
+    segs.push({ url: new URL(line, mainUrl).href, file });
+    out.push(file);
+  }
+  if (!segs.length) throw new Error('empty playlist');
+  d.segs = segs.length; d.done = 0; saveDls();
+  const cache = await caches.open(DL_CACHE);
+  // 3) pictures and subtitles, so it looks right offline
+  d.img = {};
+  const grab = async (kind, url) => { try { const r = await fetch(url); if (r.ok) { await cache.put(dlKey(id, kind + '.jpg'), r); d.img[kind] = true; } } catch {} };
+  await Promise.all([
+    grab('poster', imgUrl(item.Type === 'Episode' && item.SeriesId ? item.SeriesId : id, 'Primary', 360)),
+    grab('backdrop', imgUrl((item.BackdropImageTags && item.BackdropImageTags.length) ? id : (item.ParentBackdropItemId || item.SeriesId || id), 'Backdrop', 1280)),
+    item.Type === 'Episode' ? grab('thumb', imgUrl(id, 'Primary', 600)) : Promise.resolve(),
+  ]);
+  d.subs = [];
+  const subs = (src.MediaStreams || []).filter(s => s.Type === 'Subtitle' && s.DeliveryUrl);
+  for (let i = 0; i < subs.length; i++) {
+    try { const r = await fetch(withKey('/jf' + subs[i].DeliveryUrl)); if (r.ok) { await cache.put(dlKey(id, `sub${i}.vtt`), r); d.subs.push({ file: `sub${i}.vtt`, label: subs[i].DisplayTitle || subs[i].Language || `Subtitles ${i + 1}`, lang: subs[i].Language || 'en', def: subs[i].Index === src.DefaultSubtitleStreamIndex || !!subs[i].IsForced }); } } catch {}
+  }
+  saveDls();
+  // 4) the video itself, piece by piece (skips pieces already saved, so it can carry on after a drop-out)
+  let bytes = 0, lastPaint = 0;
+  for (let i = 0; i < segs.length; i++) {
+    if (!dls[id]) throw Object.assign(new Error('cancelled'), { status: 0 });   // removed while running
+    const key = dlKey(id, segs[i].file);
+    const have = await cache.match(key);
+    if (have) { const b = await have.blob(); bytes += b.size; }
+    else {
+      const r = await fetchRetry(segs[i].url);
+      await putCounting(cache, key, r, (k) => { bytes += k; d.bytes = bytes; if (Date.now() - lastPaint > 500) { lastPaint = Date.now(); paintDl(); } });
+    }
+    d.done = i + 1; d.bytes = bytes;
+    if (i % 5 === 0) saveDls();
+    paintDl();
+  }
+  await cache.put(dlKey(id, 'main.m3u8'), new Response(out.join('\n') + '\n', { headers: { 'Content-Type': 'application/vnd.apple.mpegurl' } }));
+  jf('/Videos/ActiveEncodings', { method: 'DELETE', params: { deviceId, playSessionId: info.PlaySessionId } }).catch(() => {});
+  d.status = 'done'; d.bytes = bytes; d.at = Date.now(); saveDls(); paintDl();
+  toast(`${titleOf(d.item)} is ready to watch offline`);
+}
+
+async function removeDownload(id, quiet=false){
+  const i = dlQueue.indexOf(id); if (i >= 0) dlQueue.splice(i, 1);
+  delete dls[id]; saveDls();
+  if (CAN_OFFLINE) {
+    const cache = await caches.open(DL_CACHE);
+    const prefix = dlKey(id, '');
+    for (const req of await cache.keys()) if (new URL(req.url).pathname.startsWith(prefix)) await cache.delete(req);
+  }
+  if (!quiet) paintDl();
+}
+
+/* watching a download */
+async function playLocal(id, { resume=true, startAt=null } = {}){
+  const d = dls[id]; const item = d.item;
+  openPlayer(item); pmsg('Loading…');
+  session = { item, src: { Id: id }, psid: null, method: 'DirectPlay', timer: null, started: false, local: true };
+  const sel = $('#pSubs'); const subs = d.subs || [];
+  sel.innerHTML = `<option value="-1">Subtitles off</option>` + subs.map((s, i) => `<option value="${i}">${esc(s.label)}</option>`).join('');
+  sel.classList.toggle('hidden', !subs.length);
+  subs.forEach(s => { const t = document.createElement('track'); t.kind = 'subtitles'; t.label = s.label; t.srclang = (s.lang || 'en').slice(0, 2); t.src = dlKey(id, s.file); video.appendChild(t); });
+  let pick = -1;
+  if (settings.subs === 'on' && subs.length) pick = 0; else if (settings.subs === 'auto') pick = subs.findIndex(s => s.def);
+  sel.value = String(pick); setTimeout(() => applySub(pick), 50);
+  const startSec = startAt != null ? startAt : resume ? (d.pos != null ? d.pos : (item.UserData.PlaybackPositionTicks || 0) / TICKS) : 0;
+  const url = dlKey(id, 'main.m3u8');
+  if (window.Hls && Hls.isSupported()) {
+    hls = new Hls({ startPosition: startSec > 5 ? startSec : -1, maxBufferLength: 60 });
+    hls.on(Hls.Events.ERROR, (_, e) => { if (e.fatal) pmsg('This download seems damaged. Remove it and download again.'); });
+    hls.loadSource(url); hls.attachMedia(video);
+  } else {
+    video.src = url;
+    if (startSec > 5) video.addEventListener('loadedmetadata', () => { video.currentTime = startSec; }, { once: true });
+  }
+  video.play().catch(() => {});
+}
+function saveLocalPos(id, kind){
+  const d = dls[id]; if (!d || !video.duration) return;
+  const pos = video.currentTime || 0;
+  const finished = pos / video.duration > 0.9 || kind === 'ended';
+  d.pos = finished ? 0 : pos;
+  d.item.UserData = { PlaybackPositionTicks: finished ? 0 : Math.round(pos * TICKS), Played: finished || d.item.UserData.Played };
+  d.sync = true; saveDls();
+  if (kind === 'stop' || kind === 'ended') syncPending();
+}
+// Send watch positions from offline viewing back to Jellyfin once there's signal again.
+async function syncPending(){
+  if (!auth) return;
+  for (const [id, d] of Object.entries(dls)) {
+    if (!d.sync) continue;
+    try {
+      await jfAny([`/UserItems/${id}/UserData`, `/Users/${uid()}/Items/${id}/UserData`], { method: 'POST', params: { userId: uid() },
+        body: { PlaybackPositionTicks: d.item.UserData.PlaybackPositionTicks, Played: !!d.item.UserData.Played } });
+      d.sync = false; saveDls();
+    } catch { return; }
+  }
+}
+video.addEventListener('ended', () => { if (session && session.local) saveLocalPos(session.item.Id, 'ended'); });
+window.addEventListener('online', () => { setStatus(true); syncPending(); resumeQueue(); render(); });
+window.addEventListener('offline', () => setStatus(false));
+
+/* ================= sheet ================= */
+const sheet = $('#sheet');
+function openSheet(title, html){ $('#sheetTitle').textContent = title; $('#sheetBody').innerHTML = html; if (!sheet.open) sheet.showModal(); }
+function closeSheet(){ if (sheet.open) sheet.close(); }
+$('#sheetClose').addEventListener('click', closeSheet);
+sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
+
+/* ================= Play on another screen =================
+   Any Jellyfin app (TV, Fire stick, Android TV, another browser) signed in to
+   your server shows up here. Phantasos tells it what to play and where to start,
+   then acts as its remote. */
+let remote = store.get('remote');
+let remoteTimer = null, remoteMiss = 0;
+async function castTargets(){
+  const list = await jf('/Sessions', { params: { controllableByUserId: uid(), activeWithinSeconds: 900 } });
+  return (list || []).filter(x => x.SupportsRemoteControl && x.DeviceId !== deviceId);
+}
+async function openCast(itemId, posTicks){
+  openSheet('Play on…', '<p>Looking for screens…</p>');
+  let list = [];
+  try { list = await castTargets(); } catch {}
+  $('#sheetBody').innerHTML = list.length
+    ? `<p>Pick a screen. It starts ${posTicks > 0 ? 'where you left off' : 'from the beginning'}, and this device becomes the remote.</p>` +
+      list.map(x => `<button class="target" data-cast-to="${esc(x.Id)}" data-name="${esc(x.DeviceName)}" data-item="${esc(itemId)}" data-pos="${posTicks || 0}">${icon('tv')}<span><b>${esc(x.DeviceName)}</b><small>${esc(x.Client)}${x.NowPlayingItem ? ' · playing ' + esc(x.NowPlayingItem.Name) : ' · ready'}</small></span></button>`).join('')
+    : `<p><b style="color:var(--text)">No screens found.</b> Install the free <b style="color:var(--text)">Jellyfin</b> app on your TV (Google TV, Android TV, Fire TV, Samsung, LG and Roku all have it). When it asks for a server, enter your PC's home address with <code>:8096</code> on the end and sign in. Open it once and it will show up here.</p>
+       <p>Find the PC's home address by running <code>hostname -I</code> on it; it's usually the number that starts 192.168.</p>`;
+}
+async function castTo(sessionId, name, itemId, posTicks){
+  await jf(`/Sessions/${sessionId}/Playing`, { method: 'POST', params: { playCommand: 'PlayNow', itemIds: itemId, startPositionTicks: posTicks || 0 } });
+  remote = { sessionId, name }; store.set('remote', remote);
+  closeSheet();
+  if (!playerEl.classList.contains('hidden')) closePlayer();
+  toast(`Playing on ${name}`);
+  remoteMiss = 0; pollRemote();
+}
+function stopRemote(){ remote = null; store.del('remote'); clearTimeout(remoteTimer); $('#remote').classList.add('hidden'); }
+async function remoteCmd(cmd, params){ if (!remote) return; try { await jf(`/Sessions/${remote.sessionId}/Playing/${cmd}`, { method: 'POST', params }); setTimeout(pollRemote, 600); } catch (e) { toast(e.message); } }
+async function pollRemote(){
+  clearTimeout(remoteTimer);
+  if (!remote || !auth) return;
+  let x = null;
+  try { x = (await jf('/Sessions', { params: { controllableByUserId: uid() } }) || []).find(s => s.Id === remote.sessionId); } catch {}
+  const it = x && x.NowPlayingItem;
+  if (!it) { remoteMiss++; if (remoteMiss > 8) { stopRemote(); return; } }
+  else {
+    remoteMiss = 0;
+    const ps = x.PlayState || {};
+    const pc = it.RunTimeTicks ? (ps.PositionTicks || 0) / it.RunTimeTicks * 100 : 0;
+    remote.itemId = it.Id; remote.pos = ps.PositionTicks || 0;
+    $('#remote').innerHTML = `<div class="r1"><img src="${imgUrl(it.Type === 'Episode' ? it.Id : (it.ParentBackdropItemId || it.Id), it.Type === 'Episode' ? 'Primary' : 'Backdrop', 240)}" alt="" onerror="this.remove()">
+        <span class="tx"><span>${icon('cast')} ${esc(ps.IsPaused ? 'Paused' : 'Playing')} on ${esc(remote.name || x.DeviceName)}</span><b>${esc(it.Type === 'Episode' ? `${it.SeriesName} · ${epCode(it)}` : it.Name)}</b></span></div>
+      <div class="bar"><span style="width:${pc}%"></span></div>
+      <div class="r2">
+        <button class="ibtn" data-rc="back" aria-label="Back 30 seconds">−30s</button>
+        <button class="pp" data-rc="pp" aria-label="${ps.IsPaused ? 'Play' : 'Pause'}">${icon(ps.IsPaused ? 'play' : 'pause')}</button>
+        <button class="ibtn" data-rc="fwd" aria-label="Forward 30 seconds">+30s</button>
+        <button class="ibtn" data-rc="here" aria-label="Carry on watching here">${icon('restart')}</button>
+        <button class="ibtn" data-rc="stop" aria-label="Stop">${icon('stop')}</button>
+        <button class="ibtn" data-rc="hide" aria-label="Hide the remote">${icon('x')}</button>
+      </div>`;
+    $('#remote').classList.remove('hidden');
+  }
+  remoteTimer = setTimeout(pollRemote, document.hidden ? 15000 : 3000);
+}
+$('#remote').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-rc]'); if (!b || !remote) return;
+  const c = b.dataset.rc;
+  if (c === 'pp') remoteCmd('PlayPause');
+  else if (c === 'back') remoteCmd('Seek', { seekPositionTicks: Math.max(0, (remote.pos || 0) - 30 * TICKS) });
+  else if (c === 'fwd') remoteCmd('Seek', { seekPositionTicks: (remote.pos || 0) + 30 * TICKS });
+  else if (c === 'stop') { await remoteCmd('Stop'); stopRemote(); }
+  else if (c === 'hide') stopRemote();
+  else if (c === 'here') { const id = remote.itemId, pos = (remote.pos || 0) / TICKS; await remoteCmd('Stop'); stopRemote(); playItem(id, { startAt: pos }); }
+});
+$('#pCast').addEventListener('click', () => { if (session) openCast(session.item.Id, Math.round((video.currentTime || 0) * TICKS)); });
+
+/* ================= Watch together =================
+   Two or more devices join a room by its 4-letter code. Whoever plays, pauses,
+   skips or picks something new, everyone else follows within a second or two. */
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+let tMe = store.get('tme'); if (!tMe) { tMe = Math.random().toString(36).slice(2, 10); store.set('tme', tMe); }
+const together = { code: null, v: 0, applying: false, offset: 0, members: [], last: null, loop: 0 };
+async function tPost(body){
+  const r = await fetch(`/together/${together.code}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ me: tMe, name: displayName() || 'Someone', ...body }) });
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || 'That room has closed'); return j;
+}
+async function createRoom(){
+  const r = await (await fetch('/together/new', { method: 'POST' })).json();
+  await joinRoom(r.code, true);
+}
+async function joinRoom(code, host=false){
+  together.code = String(code).trim().toUpperCase();
+  let view;
+  try { view = await tPost({}); } catch (e) { together.code = null; toast(e.message); return; }
+  store.set('troom', together.code);
+  together.offset = view.now * 1000 - Date.now();
+  together.v = view.v; paintTogether(view);
+  runLoop();
+  if (host && session) shareState();
+  else if (view.state && view.state.itemId) await applyState(view.state);
+  openTogether();
+}
+function leaveRoom(){
+  if (together.code) tPost({ leave: true }).catch(() => {});
+  together.code = null; together.loop++; together.last = null; store.del('troom'); paintTogether(null);
+  closeSheet(); toast('Left the room');
+}
+async function runLoop(){
+  const id = ++together.loop;
+  while (together.code && id === together.loop) {
+    try {
+      const r = await fetch(`/together/${together.code}?since=${together.v}&me=${tMe}`);
+      if (id !== together.loop) return;
+      if (r.status === 404) { toast('That room has closed'); together.code = null; store.del('troom'); paintTogether(null); return; }
+      const view = await r.json();
+      together.offset = view.now * 1000 - Date.now();
+      const changed = view.v !== together.v; together.v = view.v;
+      paintTogether(view);
+      if (changed && view.state && view.state.by !== tMe) { together.last = view.state; await applyState(view.state); }
+    } catch { await sleep(3000); }
+  }
+}
+function expectedPos(st){ const now = (Date.now() + together.offset) / 1000; return st.pos + (st.paused ? 0 : Math.max(0, now - st.at)); }
+async function applyState(st){
+  together.applying = true;
+  try {
+    const target = expectedPos(st);
+    if (!session || session.item.Id !== st.itemId) {
+      await playItem(st.itemId, { startAt: target });
+      await new Promise(res => { const t = setTimeout(res, 6000); video.addEventListener('playing', () => { clearTimeout(t); res(); }, { once: true }); });
+    }
+    const t2 = expectedPos(st);
+    if (Math.abs((video.currentTime || 0) - t2) > 1.5) video.currentTime = t2;
+    if (st.paused && !video.paused) video.pause();
+    if (!st.paused && video.paused) await video.play().catch(() => toast('Tap play to join in'));
+  } catch (e) { toast(e.message); }
+  finally { setTimeout(() => { together.applying = false; }, 800); }
+}
+function shareState(){
+  if (!together.code || !session || together.applying) return;
+  tPost({ state: { itemId: session.item.Id, pos: video.currentTime || 0, paused: video.paused, title: titleOf(session.item) } })
+    .then(v => paintTogether(v)).catch(() => {});
+}
+let shareT;
+const shareSoon = () => { clearTimeout(shareT); shareT = setTimeout(shareState, 250); };
+['play', 'pause', 'seeked'].forEach(ev => video.addEventListener(ev, () => { if (!together.applying) shareSoon(); }));
+video.addEventListener('playing', () => { if (together.code && !together.applying && (!together.last || together.last.itemId !== (session && session.item.Id))) shareSoon(); });
+// gentle drift correction while following someone else
+setInterval(() => {
+  const st = together.last;
+  if (!together.code || !st || together.applying || !session || session.item.Id !== st.itemId || st.paused || video.paused) return;
+  const t = expectedPos(st);
+  if (Math.abs(video.currentTime - t) > 2.5) { together.applying = true; video.currentTime = t; setTimeout(() => { together.applying = false; }, 800); }
+}, 5000);
+function paintTogether(view){
+  if (view) together.members = view.members || [];
+  const on = !!together.code;
+  const n = together.members.length;
+  $('#tBadge').classList.toggle('hidden', !on);
+  $('#tBadge').textContent = on ? `Together · ${together.code} · ${n} watching` : '';
+  $('#tPill').classList.toggle('hidden', !on || !playerEl.classList.contains('hidden'));
+  $('#tPill').textContent = on ? `Watching together · ${together.code}` : '';
+  $('#pTogether').classList.toggle('on', on);
+  if (sheet.open && $('#sheetTitle').textContent === 'Watch together') openTogether();
+}
+function openTogether(){
+  if (together.code) {
+    const st = together.last;
+    openSheet('Watch together', `<p>Share this code. Anyone in the house opens Phantasos → Watching → Watch together and types it in.</p>
+      <div class="code">${esc(together.code)}</div>
+      <div class="who">${together.members.map(m => `<span>${esc(m.name)}${m.me ? ' (you)' : ''}</span>`).join('') || '<span>Just you so far</span>'}</div>
+      <p>${session ? 'Play, pause, skip or pick something new and everyone follows.' : (st && st.title ? `The room is watching <b style="color:var(--text)">${esc(st.title)}</b>.` : 'Start a film or episode and everyone in the room will follow.')}</p>
+      ${!session && st && st.itemId ? `<button class="primary" data-t-catchup>${icon('play')}Join in</button>` : ''}
+      <button class="ghost small danger" data-t-leave>Leave the room</button>`);
+  } else {
+    openSheet('Watch together', `<p>Watch the same film or episode in different rooms, in sync. When anyone plays, pauses or skips, everyone follows.</p>
+      <button class="primary" data-t-new>${icon('people')}Start a room</button>
+      <p style="margin-top:6px">Or join one with its code:</p>
+      <form class="joinrow" data-t-join><label class="sr" for="tCode">Room code</label><input id="tCode" maxlength="4" autocomplete="off" placeholder="ABCD" required><button class="primary" style="padding:0 20px">Join</button></form>`);
+  }
+}
+$('#pTogether').addEventListener('click', openTogether);
+$('#tBadge').addEventListener('click', openTogether);
+$('#tPill').addEventListener('click', openTogether);
+document.addEventListener('submit', (e) => {
+  const f = e.target.closest('[data-t-join]'); if (!f) return;
+  e.preventDefault(); const code = $('#tCode').value.trim(); if (code.length === 4) joinRoom(code);
+}, true);
+
+/* ================= events ================= */
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('button, a'); if (!t) return;
+  try {
+    if (t.dataset.play) { e.preventDefault(); await playItem(t.dataset.play, { resume: !!t.dataset.resume }); return; }
+    if (t.dataset.played) {
+      const on = t.dataset.on !== '1';
+      await api.setPlayed(t.dataset.played, on); toast(on ? 'Marked as watched' : 'Marked as not watched'); render(); return;
+    }
+    if (t.dataset.fav) {
+      const on = t.dataset.on !== '1';
+      await api.setFav(t.dataset.fav, on); toast(on ? 'Added to favourites' : 'Removed from favourites'); render(); return;
+    }
+    if (t.dataset.cast) { await openCast(t.dataset.cast, +t.dataset.pos || 0); return; }
+    if (t.dataset.castTo) { await castTo(t.dataset.castTo, t.dataset.name, t.dataset.item, +t.dataset.pos || 0); return; }
+    if ('tOpen' in t.dataset) { openTogether(); return; }
+    if ('tNew' in t.dataset) { await createRoom(); return; }
+    if ('tLeave' in t.dataset) { leaveRoom(); return; }
+    if ('tCatchup' in t.dataset) { closeSheet(); if (together.last) await applyState(together.last); return; }
+    if (t.dataset.dl || t.dataset.dlIcon) {
+      e.preventDefault(); const id = t.dataset.dl || t.dataset.dlIcon; const d = dls[id];
+      if (!CAN_OFFLINE) { toast('Downloads need the secure https Phantasos link'); return; }
+      if (!d || d.status === 'error' || d.status === 'paused') { queueDownload(id); return; }
+      if (d.status === 'done') { if (confirm(`Remove the download of “${d.item.Name}”?`)) { await removeDownload(id); toast('Download removed'); render(); } return; }
+      if (confirm('Cancel this download?')) { await removeDownload(id); toast('Download cancelled'); }
+      return;
+    }
+    if (t.dataset.dlSeason) {
+      const eps = await api.episodes(t.dataset.dlSeason, t.dataset.seasonId);
+      const todo = eps.filter(x => !dls[x.Id] || dls[x.Id].status !== 'done');
+      if (!todo.length) { toast('This season is already downloaded'); return; }
+      if (!confirm(`Download ${todo.length} ${todo.length === 1 ? 'episode' : 'episodes'}? Keep Phantasos open on Wi-Fi while it works.`)) return;
+      todo.forEach(x => queueDownload(x.Id, x)); return;
+    }
+    if (t.dataset.dlRemove) { await removeDownload(t.dataset.dlRemove); toast('Download removed'); render(); return; }
+    if (t.dataset.dlRetry) { queueDownload(t.dataset.dlRetry); return; }
+    if ('dlClear' in t.dataset) {
+      if (!confirm('Remove every download from this device?')) return;
+      for (const id of Object.keys(dls)) await removeDownload(id, true);
+      toast('All downloads removed'); render(); return;
+    }
+    if (t.dataset.season) { store.set('season:' + t.dataset.series, t.dataset.season); render(); return; }
+    if (t.dataset.accent) { settings.accent = t.dataset.accent; saveSettings(); render(); return; }
+    if ('logout' in t.dataset) { logout(); return; }
+  } catch (err) { toast(err.message); }
+});
+document.addEventListener('change', (e) => {
+  if (e.target.matches('[data-sort]')) { store.set('sort', e.target.value); render(); }
+  if (e.target.matches('[data-bitrate]')) { settings.bitrate = +e.target.value; saveSettings(); toast('Quality saved'); }
+  if (e.target.matches('[data-dlrate]')) { settings.dlRate = +e.target.value; saveSettings(); toast('Download quality saved (applies to new downloads)'); }
+  if (e.target.matches('[data-subs]')) { settings.subs = e.target.value; saveSettings(); toast('Subtitle choice saved'); }
+});
+document.addEventListener('submit', (e) => {
+  const f = e.target.closest('[data-form="profile"]'); if (!f) return;
+  e.preventDefault(); settings.name = f.elements.name.value.trim(); saveSettings(); toast('Name saved');
+});
+let searchT;
+$('#q').addEventListener('input', (e) => { clearTimeout(searchT); const v = e.target.value; searchT = setTimeout(() => { location.hash = '#/search/' + encodeURIComponent(v.trim()); }, 300); });
+window.addEventListener('hashchange', render);
+
+$('#loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault(); const b = $('#lbtn'); b.disabled = true; $('#lerr').textContent = '';
+  try { await login($('#lu').value.trim(), $('#lp').value); $('#lp').value = ''; showApp(); }
+  catch (err) { $('#lerr').textContent = err.message; }
+  finally { b.disabled = false; }
+});
+function showLogin(){ $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); setTimeout(() => $('#lu').focus(), 0); }
+async function showApp(){
+  $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
+  applySettings();
+  try { views = await api.views(); paintLibNav(); } catch {}
+  render();
+  // anything that was mid-download when Phantasos closed carries on
+  Object.values(dls).forEach(d => { if (d.status === 'downloading') d.status = 'queued'; });
+  saveDls(); resumeQueue(); syncPending();
+  if (remote) pollRemote();
+  const room = store.get('troom'); if (room) { together.code = room; tPost({}).then(v => { together.v = v.v; together.offset = v.now * 1000 - Date.now(); paintTogether(v); runLoop(); }).catch(() => { together.code = null; store.del('troom'); }); }
+}
+
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+paintIcons();
+applySettings();
+auth ? showApp() : showLogin();
+})();
+</script>
+</body>
+</html>

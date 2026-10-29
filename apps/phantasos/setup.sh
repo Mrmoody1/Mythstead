@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Phantasos installer for Debian / Ubuntu / Linux Mint.
+#   - installs Jellyfin (the film server) if it isn't already there
+#   - makes /srv/media/movies and /srv/media/shows
+#   - runs Phantasos as a background service that starts with the computer
+#
+# Options (environment variables):
+#   PHANTASOS_PORT     port for Phantasos                  (default 8095)
+#   JELLYFIN_URL   an existing Jellyfin to use     (default http://127.0.0.1:8096)
+set -e
+
+DIR="$(cd "$(dirname "$0")" && pwd)"
+JELLYFIN_URL="${JELLYFIN_URL:-http://127.0.0.1:8096}"
+
+if ! command -v python3 >/dev/null; then
+  echo "python3 is missing — install it with: sudo apt install python3"; exit 1
+fi
+
+# ---------- 1. Jellyfin ----------
+if ! dpkg -s jellyfin >/dev/null 2>&1; then
+  echo "Installing Jellyfin…"
+  . /etc/os-release
+  SUITE="${UBUNTU_CODENAME:-$VERSION_CODENAME}"     # Linux Mint 22 -> noble, Mint 21 -> jammy
+  sudo apt-get update
+  sudo apt-get install -y ca-certificates curl gpg
+  curl -fsSL https://repo.jellyfin.org/jellyfin_team.gpg.key | gpg --dearmor | sudo tee /usr/share/keyrings/jellyfin.gpg >/dev/null
+  sudo tee /etc/apt/sources.list.d/jellyfin.sources >/dev/null <<EOF
+Types: deb
+URIs: https://repo.jellyfin.org/ubuntu
+Suites: $SUITE
+Components: main
+Architectures: $(dpkg --print-architecture)
+Signed-By: /usr/share/keyrings/jellyfin.gpg
+EOF
+  sudo apt-get update
+  sudo apt-get install -y jellyfin
+  sudo systemctl enable --now jellyfin
+else
+  echo "Jellyfin is already installed."
+fi
+
+# ---------- 2. Media folders ----------
+sudo mkdir -p /srv/media/movies /srv/media/shows
+sudo chown -R "$USER:$USER" /srv/media/movies /srv/media/shows
+chmod 755 /srv/media /srv/media/movies /srv/media/shows
+
+# ---------- 3. Phantasos service ----------
+# keep the port Phantasos already uses; otherwise 8095 or the next free one
+EXISTING=$(grep -oP 'PHANTASOS_PORT=\K[0-9]+' /etc/systemd/system/phantasos.service 2>/dev/null || true)
+if [ -n "$EXISTING" ] && [ -z "$PHANTASOS_PORT" ]; then PORT=$EXISTING
+else
+  PORT="${PHANTASOS_PORT:-8095}"
+  while ss -ltn | awk '{print $4}' | grep -qE "[:.]$PORT\$"; do PORT=$((PORT + 1)); done
+fi
+echo "Installing Phantasos from $DIR (port $PORT)…"
+sudo tee /etc/systemd/system/phantasos.service >/dev/null <<EOF
+[Unit]
+Description=Phantasos film hub
+After=network-online.target jellyfin.service
+Wants=network-online.target
+
+[Service]
+User=$USER
+WorkingDirectory=$DIR
+ExecStart=/usr/bin/python3 $DIR/server.py
+Environment=PHANTASOS_PORT=$PORT
+Environment=JELLYFIN_URL=$JELLYFIN_URL
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable phantasos >/dev/null 2>&1
+sudo systemctl restart phantasos
+sleep 1
+
+if systemctl is-active --quiet phantasos; then
+  echo
+  echo "  Phantasos is running on http://localhost:$PORT"
+  echo
+  echo "  Next: finish Jellyfin's setup at http://localhost:8096"
+  echo "    - create your account"
+  echo "    - add a 'Movies' library -> /srv/media/movies"
+  echo "    - add a 'Shows' library  -> /srv/media/shows"
+  echo
+  echo "  For your phone (https, needed for downloads):  sudo tailscale serve --bg --https=8443 $PORT"
+  echo
+else
+  echo "Phantasos didn't start. See what went wrong with:  journalctl -u phantasos -n 30"
+  exit 1
+fi

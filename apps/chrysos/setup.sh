@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Chrysos: your money, at home.
+#   Budget       Actual Budget  (port 5006, phone: https …:5443)
+#   Investments  Ghostfolio     (port 3333, phone: https …:3443)
+# Run as yourself:  bash chrysos-setup.sh      (safe to run again to update)
+set -euo pipefail
+DIR=/opt/chrysos
+say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
+[ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
+command -v docker >/dev/null || { echo "Docker isn't installed."; exit 1; }
+docker compose version >/dev/null 2>&1 || { echo "Needs 'docker compose' (the Compose plugin)."; exit 1; }
+HOST=$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true)
+[ -n "$HOST" ] || { echo "Couldn't get this PC's Tailscale name — is Tailscale running?"; exit 1; }
+sudo -v
+
+# Ports must be free (or already ours).
+for p in 5006 3333; do
+  if ss -ltn | awk '{print $4}' | grep -qE "[:.]$p\$" && ! docker ps --format '{{.Names}}' | grep -q '^chrysos-'; then
+    echo "✗ Port $p is already used by something else:"; sudo ss -ltnp | grep ":$p " ; exit 1
+  fi
+done
+
+say "Setting up Chrysos in $DIR"
+sudo install -d -m 755 "$DIR"
+sudo install -d -m 700 "$DIR/actual" "$DIR/postgres"
+if ! sudo test -s "$DIR/.env"; then
+  gen(){ python3 -c 'import secrets;print(secrets.token_hex(24))'; }
+  PGP=$(gen); RP=$(gen)
+  sudo tee "$DIR/.env" >/dev/null <<EOF
+POSTGRES_DB=ghostfolio
+POSTGRES_USER=ghostfolio
+POSTGRES_PASSWORD=$PGP
+REDIS_HOST=redis
+REDIS_PORT=6379
+REDIS_PASSWORD=$RP
+ACCESS_TOKEN_SALT=$(gen)
+JWT_SECRET_KEY=$(gen)
+DATABASE_URL=postgresql://ghostfolio:$PGP@postgres:5432/ghostfolio?connect_timeout=300&sslmode=disable
+EOF
+  sudo chmod 600 "$DIR/.env"
+fi
+# The database is only reachable inside Docker on this PC, so no TLS (newer Ghostfolio refuses "prefer").
+sudo sed -i 's/sslmode=prefer/sslmode=disable/' "$DIR/.env"
+
+sudo tee "$DIR/docker-compose.yml" >/dev/null <<'EOF'
+name: chrysos
+services:
+  actual:
+    image: actualbudget/actual-server:latest
+    container_name: chrysos-actual
+    restart: unless-stopped
+    ports: ["127.0.0.1:5006:5006"]
+    volumes: ["/opt/chrysos/actual:/data"]
+
+  ghostfolio:
+    image: ghostfolio/ghostfolio:latest
+    container_name: chrysos-ghostfolio
+    restart: unless-stopped
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    env_file: .env
+    ports: ["127.0.0.1:3333:3333"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3333/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: chrysos-postgres
+    restart: unless-stopped
+    env_file: .env
+    volumes: ["/opt/chrysos/postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d \"$${POSTGRES_DB}\" -U $${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:alpine
+    container_name: chrysos-redis
+    restart: unless-stopped
+    env_file: .env
+    command: ["sh", "-c", "redis-server --requirepass \"$${REDIS_PASSWORD}\""]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" --no-auth-warning ping | grep PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+EOF
+
+say "Downloading and starting (first time takes a few minutes)"
+(cd "$DIR" && sudo docker compose up -d --pull always --force-recreate 2>&1 | grep -vE 'Pulling fs|Waiting|Download|Extracting|Verifying|Pull complete|Already exists' | tail -n 8)
+
+wait_for(){ # name url tries
+  printf 'Waiting for %s' "$1"
+  for _ in $(seq 1 "$3"); do curl -fsS -m 3 "$2" >/dev/null 2>&1 && { echo " ✓"; return 0; }; printf '.'; sleep 3; done
+  echo " ✗"; return 1
+}
+wait_for "Budget (Actual)" http://127.0.0.1:5006/ 40 || { echo "See why: docker logs chrysos-actual --tail 30"; exit 1; }
+wait_for "Investments (Ghostfolio)" http://127.0.0.1:3333/api/v1/health 80 || { echo "See why: docker logs chrysos-ghostfolio --tail 30"; exit 1; }
+
+say "Making them reachable on your phone over Tailscale"
+sudo tailscale serve --bg --https=5443 5006 >/dev/null
+sudo tailscale serve --bg --https=3443 3333 >/dev/null
+
+say "Done"
+cat <<EOF
+  Budget:       https://$HOST:5443
+  Investments:  https://$HOST:3443
+  (If you use Olympus, both are behind its Chrysos icon.)
+
+  Budget (Actual): on first open it asks you to set a server password.
+    Put that password on your emergency kit.
+
+  Investments (Ghostfolio): click "Get started". It gives you a SECURITY TOKEN instead of a password.
+    Copy it and write it on your emergency kit. It's the only way to log in.
+    Then: avatar → Admin Control → Settings → turn off "User sign up".
+EOF

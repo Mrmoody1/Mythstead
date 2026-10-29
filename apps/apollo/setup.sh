@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Apollo installer for Debian / Ubuntu / Linux Mint.
+#   - installs Navidrome (the music server) if it isn't already there
+#   - makes the music folder
+#   - runs Apollo as a background service that starts with the computer
+#
+# Options (environment variables):
+#   APOLLO_PORT     port for Apollo                (default 8090)
+#   MUSIC_DIR       where your music lives          (default /srv/media/music)
+#   NAVIDROME_URL   an existing Navidrome to use    (default http://127.0.0.1:4533)
+#   SKIP_NAVIDROME  set to 1 to never install Navidrome
+set -e
+
+DIR="$(cd "$(dirname "$0")" && pwd)"
+MUSIC_DIR="${MUSIC_DIR:-/srv/media/music}"
+NAVIDROME_URL="${NAVIDROME_URL:-http://127.0.0.1:4533}"
+bold() { printf '\033[1m%s\033[0m\n' "$*"; }
+
+command -v python3 >/dev/null || { echo "python3 is missing: sudo apt install python3"; exit 1; }
+command -v systemctl >/dev/null || { echo "This installer needs systemd (Ubuntu, Debian, Mint…)."; exit 1; }
+
+# ---------- port: keep the one already in use by Apollo, else 8090 or the next free one ----------
+EXISTING=$(grep -oP 'APOLLO_PORT=\K[0-9]+' /etc/systemd/system/apollo.service 2>/dev/null || true)
+if [ -n "$EXISTING" ] && [ -z "$APOLLO_PORT" ]; then PORT=$EXISTING
+else
+  PORT="${APOLLO_PORT:-8090}"
+  while ss -ltn | awk '{print $4}' | grep -qE "[:.]$PORT\$"; do PORT=$((PORT + 1)); done
+fi
+
+# ---------- Navidrome ----------
+if [ "${SKIP_NAVIDROME:-0}" != "1" ] && ! dpkg -s navidrome >/dev/null 2>&1 && ! curl -fs "$NAVIDROME_URL/ping" >/dev/null 2>&1; then
+  bold "Navidrome (the music server Apollo uses) isn't installed."
+  read -r -p "Install it now? [Y/n] " yn
+  if [[ ! "$yn" =~ ^[Nn] ]]; then
+    ARCH=$(dpkg --print-architecture)
+    URL=$(curl -fsSL https://api.github.com/repos/navidrome/navidrome/releases/latest \
+          | grep -oP '"browser_download_url":\s*"\K[^"]+_linux_'"$ARCH"'\.deb' | head -1)
+    [ -n "$URL" ] || { echo "Couldn't find a Navidrome download for $ARCH. Install it by hand from https://www.navidrome.org"; exit 1; }
+    TMP=$(mktemp -d)
+    curl -fL "$URL" -o "$TMP/navidrome.deb"
+    sudo apt-get install -y "$TMP/navidrome.deb"
+    rm -rf "$TMP"
+    sudo mkdir -p "$MUSIC_DIR"
+    sudo chown -R "$USER:$USER" "$MUSIC_DIR"
+    chmod 755 "$(dirname "$MUSIC_DIR")" "$MUSIC_DIR" 2>/dev/null || true
+    CONF=/etc/navidrome/navidrome.toml
+    if [ -f "$CONF" ] && grep -q '^MusicFolder' "$CONF"; then
+      sudo sed -i "s#^MusicFolder.*#MusicFolder = \"$MUSIC_DIR\"#" "$CONF"
+    else
+      echo "MusicFolder = \"$MUSIC_DIR\"" | sudo tee -a "$CONF" >/dev/null
+    fi
+    sudo systemctl enable navidrome >/dev/null 2>&1 || true
+    sudo systemctl restart navidrome
+    NEW_NAVIDROME=1
+  fi
+fi
+mkdir -p "$MUSIC_DIR" 2>/dev/null || sudo mkdir -p "$MUSIC_DIR"
+
+# ---------- Apollo service ----------
+bold "Installing Apollo from $DIR (port $PORT)…"
+sudo tee /etc/systemd/system/apollo.service >/dev/null <<EOF
+[Unit]
+Description=Apollo music hub
+After=network-online.target navidrome.service
+Wants=network-online.target
+
+[Service]
+User=$USER
+WorkingDirectory=$DIR
+ExecStart=/usr/bin/python3 $DIR/server.py
+Environment=APOLLO_PORT=$PORT
+Environment=NAVIDROME_URL=$NAVIDROME_URL
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable apollo >/dev/null 2>&1
+sudo systemctl restart apollo
+sleep 1
+
+if ! systemctl is-active --quiet apollo; then
+  echo "Apollo didn't start. See why with:  journalctl -u apollo -n 30 --no-pager"; exit 1
+fi
+
+echo
+bold "  Apollo is running:  http://localhost:$PORT"
+echo
+if [ -n "$NEW_NAVIDROME" ]; then
+  echo "  1. Open http://localhost:4533 and create your Navidrome admin account."
+  echo "  2. Put your music in $MUSIC_DIR (Artist/Album/Song.mp3)."
+  echo "  3. Open Apollo and sign in with that account."
+else
+  echo "  Sign in with your Navidrome username and password."
+fi
+if command -v tailscale >/dev/null; then
+  echo
+  echo "  For your phone (offline downloads + install need https):"
+  echo "    sudo tailscale serve --bg $PORT"
+fi
+echo
