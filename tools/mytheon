@@ -45,6 +45,23 @@ case "${1:-help}" in
   sync) sudo chrysos-sync "${@:2}" ;;
   backup) sudo mytheon-backup "${@:2}" ;;
   backup-setup|koofr) bash "$DEST/backup/setup.sh" ;;
+  add-workspace)
+    # Show an AI workspace you run yourself (like Odysseus) as a tile in Olympus. Mytheon never installs it.
+    URL="${2:-${ODYSSEUS_URL:-http://127.0.0.1:7011}}"; URL=${URL%/}; URL=${URL/localhost/127.0.0.1}
+    [[ "$URL" =~ ^http://127\.0\.0\.1:[0-9]+$ ]] || { echo "Give the address it runs at on this PC, for example:  mytheon add-workspace http://localhost:7011"; exit 1; }
+    curl -fs -m 5 -o /dev/null "$URL" || { echo "Nothing is answering at $URL. Start your AI workspace first, or give its address:  mytheon add-workspace http://localhost:PORT"; exit 1; }
+    set_s(){ grep -q "^$1=" "$SETTINGS" && sed -i "s|^$1=.*|$1=$2|" "$SETTINGS" || echo "$1=$2" >> "$SETTINGS"; }
+    has odysseus || set_s MYTHEON_APPS "${MYTHEON_APPS:+$MYTHEON_APPS,}odysseus"
+    set_s ODYSSEUS_URL "$URL"; set_s TS_ODYSSEUS "${TS_ODYSSEUS:-10000}"
+    sudo tailscale serve --bg --https="${TS_ODYSSEUS:-10000}" "${URL##*:}" >/dev/null 2>&1 || echo "(Couldn't set up the phone address; it still works on this PC.)"
+    sudo systemctl restart olympus
+    echo "✓ Added. Olympus now shows your AI workspace:"
+    echo "    On this PC:  ${URL/127.0.0.1/localhost}"
+    echo "    Anywhere:    $(u "${TS_ODYSSEUS:-10000}")" ;;
+  remove-workspace)
+    sed -i "s|^MYTHEON_APPS=.*|MYTHEON_APPS=$(echo ",$MYTHEON_APPS," | sed 's/,odysseus,/,/; s/^,//; s/,$//')|" "$SETTINGS"
+    sudo tailscale serve --https="${TS_ODYSSEUS:-10000}" off >/dev/null 2>&1 || true
+    sudo systemctl restart olympus; echo "✓ Removed the AI workspace tile. (Your workspace itself is untouched.)" ;;
   alert-test)
     curl -fsS -H "Title: ${PRODUCT_NAME} test" -d "Phone alerts are working." "$NTFY_URL/$NTFY_TOPIC" >/dev/null && echo "Sent. Check your phone." || echo "Couldn't reach ntfy at $NTFY_URL" ;;
   update)
@@ -64,6 +81,7 @@ ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
   mytheon alert-test      send a test alert to your phone
   mytheon backup          back up now   (also: backup list | test | check)
   mytheon backup-setup    add or change the backup drive or Koofr cloud
+  mytheon add-workspace   show your own AI workspace (like Odysseus) in ${HOME_NAME}
   mytheon cerberus-lock   close ${PASSWORDS_NAME} sign-ups once your account exists
   mytheon trading212      connect Trading 212 to ${MONEY_NAME} investments
   mytheon balances        turn on "Update balances" in ${HOME_NAME}

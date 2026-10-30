@@ -120,6 +120,9 @@ if curl -fs -m 3 -o /dev/null "$ODYSSEUS_URL" 2>/dev/null; then
   HAVE_ODYSSEUS=1
   [ -n "$ODYSSEUS_DIR" ] || ODYSSEUS_DIR=$(docker inspect odysseus-odysseus-1 --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' 2>/dev/null || true)
   ok "Found Odysseus at $ODYSSEUS_URL. ${HOME_NAME} will link to it."
+elif [[ ",$(setting MYTHEON_APPS ""),"  == *",odysseus,"* ]]; then
+  HAVE_ODYSSEUS=1   # added before with  mytheon add-workspace; keep it even if it's off right now
+  warn "Your AI workspace at $ODYSSEUS_URL isn't answering right now. ${HOME_NAME} keeps its tile."
 fi
 
 BACKUP_DIR=$(setting BACKUP_DIR "")
@@ -174,6 +177,7 @@ TS_PHANTASOS=$TS_PHANTASOS
 TS_CERBERUS=$TS_CERBERUS
 TS_BUDGET=$TS_BUDGET
 TS_INVESTMENTS=$TS_INVESTMENTS
+TS_ODYSSEUS=$TS_ODYSSEUS
 TS_NTFY=$TS_NTFY
 NTFY_URL=${NTFY_URL_FINAL:-$(setting NTFY_URL http://127.0.0.1:$PORT_NTFY)}
 NTFY_TOPIC=$TOPIC
@@ -231,6 +235,7 @@ serve(){ sudo tailscale serve --bg --https="$1" "$2" >>"$LOG" 2>&1 && ok "https:
 [[ " ${WANT[*]} " =~ " apollo " ]]    && serve "$TS_APOLLO" "$P_APO"
 [[ " ${WANT[*]} " =~ " phantasos " ]] && serve "$TS_PHANTASOS" "$P_PHA"
 [[ " ${WANT[*]} " =~ (apollo|phantasos) ]] && serve "$TS_OLYMPUS" "$P_OLY"
+[ $HAVE_ODYSSEUS = 1 ] && serve "$TS_ODYSSEUS" "$(echo "$ODYSSEUS_URL" | grep -oE '[0-9]+$')"
 
 # ---------- 7. backups ----------
 if [ $DO_BACKUP = 1 ]; then
