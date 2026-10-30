@@ -97,8 +97,10 @@ def notify(message):
     if not (url and topic):
         return
     try:
-        req = urllib.request.Request(f"{url.rstrip('/')}/{topic}", data=message.encode(),
-                                     headers={"Title": "New films and shows", "Tags": "clapper", "Priority": "low"})
+        headers = {"Title": "New films and shows", "Tags": "clapper", "Priority": "low"}
+        if os.environ.get("NTFY_TOKEN"):
+            headers["Authorization"] = "Bearer " + os.environ["NTFY_TOKEN"]
+        req = urllib.request.Request(f"{url.rstrip('/')}/{topic}", data=message.encode(), headers=headers)
         urllib.request.urlopen(req, timeout=5)
     except Exception:
         pass
