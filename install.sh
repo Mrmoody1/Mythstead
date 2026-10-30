@@ -244,14 +244,17 @@ sudo install -m 755 "$DEST/tools/mytheon" /usr/local/bin/mytheon
 U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
 {
   echo "${PRODUCT_NAME} ${MYTHEON_VERSION}: ${PRODUCT_TAGLINE}"
-  echo "Installed $(date '+%d %b %Y'). Open these on any device with Tailscale switched on."
+  echo "Installed $(date '+%d %b %Y')."
   echo
-  [[ " ${WANT[*]} " =~ (apollo|phantasos) ]] && echo "  ${HOME_NAME} (start here)   $(U "$TS_OLYMPUS")"
-  [[ " ${WANT[*]} " =~ " apollo " ]]    && echo "  ${MUSIC_NAME} (music)        $(U "$TS_APOLLO")"
-  [[ " ${WANT[*]} " =~ " phantasos " ]] && echo "  ${FILMS_NAME} (films)     $(U "$TS_PHANTASOS")"
-  [[ " ${WANT[*]} " =~ " cerberus " ]]  && echo "  ${PASSWORDS_NAME} (passwords)  $(U "$TS_CERBERUS")"
-  [[ " ${WANT[*]} " =~ " chrysos " ]]   && echo "  ${MONEY_NAME} budget        $(U "$TS_BUDGET")" && echo "  ${MONEY_NAME} investments   $(U "$TS_INVESTMENTS")"
-  [ -n "${NTFY_PHONE:-}" ] && echo "  Phone alerts: install the ntfy app, add server ${NTFY_PHONE}, subscribe to topic: ${NTFY_TOPIC}"
+  W(){ printf '  %-22s %-24s %s\n' "$1" "$2" "$3"; }
+  W "" "On this PC" "Anywhere (Tailscale on)"
+  has(){ [[ " ${WANT[*]} " =~ " $1 " ]]; }
+  { has apollo || has phantasos; } && W "${HOME_NAME} (start here)" "http://localhost:$P_OLY" "$(U "$TS_OLYMPUS")"
+  has apollo    && W "${MUSIC_NAME} (music)" "http://localhost:$P_APO" "$(U "$TS_APOLLO")"
+  has phantasos && W "${FILMS_NAME} (films)" "http://localhost:$P_PHA" "$(U "$TS_PHANTASOS")"
+  has cerberus  && W "${PASSWORDS_NAME} (passwords)" "http://localhost:$P_CER" "$(U "$TS_CERBERUS")"
+  has chrysos   && W "${MONEY_NAME} budget" "http://localhost:$P_BUD" "$(U "$TS_BUDGET")" && W "${MONEY_NAME} investments" "http://localhost:$P_INV" "$(U "$TS_INVESTMENTS")"
+  [ -n "${NTFY_PHONE:-}" ] && { echo; echo "  Phone alerts: install the ntfy app, add server ${NTFY_PHONE}, subscribe to topic: ${NTFY_TOPIC}"; }
   echo
   echo "First steps:"
   [[ " ${WANT[*]} " =~ " apollo " ]]    && echo "  - Music: open http://localhost:$PORT_NAVIDROME on this PC, create your admin account, put music in $MEDIA_DIR/music"
