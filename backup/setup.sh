@@ -262,7 +262,7 @@ else
       sudo rm -f "$CONF/rclone.conf"
     fi
   else
-    echo "Skipped — run this script again any time to add it."
+    echo "Skipped. Add it any time with:  mytheon backup-setup"
   fi
 fi
 
@@ -299,8 +299,10 @@ systemctl list-timers mytheon-backup.timer --no-pager 2>/dev/null | head -2 || t
 # ---------------------------------------------------------------- 7. first run + test
 say "Running the first backup now"
 sudo /usr/local/bin/mytheon-backup backup || true
-say "Test restore"
-sudo /usr/local/bin/mytheon-backup test || true
+if [ -n "$(sudo /usr/local/bin/mytheon-backup list 2>/dev/null)" ]; then
+  say "Test restore"
+  sudo /usr/local/bin/mytheon-backup test || true
+fi
 
 if [ $NEW_PASS = 1 ]; then
   say "WRITE THIS DOWN — your backup password (it's on the PC too, but if the PC dies you need it)"
@@ -314,4 +316,4 @@ if [ $NEW_PASS = 1 ]; then
   echo
   read -rp "     Press Enter once it's written down. " _ </dev/tty || true
 fi
-say "Done. Handy commands: mytheon-backup | mytheon-backup list | mytheon-backup test | mytheon-backup check"
+say "Done. Handy commands: mytheon backup | mytheon backup list | mytheon backup test | mytheon backup-setup"

@@ -126,7 +126,8 @@ BACKUP_DIR=$(setting BACKUP_DIR "")
 if [ $DO_BACKUP = 1 ]; then
   echo
   echo "  Backups can go to a folder on a second drive (internal or USB). Drives I can see:"
-  lsblk -rno MOUNTPOINT,SIZE,LABEL 2>/dev/null | awk '$1 ~ /^\/(media|mnt|run\/media)/ {printf "     %s  (%s %s)\n", $1, $2, $3}' || true
+  DRIVES=$(lsblk -rno MOUNTPOINT,SIZE,LABEL 2>/dev/null | awk '$1 ~ /^\/(media|mnt|run\/media)/ {printf "     %s  (%s %s)\n", $1, $2, $3}' || true)
+  echo "${DRIVES:-     (none found. Plug in a USB drive first if you want one, or use Koofr cloud.)}"
   BACKUP_DIR=$(ask_path "Folder for backups, or leave empty for cloud only" "$BACKUP_DIR" 1 "")
 fi
 
