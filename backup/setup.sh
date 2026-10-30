@@ -165,6 +165,7 @@ backup(){
   done < <(repos)
   if [ -z "$(repos)" ]; then
     fail=1; lines+=("✗ Nothing was backed up: there's no backup drive and Koofr isn't set up. Run: mytheon backup-setup")
+    status+="\"nowhere\":true,"
   fi
   local free=0; hdd_ok && free=$(df -B1 --output=avail "$HDD_MOUNT" | tail -1 | tr -d ' ')
   status+="\"hdd_free\":$free,\"started\":\"$start\",\"finished\":\"$(date -Is)\",\"ok\":$([ $fail = 0 ] && echo true || echo false)}"
