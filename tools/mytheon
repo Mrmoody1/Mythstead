@@ -10,19 +10,20 @@ has(){ [[ ",$MYTHEON_APPS," == *",$1,"* ]]; }
 u(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
 dot(){ if "$@" >/dev/null 2>&1; then printf '%s●%s' "$C" "$R"; else printf '○'; fi; }
 up_svc(){ systemctl is-active --quiet "$1"; }
-up_ctr(){ [ "$(sudo docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
+up_ctr(){ local r; r=$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null || sudo -n docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null); [ "$r" = true ]; }
+row(){ printf '  %s %-21s %s\n' "$1" "$2" "$3"; }  # dot, name, rest
 
 case "${1:-help}" in
   status)
     echo "${C}${PRODUCT_NAME} ${MYTHEON_VERSION}${R}  (● running  ○ stopped)"
-    has apollo || has phantasos && echo "  $(dot up_svc olympus) ${HOME_NAME}            $(u "$TS_OLYMPUS")"
-    has apollo    && echo "  $(dot up_svc apollo) ${MUSIC_NAME}             $(u "$TS_APOLLO")   $(dot up_svc navidrome) Navidrome"
-    has phantasos && echo "  $(dot up_svc phantasos) ${FILMS_NAME}          $(u "$TS_PHANTASOS")  $(dot up_svc jellyfin) Jellyfin"
-    has cerberus  && echo "  $(dot up_ctr cerberus) ${PASSWORDS_NAME}           $(u "$TS_CERBERUS")"
-    has chrysos   && echo "  $(dot up_ctr chrysos-actual) ${MONEY_NAME} budget      $(u "$TS_BUDGET")" \
-                  && echo "  $(dot up_ctr chrysos-ghostfolio) ${MONEY_NAME} investments $(u "$TS_INVESTMENTS")"
-    has odysseus  && echo "  $(dot curl -fs -m 3 -o /dev/null "$ODYSSEUS_URL") Odysseus (recommended, yours)"
-    echo "  $(dot curl -fs -m 3 -o /dev/null "$NTFY_URL/v1/health") Phone alerts    topic: $NTFY_TOPIC  ${NTFY_PHONE:+server: $NTFY_PHONE}"
+    has apollo || has phantasos && row "$(dot up_svc olympus)" "$HOME_NAME" "$(u "$TS_OLYMPUS")"
+    has apollo    && row "$(dot up_svc apollo)" "$MUSIC_NAME" "$(u "$TS_APOLLO")  $(dot up_svc navidrome) Navidrome"
+    has phantasos && row "$(dot up_svc phantasos)" "$FILMS_NAME" "$(u "$TS_PHANTASOS")  $(dot up_svc jellyfin) Jellyfin"
+    has cerberus  && row "$(dot up_ctr cerberus)" "$PASSWORDS_NAME" "$(u "$TS_CERBERUS")"
+    has chrysos   && row "$(dot up_ctr chrysos-actual)" "$MONEY_NAME budget" "$(u "$TS_BUDGET")" \
+                  && row "$(dot up_ctr chrysos-ghostfolio)" "$MONEY_NAME investments" "$(u "$TS_INVESTMENTS")"
+    has odysseus  && row "$(dot curl -fs -m 3 -o /dev/null "$ODYSSEUS_URL")" "Odysseus" "(recommended, yours)"
+    row "$(dot curl -fs -m 3 -o /dev/null "$NTFY_URL/v1/health")" "Phone alerts" "${NTFY_PHONE:-$NTFY_URL}  topic: $NTFY_TOPIC"
     if [ -f /var/lib/mytheon-backup/status.json ]; then
       echo "  Last backup: $(python3 -c 'import json;d=json.load(open("/var/lib/mytheon-backup/status.json"));print(d.get("finished","?")[:16].replace("T"," "), "OK" if d.get("ok") else "PROBLEM")')"
     fi ;;
