@@ -255,6 +255,14 @@ U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
   has cerberus  && W "${PASSWORDS_NAME} (passwords)" "http://localhost:$P_CER" "$(U "$TS_CERBERUS")"
   has chrysos   && W "${MONEY_NAME} budget" "http://localhost:$P_BUD" "$(U "$TS_BUDGET")" && W "${MONEY_NAME} investments" "http://localhost:$P_INV" "$(U "$TS_INVESTMENTS")"
   [ -n "${NTFY_PHONE:-}" ] && { echo; echo "  Phone alerts: install the ntfy app, add server ${NTFY_PHONE}, subscribe to topic: ${NTFY_TOPIC}"; }
+  if [ "$DO_BACKUP" = 1 ]; then
+    echo
+    KOOFR_ON=$(sudo sh -c '. /etc/mytheon-backup/env 2>/dev/null; echo ${KOOFR_ENABLED:-0}' 2>/dev/null || echo 0)
+    echo "  Backups, nightly at 3am:"
+    [ -n "$BACKUP_DIR" ] && echo "    - Backup drive: $BACKUP_DIR" || echo "    - Backup drive: none chosen"
+    [ "$KOOFR_ON" = 1 ] && echo "    - Koofr cloud: on" || echo "    - Koofr cloud: not set up yet. Run:  mytheon backup-setup"
+    [ -z "$BACKUP_DIR" ] && [ "$KOOFR_ON" != 1 ] && echo "    ⚠ Nothing is being backed up until you add a drive or Koofr."
+  fi
   echo
   echo "First steps:"
   [[ " ${WANT[*]} " =~ " apollo " ]]    && echo "  - Music: open http://localhost:$PORT_NAVIDROME on this PC, create your admin account, put music in $MEDIA_DIR/music"
@@ -266,7 +274,7 @@ U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
   echo "Help any time:  mytheon help"
 } > "$DEST/WELCOME.txt"
 
-clear || true
+printf '\n  ────────────────────────────────────────────────────────────\n'
 printf '\n  %s%s is ready.%s\n\n' "$C$B" "$PRODUCT_NAME" "$R"
 cat "$DEST/WELCOME.txt" | sed 's/^/  /'
 if [[ " ${WANT[*]} " =~ (apollo|phantasos) ]]; then

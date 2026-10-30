@@ -44,6 +44,7 @@ case "${1:-help}" in
   balances) bash "$DEST/apps/chrysos/sync-setup.sh" --olympus ;;
   sync) sudo chrysos-sync "${@:2}" ;;
   backup) sudo mytheon-backup "${@:2}" ;;
+  backup-setup|koofr) bash "$DEST/backup/setup.sh" ;;
   alert-test)
     curl -fsS -H "Title: ${PRODUCT_NAME} test" -d "Phone alerts are working." "$NTFY_URL/$NTFY_TOPIC" >/dev/null && echo "Sent. Check your phone." || echo "Couldn't reach ntfy at $NTFY_URL" ;;
   update)
@@ -62,6 +63,7 @@ ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
   mytheon addresses       the welcome sheet: addresses and first steps
   mytheon alert-test      send a test alert to your phone
   mytheon backup          back up now   (also: backup list | test | check)
+  mytheon backup-setup    add or change the backup drive or Koofr cloud
   mytheon cerberus-lock   close ${PASSWORDS_NAME} sign-ups once your account exists
   mytheon trading212      connect Trading 212 to ${MONEY_NAME} investments
   mytheon balances        turn on "Update balances" in ${HOME_NAME}

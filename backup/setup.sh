@@ -163,6 +163,9 @@ backup(){
       status+="\"$name\":{\"ok\":false,\"error\":\"$err\"},"
     fi
   done < <(repos)
+  if [ -z "$(repos)" ]; then
+    fail=1; lines+=("✗ Nothing was backed up: there's no backup drive and Koofr isn't set up. Run: mytheon backup-setup")
+  fi
   local free=0; hdd_ok && free=$(df -B1 --output=avail "$HDD_MOUNT" | tail -1 | tr -d ' ')
   status+="\"hdd_free\":$free,\"started\":\"$start\",\"finished\":\"$(date -Is)\",\"ok\":$([ $fail = 0 ] && echo true || echo false)}"
   echo "$status" > "$STATE/status.json"; chmod 644 "$STATE/status.json"
@@ -234,7 +237,11 @@ say "Koofr (offsite copy)"
 if [ "$KOOFR_ENABLED" = 1 ]; then
   echo "Already set up."
 else
-  read -rp "Set up Koofr now? You'll need your Koofr email and the 'mytheon-backup' app password. [y/N] " yn </dev/tty
+  echo "Koofr is free cloud storage (10 GB) in the EU, used for an offsite copy of your backups."
+  echo "  1. Make a free account at https://koofr.eu"
+  echo "  2. In Koofr: Preferences → Password → App passwords → generate one called mytheon-backup"
+  echo "  You can also do this later with:  mytheon backup-setup"
+  read -rp "Set up Koofr now? [y/N] " yn </dev/tty
   if [[ "$yn" =~ ^[Yy] ]]; then
     read -rp "Koofr email: " KEMAIL </dev/tty
     read -rsp "Koofr app password (hidden as you type): " KPASS </dev/tty; echo
@@ -304,5 +311,7 @@ if [ $NEW_PASS = 1 ]; then
   echo "     Put it on paper with your Koofr login. Don't send it to anyone (including Claude)."
   echo "     Show it again later with:  sudo cat $CONF/restic-pass"
   sudo touch "$CONF/.password-shown"
+  echo
+  read -rp "     Press Enter once it's written down. " _ </dev/tty || true
 fi
 say "Done. Handy commands: mytheon-backup | mytheon-backup list | mytheon-backup test | mytheon-backup check"
