@@ -42,7 +42,7 @@ if [ "${SKIP_NAVIDROME:-0}" != "1" ] && ! dpkg -s navidrome >/dev/null 2>&1 && !
     rm -rf "$TMP"
     sudo mkdir -p "$MUSIC_DIR"
     sudo chown -R "$USER:$USER" "$MUSIC_DIR"
-    chmod 755 "$(dirname "$MUSIC_DIR")" "$MUSIC_DIR" 2>/dev/null || true
+    sudo chmod 755 "$(dirname "$MUSIC_DIR")" "$MUSIC_DIR"
     CONF=/etc/navidrome/navidrome.toml
     if [ -f "$CONF" ] && grep -q '^MusicFolder' "$CONF"; then
       sudo sed -i "s#^MusicFolder.*#MusicFolder = \"$MUSIC_DIR\"#" "$CONF"

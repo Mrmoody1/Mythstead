@@ -43,7 +43,7 @@ fi
 # ---------- 2. Media folders ----------
 sudo mkdir -p "$MEDIA_DIR/movies" "$MEDIA_DIR/shows"
 sudo chown -R "$USER:$USER" "$MEDIA_DIR/movies" "$MEDIA_DIR/shows"
-chmod 755 "$MEDIA_DIR" "$MEDIA_DIR/movies" "$MEDIA_DIR/shows"
+sudo chmod 755 "$MEDIA_DIR" "$MEDIA_DIR/movies" "$MEDIA_DIR/shows"
 
 # ---------- 3. Phantasos service ----------
 # keep the port Phantasos already uses; otherwise 8095 or the next free one
