@@ -3,27 +3,38 @@
 set -uo pipefail
 DEST="$HOME/mytheon"; SETTINGS="$HOME/.mytheon/settings.env"
 [ -f "$SETTINGS" ] || { echo "Mytheon isn't installed for this user (no $SETTINGS)."; exit 1; }
-set -a; . "$SETTINGS"; set +a
 . "$DEST/mytheon.conf"
+set -a; . "$SETTINGS"; set +a
 C=$'\033[38;2;224;128;95m'; R=$'\033[0m'
 has(){ [[ ",$MYTHEON_APPS," == *",$1,"* ]]; }
 u(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
 dot(){ if "$@" >/dev/null 2>&1; then printf '%s●%s' "$C" "$R"; else printf '○'; fi; }
 up_svc(){ systemctl is-active --quiet "$1"; }
 up_ctr(){ local r; r=$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null || sudo -n docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null); [ "$r" = true ]; }
-row(){ printf '  %s %-21s %s\n' "$1" "$2" "$3"; }  # dot, name, rest
+row(){ printf '  %s %-21s %-24s %s\n' "$1" "$2" "$3" "$4"; }  # dot, name, on this PC, anywhere
+l(){ echo "http://localhost:$1"; }
 
 case "${1:-help}" in
   status)
     echo "${C}${PRODUCT_NAME} ${MYTHEON_VERSION}${R}  (● running  ○ stopped)"
-    has apollo || has phantasos && row "$(dot up_svc olympus)" "$HOME_NAME" "$(u "$TS_OLYMPUS")"
-    has apollo    && row "$(dot up_svc apollo)" "$MUSIC_NAME" "$(u "$TS_APOLLO")  $(dot up_svc navidrome) Navidrome"
-    has phantasos && row "$(dot up_svc phantasos)" "$FILMS_NAME" "$(u "$TS_PHANTASOS")  $(dot up_svc jellyfin) Jellyfin"
-    has cerberus  && row "$(dot up_ctr cerberus)" "$PASSWORDS_NAME" "$(u "$TS_CERBERUS")"
-    has chrysos   && row "$(dot up_ctr chrysos-actual)" "$MONEY_NAME budget" "$(u "$TS_BUDGET")" \
-                  && row "$(dot up_ctr chrysos-ghostfolio)" "$MONEY_NAME investments" "$(u "$TS_INVESTMENTS")"
-    has odysseus  && row "$(dot curl -fs -m 3 -o /dev/null "$ODYSSEUS_URL")" "Odysseus" "(recommended, yours)"
-    row "$(dot curl -fs -m 3 -o /dev/null "$NTFY_URL/v1/health")" "Phone alerts" "${NTFY_PHONE:-$NTFY_URL}  topic: $NTFY_TOPIC"
+    echo
+    printf '    %-21s %-24s %s\n' "" "On this PC" "Anywhere (Tailscale on)"
+    has apollo || has phantasos && row "$(dot up_svc olympus)" "$HOME_NAME" "$(l "$PORT_OLYMPUS")" "$(u "$TS_OLYMPUS")"
+    has apollo    && row "$(dot up_svc apollo)" "$MUSIC_NAME" "$(l "$PORT_APOLLO")" "$(u "$TS_APOLLO")"
+    has phantasos && row "$(dot up_svc phantasos)" "$FILMS_NAME" "$(l "$PORT_PHANTASOS")" "$(u "$TS_PHANTASOS")"
+    has cerberus  && row "$(dot up_ctr cerberus)" "$PASSWORDS_NAME" "$(l "$PORT_CERBERUS")" "$(u "$TS_CERBERUS")"
+    has chrysos   && row "$(dot up_ctr chrysos-actual)" "$MONEY_NAME budget" "$(l "$PORT_BUDGET")" "$(u "$TS_BUDGET")" \
+                  && row "$(dot up_ctr chrysos-ghostfolio)" "$MONEY_NAME investments" "$(l "$PORT_INVESTMENTS")" "$(u "$TS_INVESTMENTS")"
+    has odysseus  && row "$(dot curl -fs -m 3 -o /dev/null "$ODYSSEUS_URL")" "Odysseus" "$ODYSSEUS_URL" "(recommended, yours)"
+    row "$(dot curl -fs -m 3 -o /dev/null "$NTFY_URL/v1/health")" "Phone alerts" "$(l "$PORT_NTFY")" "${NTFY_PHONE:-}"
+    printf '    %-21s %s\n' "" "topic: $NTFY_TOPIC"
+    if has apollo || has phantasos; then
+      echo
+      echo "  Admin (this PC only, for accounts and libraries):"
+      has apollo    && row "$(dot up_svc navidrome)" "Navidrome (music)" "$(l "$PORT_NAVIDROME")" ""
+      has phantasos && row "$(dot up_svc jellyfin)" "Jellyfin (films)" "$(l "$PORT_JELLYFIN")" ""
+    fi
+    echo
     if [ -f /var/lib/mytheon-backup/status.json ]; then
       echo "  Last backup: $(python3 -c 'import json;d=json.load(open("/var/lib/mytheon-backup/status.json"));print(d.get("finished","?")[:16].replace("T"," "), "OK" if d.get("ok") else "PROBLEM")')"
     fi ;;
