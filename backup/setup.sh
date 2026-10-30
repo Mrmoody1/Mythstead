@@ -54,6 +54,7 @@ KOOFR_REPO=rclone:koofr:mytheon-backup
 KOOFR_ENABLED=$KOOFR_ENABLED
 NTFY_URL=${NTFY_URL:-http://127.0.0.1:8091}/${NTFY_TOPIC:-mytheon}
 ODYSSEUS_DIR=${ODYSSEUS_DIR:-}
+MEDIA_DIR=${MEDIA_DIR:-/srv/media}
 EOF
 sudo chmod 600 "$CONF/env"
 }
@@ -131,7 +132,7 @@ paths(){
 excludes(){
   if [ -n "$ODYSSEUS_DIR" ]; then echo "--exclude=$ODYSSEUS_DIR/data"; echo "--exclude=$ODYSSEUS_DIR/logs"; fi
   echo "--exclude=**/transcodes"
-  if [ "$1" = koofr ]; then echo "--exclude=/srv/media/movies"; echo "--exclude=/srv/media/shows"; fi; }
+  if [ "$1" = koofr ]; then M="${MEDIA_DIR:-/srv/media}"; echo "--exclude=$M/movies"; echo "--exclude=$M/shows"; echo "--exclude=$M/inbox"; fi; }
 
 human(){ numfmt --to=iec --suffix=B "${1:-0}" 2>/dev/null || echo "${1}B"; }
 

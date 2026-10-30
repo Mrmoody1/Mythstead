@@ -41,9 +41,35 @@ else
 fi
 
 # ---------- 2. Media folders ----------
-sudo mkdir -p "$MEDIA_DIR/movies" "$MEDIA_DIR/shows"
-sudo chown -R "$USER:$USER" "$MEDIA_DIR/movies" "$MEDIA_DIR/shows"
-sudo chmod 755 "$MEDIA_DIR" "$MEDIA_DIR/movies" "$MEDIA_DIR/shows"
+sudo mkdir -p "$MEDIA_DIR/movies" "$MEDIA_DIR/shows" "$MEDIA_DIR/inbox"
+sudo chown -R "$USER:$USER" "$MEDIA_DIR/movies" "$MEDIA_DIR/shows" "$MEDIA_DIR/inbox"
+sudo chmod 755 "$MEDIA_DIR" "$MEDIA_DIR/movies" "$MEDIA_DIR/shows" "$MEDIA_DIR/inbox"
+
+# ---------- 2b. Inbox: drop films/episodes in, they get renamed and filed every 5 minutes ----------
+sudo tee /etc/systemd/system/phantasos-tidy.service >/dev/null <<EOF
+[Unit]
+Description=Phantasos: rename and file new films and episodes from the inbox
+
+[Service]
+Type=oneshot
+User=$USER
+EnvironmentFile=-$HOME/.mytheon/settings.env
+Environment=MEDIA_DIR=$MEDIA_DIR
+ExecStart=/usr/bin/python3 $DIR/tidy.py --quiet
+EOF
+sudo tee /etc/systemd/system/phantasos-tidy.timer >/dev/null <<EOF
+[Unit]
+Description=Check the films inbox every 5 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable --now phantasos-tidy.timer >/dev/null 2>&1
 
 # ---------- 3. Phantasos service ----------
 # keep the port Phantasos already uses; otherwise 8095 or the next free one
@@ -85,6 +111,9 @@ if systemctl is-active --quiet phantasos; then
   echo "    - create your account"
   echo "    - add a 'Movies' library -> $MEDIA_DIR/movies"
   echo "    - add a 'Shows' library  -> $MEDIA_DIR/shows"
+  echo
+  echo "  New films and episodes: drop them in $MEDIA_DIR/inbox with any name."
+  echo "  Within 5 minutes they're renamed and filed into movies/ or shows/."
   echo
   [ -n "$MYTHEON" ] && echo "PHANTASOS_PORT=$PORT" > "${MYTHEON_RESULT:-/dev/null}"
   true

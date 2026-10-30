@@ -273,6 +273,7 @@ U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
   echo "First steps:"
   [[ " ${WANT[*]} " =~ " apollo " ]]    && echo "  - Music: open http://localhost:$PORT_NAVIDROME on this PC, create your admin account, put music in $MEDIA_DIR/music"
   [[ " ${WANT[*]} " =~ " phantasos " ]] && echo "  - Films: open http://localhost:$PORT_JELLYFIN, create your account, add libraries $MEDIA_DIR/movies and $MEDIA_DIR/shows"
+  [[ " ${WANT[*]} " =~ " phantasos " ]] && echo "  - New films and episodes: drop them in $MEDIA_DIR/inbox with any name. They're renamed and filed for you."
   [[ " ${WANT[*]} " =~ " cerberus " ]]  && echo "  - Passwords: create your account, then run:  mytheon cerberus-lock"
   [[ " ${WANT[*]} " =~ " chrysos " ]]   && echo "  - Money: set a Budget password; in Investments click Get started and SAVE THE TOKEN"
   echo "  - Write your passwords on the emergency kit (docs/emergency-kit.md). Never only on this PC."

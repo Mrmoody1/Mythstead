@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Tidy the films inbox.
+
+Drop films and episodes into  <media>/inbox  with whatever names they came with.
+This works out what each one is from its name, renames it the way Jellyfin likes,
+and moves it into movies/ or shows/:
+
+    The.Matrix.1999.1080p.BluRay.x264.mkv  ->  movies/The Matrix (1999)/The Matrix (1999).mkv
+    breaking.bad.s02e05.720p.mkv           ->  shows/Breaking Bad/Season 02/Breaking Bad S02E05.mkv
+
+Safe by design: it never deletes or overwrites anything. Files it can't work out,
+files still being copied, and files you already have are left in the inbox.
+
+    tidy.py [--media /srv/media] [--dry-run] [--quiet]
+"""
+import argparse, json, os, re, shutil, sys, time, urllib.request
+
+VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".wmv", ".ts", ".mpg", ".mpeg", ".flv"}
+SUBS = {".srt", ".ass", ".ssa", ".vtt", ".sub", ".idx"}
+SETTLE_SECONDS = 120          # leave files alone until they've stopped changing for this long
+
+EPISODE = re.compile(r"(?i)\bS(\d{1,2})[ ._-]?E(\d{1,3})(?:[ ._-]?-?E(\d{1,3}))?\b|\b(\d{1,2})x(\d{2})\b")
+YEAR = re.compile(r"(?<!\d)(19[2-9]\d|20[0-4]\d)(?!\d)")
+JUNK = re.compile(r"(?i)\b(2160p|1080p|720p|576p|480p|4k|uhd|hdr10?\+?|dv|bluray|blu-ray|brrip|bdrip|web-?dl|webrip|web|hdtv|"
+                  r"dvdrip|dvd|remux|x26[45]|h\.?26[45]|hevc|avc|aac\d?|ac3|dts|ddp?\d?|atmos|10bit|proper|repack|extended|"
+                  r"unrated|remastered|imax|multi|subs?|dubbed)\b.*$")
+GENERIC = re.compile(r"(?i)^(video|movie|film|sample|main|feature|title\d*|vts_\d+_\d+)$")
+
+
+def clean(text):
+    text = re.sub(r"\[[^\]]*\]|\{[^}]*\}", " ", text)           # [YTS.MX], {tags}
+    text = re.sub(r"[._]+", " ", text)
+    text = JUNK.sub("", text)
+    text = re.sub(r"\(\s*\)", " ", text)
+    text = re.sub(r"[\s\-–(]+$", "", text).strip(" -–(")
+    text = re.sub(r"\s{2,}", " ", text)
+    if text.islower() or text.isupper():
+        small = {"a", "an", "and", "at", "but", "by", "for", "in", "of", "on", "or", "the", "to", "vs"}
+        words = text.lower().split()
+        text = " ".join(w if (i and w in small) else w[:1].upper() + w[1:] for i, w in enumerate(words))
+    return re.sub(r'[<>:"/\\|?*]', "", text).strip()
+
+
+def identify(path, inbox):
+    """Return ('movie', title, year) or ('show', title, season, episode, last_episode) or None."""
+    stem = os.path.splitext(os.path.basename(path))[0]
+    parent = os.path.basename(os.path.dirname(path))
+    names = [stem] if GENERIC.match(stem) is None else []
+    if os.path.dirname(path) != inbox:
+        names.append(parent)                                     # folder name often has what the file lacks
+    for name in names:
+        m = EPISODE.search(name)
+        if m:
+            season = int(m.group(1) or m.group(4)); ep = int(m.group(2) or m.group(5))
+            last = int(m.group(3)) if m.group(3) else None
+            title = clean(name[:m.start()])
+            if not title:                                        # "S01E02.mkv" inside "Show Name/Season 1/"
+                d = os.path.dirname(path)
+                while d != inbox and d.startswith(inbox):
+                    t = clean(re.sub(r"(?i)\bseason\s*\d+.*$|\bS\d{1,2}\b.*$", "", os.path.basename(d)))
+                    if t:
+                        title = t; break
+                    d = os.path.dirname(d)
+            if title:
+                title = re.sub(r"\s(19[2-9]\d|20[0-4]\d)$", r" (\1)", title)   # "Doctor Who 2005" -> "Doctor Who (2005)"
+                return ("show", title, season, ep, last)
+    for name in names:
+        years = list(YEAR.finditer(name))
+        years = [y for y in years if y.start() > 0] or years     # "2001 A Space Odyssey 1968" -> 1968
+        if years:
+            y = years[-1]
+            title = clean(name[:y.start()])
+            if title:
+                return ("movie", title, int(y.group(1)))
+    return None
+
+
+def destination(media, info, ext):
+    if info[0] == "movie":
+        _, title, year = info
+        name = f"{title} ({year})"
+        return os.path.join(media, "movies", name, name + ext)
+    _, title, season, ep, last = info
+    code = f"S{season:02d}E{ep:02d}" + (f"-E{last:02d}" if last else "")
+    return os.path.join(media, "shows", title, f"Season {season:02d}", f"{title} {code}{ext}")
+
+
+def settled(path):
+    try:
+        return time.time() - os.path.getmtime(path) > SETTLE_SECONDS
+    except OSError:
+        return False
+
+
+def notify(message):
+    url, topic = os.environ.get("NTFY_URL"), os.environ.get("NTFY_TOPIC")
+    if not (url and topic):
+        return
+    try:
+        req = urllib.request.Request(f"{url.rstrip('/')}/{topic}", data=message.encode(),
+                                     headers={"Title": "New films and shows", "Tags": "clapper", "Priority": "low"})
+        urllib.request.urlopen(req, timeout=5)
+    except Exception:
+        pass
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Rename and file new films and episodes from the inbox.")
+    ap.add_argument("--media", default=os.environ.get("MEDIA_DIR", "/srv/media"))
+    ap.add_argument("--dry-run", action="store_true", help="show what would happen, change nothing")
+    ap.add_argument("--quiet", action="store_true", help="only print when something happens")
+    a = ap.parse_args()
+    media = a.media.rstrip("/")
+    inbox = os.path.join(media, "inbox")
+    if not os.path.isdir(inbox):
+        print(f"No inbox at {inbox}."); return 1
+
+    moved, left = [], []
+    videos = []
+    for root, dirs, files in os.walk(inbox):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        for f in files:
+            p = os.path.join(root, f)
+            ext = os.path.splitext(f)[1].lower()
+            if ext in VIDEO:
+                if "sample" in f.lower() and os.path.getsize(p) < 300 * 1024 * 1024:
+                    continue                                     # release samples: skip quietly
+                videos.append(p)
+
+    for src in sorted(videos):
+        rel = os.path.relpath(src, inbox)
+        if not settled(src):
+            left.append(f"{rel}: still copying, will try again shortly"); continue
+        info = identify(src, inbox)
+        if not info:
+            left.append(f"{rel}: couldn't tell what this is. Rename it like 'Film Name (2014).mkv' or 'Show Name S01E02.mkv'")
+            continue
+        ext = os.path.splitext(src)[1].lower()
+        dst = destination(media, info, ext)
+        if os.path.exists(dst):
+            left.append(f"{rel}: you already have {os.path.relpath(dst, media)}"); continue
+        # subtitles next to the video with the same start of name, e.g. Film.en.srt
+        stem = os.path.splitext(os.path.basename(src))[0]
+        subs = []
+        for f in os.listdir(os.path.dirname(src)):
+            fe = os.path.splitext(f)[1].lower()
+            if fe in SUBS and f.startswith(stem):
+                lang = f[len(stem):-len(fe)]                     # ".en", ".eng.forced", or ""
+                subs.append((os.path.join(os.path.dirname(src), f), os.path.splitext(dst)[0] + lang + fe))
+        moved.append(os.path.relpath(dst, media))
+        if a.dry_run:
+            continue
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.move(src, dst)
+        for s, d in subs:
+            if not os.path.exists(d):
+                shutil.move(s, d)
+
+    if not a.dry_run:                                            # tidy away folders that are now empty
+        for root, dirs, files in os.walk(inbox, topdown=False):
+            if root != inbox and not os.listdir(root):
+                try: os.rmdir(root)
+                except OSError: pass
+
+    verb = "Would file" if a.dry_run else "Filed"
+    for m in moved:
+        print(f"✓ {verb} {m}")
+    for l in left:
+        if not (a.quiet and "still copying" in l):
+            print(f"· Left in inbox: {l}")
+    if not moved and not left and not a.quiet:
+        print("The inbox is empty.")
+    if moved and not a.dry_run:
+        stamp = time.strftime("%Y-%m-%d %H:%M")
+        try:
+            with open(os.path.expanduser("~/.mytheon/tidy.log"), "a") as log:
+                log.writelines(f"{stamp}  {m}\n" for m in moved)
+        except OSError:
+            pass
+        names = [os.path.splitext(os.path.basename(m))[0] for m in moved]
+        notify("Added: " + ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else ""))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

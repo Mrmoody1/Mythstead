@@ -45,6 +45,7 @@ case "${1:-help}" in
   sync) sudo chrysos-sync "${@:2}" ;;
   backup) sudo mytheon-backup "${@:2}" ;;
   backup-setup|koofr) bash "$DEST/backup/setup.sh" ;;
+  tidy) python3 "$DEST/apps/phantasos/tidy.py" --media "${MEDIA_DIR:-/srv/media}" "${@:2}" ;;
   add-workspace)
     # Show an AI workspace you run yourself (like Odysseus) as a tile in Olympus. Mytheon never installs it.
     URL="${2:-${ODYSSEUS_URL:-http://127.0.0.1:7011}}"; URL=${URL%/}; URL=${URL/localhost/127.0.0.1}
@@ -81,6 +82,7 @@ ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
   mytheon alert-test      send a test alert to your phone
   mytheon backup          back up now   (also: backup list | test | check)
   mytheon backup-setup    add or change the backup drive or Koofr cloud
+  mytheon tidy            file what's in the films inbox now  (also: tidy --dry-run)
   mytheon add-workspace   show your own AI workspace (like Odysseus) in ${HOME_NAME}
   mytheon cerberus-lock   close ${PASSWORDS_NAME} sign-ups once your account exists
   mytheon trading212      connect Trading 212 to ${MONEY_NAME} investments

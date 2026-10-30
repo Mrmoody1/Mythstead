@@ -42,6 +42,23 @@ mytheon update FILE     # install a new version from its zip
 
 **Print `docs/emergency-kit.md` and fill it in by hand.** Some of these passwords can't be reset.
 
+## Adding your music and films
+
+Everything lives in your media folder (`/srv/media` unless you chose another).
+
+**Films and shows:** drop them in `/srv/media/inbox`, named however they came. Every 5 minutes Mytheon works out what each one is, renames it and files it, and your phone gets an alert:
+
+```
+The.Matrix.1999.1080p.BluRay.mkv   →  movies/The Matrix (1999)/The Matrix (1999).mkv
+breaking.bad.s02e05.720p.mkv       →  shows/Breaking Bad/Season 02/Breaking Bad S02E05.mkv
+```
+
+Subtitles with the same name go with them. Nothing is ever deleted or overwritten. Anything it can't work out stays in the inbox; rename it like `Film Name (2014).mkv` or `Show Name S01E02.mkv` and it's picked up next time. To do it straight away, or preview first: `mytheon tidy` or `mytheon tidy --dry-run`.
+
+**Music:** copy albums into `/srv/media/music`, ideally as `Artist/Album/01 Song.mp3`. Apollo reads the song details from the files themselves, so the names matter less.
+
+New things appear within a few minutes. To check straight away, click **Scan for new media** in Olympus.
+
 ## Updates
 
 Download the new zip from Gumroad or Patreon, then run `mytheon update ~/Downloads/mytheon-x.y.z.zip`.
