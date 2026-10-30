@@ -53,7 +53,9 @@ The.Matrix.1999.1080p.BluRay.mkv   →  movies/The Matrix (1999)/The Matrix (199
 breaking.bad.s02e05.720p.mkv       →  shows/Breaking Bad/Season 02/Breaking Bad S02E05.mkv
 ```
 
-Subtitles with the same name go with them. Nothing is ever deleted or overwritten. Anything it can't work out stays in the inbox; rename it like `Film Name (2014).mkv` or `Show Name S01E02.mkv` and it's picked up next time. To do it straight away, or preview first: `mytheon tidy` or `mytheon tidy --dry-run`.
+Subtitles with the same name go with them. Nothing is ever deleted or overwritten. Anything it can't work out stays in the inbox; rename it like `Film Name (2014).mkv` or `Show Name S01E02.mkv` and it's picked up next time.
+
+**Make new films appear by themselves (once):** run `mytheon tidy --connect`. It shows you how to make a Jellyfin API key and saves it on this PC only. After that the inbox tells Jellyfin straight away, so new things appear in a minute or two. Without it, click **Scan for new media** in Olympus; the phone alert reminds you. To do it straight away, or preview first: `mytheon tidy` or `mytheon tidy --dry-run`.
 
 **Music:** copy albums into `/srv/media/music`, ideally as `Artist/Album/01 Song.mp3`. Apollo reads the song details from the files themselves, so the names matter less.
 

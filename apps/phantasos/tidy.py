@@ -12,6 +12,7 @@ Safe by design: it never deletes or overwrites anything. Files it can't work out
 files still being copied, and files you already have are left in the inbox.
 
     tidy.py [--media /srv/media] [--dry-run] [--quiet]
+    tidy.py --connect     (once) lets it tell Jellyfin to show new things straight away
 """
 import argparse, json, os, re, shutil, sys, time, urllib.request
 
@@ -106,12 +107,66 @@ def notify(message):
         pass
 
 
+KEY_FILE = os.path.expanduser("~/.mytheon/jellyfin-key")
+APP_NAME = "Phantasos"
+JELLYFIN = os.environ.get("JELLYFIN_URL", "http://127.0.0.1:8096").rstrip("/")
+
+
+def jellyfin(path, key, method="GET"):
+    req = urllib.request.Request(JELLYFIN + path, method=method, data=b"" if method == "POST" else None,
+                                 headers={"Authorization": f'MediaBrowser Client="Inbox", Device="PC", DeviceId="inbox", Version="1", Token="{key}"'})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return r.status
+
+
+def saved_key():
+    try:
+        return open(KEY_FILE).read().strip()
+    except OSError:
+        return ""
+
+
+def refresh_library():
+    """Ask Jellyfin to look for new files. True if it agreed."""
+    key = saved_key()
+    if not key:
+        return False
+    try:
+        return jellyfin("/Library/Refresh", key, "POST") in (200, 204)
+    except Exception:
+        return False
+
+
+def connect():
+    import getpass
+    print("This lets the inbox tell Jellyfin to show new films straight away. You only do it once.")
+    print(f"  1. Open {JELLYFIN} and sign in as the admin.")
+    print("  2. Menu (top left) → Dashboard → API Keys (under Advanced) → + → name it Inbox → OK.")
+    print("  3. Copy the key it shows and paste it below. It's typed hidden; don't share it with anyone.")
+    key = getpass.getpass("Jellyfin API key: ").strip()
+    if not key:
+        print("Nothing entered, nothing changed."); return 1
+    try:
+        jellyfin("/System/Info", key)
+    except Exception:
+        print("✗ Jellyfin didn't accept that key. Check you copied all of it, then run this again."); return 1
+    os.makedirs(os.path.dirname(KEY_FILE), exist_ok=True)
+    fd = os.open(KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(key + "\n")
+    print(f"✓ Connected. New films and episodes will now appear in {APP_NAME} by themselves, a minute after they're filed.")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description="Rename and file new films and episodes from the inbox.")
     ap.add_argument("--media", default=os.environ.get("MEDIA_DIR", "/srv/media"))
     ap.add_argument("--dry-run", action="store_true", help="show what would happen, change nothing")
     ap.add_argument("--quiet", action="store_true", help="only print when something happens")
+    ap.add_argument("--connect", action="store_true", help="connect to Jellyfin so new things show straight away")
     a = ap.parse_args()
+    if a.connect:
+        return connect()
     media = a.media.rstrip("/")
     inbox = os.path.join(media, "inbox")
     if not os.path.isdir(inbox):
@@ -180,7 +235,14 @@ def main():
         except OSError:
             pass
         names = [os.path.splitext(os.path.basename(m))[0] for m in moved]
-        notify("Added: " + ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else ""))
+        listed = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+        if refresh_library():
+            print(f"✓ Told Jellyfin. They'll show in {APP_NAME} in a minute or two.")
+            notify(f"Added: {listed}. Showing in {APP_NAME} in a minute or two.")
+        else:
+            print(f"→ To see them in {APP_NAME} now, click 'Scan for new media' in Olympus.")
+            print("  To make this automatic, run once:  mytheon tidy --connect")
+            notify(f"Added: {listed}. Tap 'Scan for new media' in Olympus to see them.")
     return 0
 
 

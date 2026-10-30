@@ -82,7 +82,7 @@ ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
   mytheon alert-test      send a test alert to your phone
   mytheon backup          back up now   (also: backup list | test | check)
   mytheon backup-setup    add or change the backup drive or Koofr cloud
-  mytheon tidy            file what's in the films inbox now  (also: tidy --dry-run)
+  mytheon tidy            file what's in the films inbox now  (also: tidy --dry-run | tidy --connect)
   mytheon add-workspace   show your own AI workspace (like Odysseus) in ${HOME_NAME}
   mytheon cerberus-lock   close ${PASSWORDS_NAME} sign-ups once your account exists
   mytheon trading212      connect Trading 212 to ${MONEY_NAME} investments
