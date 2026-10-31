@@ -14,7 +14,7 @@ files still being copied, and files you already have are left in the inbox.
     tidy.py [--media /srv/media] [--dry-run] [--quiet]
     tidy.py --connect     (once) lets it tell Jellyfin to show new things straight away
 """
-import argparse, json, os, re, shutil, sys, time, urllib.request
+import argparse, fcntl, json, os, re, shutil, sys, time, urllib.request
 
 VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".wmv", ".ts", ".mpg", ".mpeg", ".flv"}
 SUBS = {".srt", ".ass", ".ssa", ".vtt", ".sub", ".idx"}
@@ -172,6 +172,8 @@ def main():
     if not os.path.isdir(inbox):
         print(f"No inbox at {inbox}."); return 1
 
+    lock = open(os.path.join(inbox, ".tidy.lock"), "w")         # one inbox job at a time
+    fcntl.flock(lock, fcntl.LOCK_EX)
     moved, left = [], []
     videos = []
     for root, dirs, files in os.walk(inbox):
