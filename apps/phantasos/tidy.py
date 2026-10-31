@@ -226,7 +226,7 @@ def main():
         if not (a.quiet and "still copying" in l):
             print(f"· Left in inbox: {l}")
     if not moved and not left and not a.quiet:
-        print("The inbox is empty.")
+        print("No films or episodes in the inbox.")
     if moved and not a.dry_run:
         stamp = time.strftime("%Y-%m-%d %H:%M")
         try:
