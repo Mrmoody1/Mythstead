@@ -177,7 +177,7 @@ def main():
     moved, left = [], []
     videos = []
     for root, dirs, files in os.walk(inbox):
-        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        dirs[:] = [d for d in dirs if not d.startswith(".") and not (root == inbox and d == "documents")]   # documents/ is Athena's
         for f in files:
             p = os.path.join(root, f)
             ext = os.path.splitext(f)[1].lower()
@@ -217,7 +217,7 @@ def main():
 
     if not a.dry_run:                                            # tidy away folders that are now empty
         for root, dirs, files in os.walk(inbox, topdown=False):
-            if root != inbox and not os.listdir(root):
+            if root not in (inbox, os.path.join(inbox, "documents")) and not os.listdir(root):
                 try: os.rmdir(root)
                 except OSError: pass
 
