@@ -137,7 +137,7 @@ def logins():
 
 
 def ssh():
-    if not run(["ss", "-tlnpH", "sport", "= :22"]).strip():
+    if not run(["ss", "-tlnpH", "sport", "=", ":22"]).strip():
         return check("ssh", "ok", "SSH is off", "Nobody can log in to this PC from another computer.")
     cfg = run(["sshd", "-T"]).lower()
     pw = "passwordauthentication yes" in cfg; root = "permitrootlogin yes" in cfg
