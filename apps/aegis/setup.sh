@@ -102,6 +102,70 @@ HOOK
   echo "   the PC coming back, and until then turn off 'Use Tailscale DNS' in the phone's Tailscale app.)"
 }
 [ "${1:-}" = switch ] && { switch_on; exit $?; }
+# Whole home: also answer on this PC's home-network address, so the router can hand Aegis to every device
+# (smart TVs, consoles, guests) without Tailscale. Best on a PC that's always on.
+aegis_home(){
+  local Y=$'\033[38;2;224;178;95m' B=$'\033[1m' R=$'\033[0m' YAML="$DIR/AdGuardHome.yaml"
+  sudo test -f "$YAML" || { echo "Aegis isn't installed yet. Run:  mythstead add aegis"; return 1; }
+  local LAN; LAN=$(ip -4 route get 1.1.1.1 2>/dev/null | grep -oP 'src \K[0-9.]+')
+  [ -n "$LAN" ] || { echo "Couldn't find this PC's home-network address."; return 1; }
+  local NET; NET=$(ip -4 -o addr show | awk -v ip="$LAN" '$4 ~ "^"ip"/" {print $4}' | head -1)
+  if [ "${1:-on}" = off ]; then
+    sudo python3 - "$YAML" "$LAN" <<'PY'
+import sys
+p, ip = sys.argv[1:]; lines = open(p).read().split("\n")
+open(p, "w").write("\n".join(l for l in lines if l.strip() != f"- {ip}"))
+PY
+    sudo ufw status 2>/dev/null | grep -q "Status: active" && { sudo ufw delete allow from "$NET" to any port 53 proto udp >/dev/null 2>&1; sudo ufw delete allow from "$NET" to any port 53 proto tcp >/dev/null 2>&1; }
+    sudo systemctl restart AdGuardHome
+    echo "✓ Aegis no longer answers on your home network ($LAN)."
+    echo "  ${B}Set your router's DNS back to automatic${R} (or to your internet provider's), or home devices lose the internet."
+    return 0
+  fi
+  echo
+  echo "${B}Aegis for the whole home${R}"
+  echo "  Every device on your home network can use Aegis, including smart TVs, consoles and guests' phones,"
+  echo "  once you set your router to hand it out."
+  echo "  ${Y}${B}Only do this on a PC that's always on.${R} If it's off, devices at home can't load websites until"
+  echo "  you set the router back. (Phones on Tailscale are looked after separately, as now.)"
+  read -rp "  Carry on? [y/N] " a </dev/tty; [[ "$a" =~ ^[Yy] ]] || return 0
+  sudo python3 - "$YAML" "$LAN" <<'PY'
+import sys
+p, ip = sys.argv[1:]; lines = open(p).read().split("\n")
+if not any(l.strip() == f"- {ip}" for l in lines):
+    in_dns = False
+    for i, l in enumerate(lines):
+        if l.startswith("dns:"): in_dns = True; continue
+        if in_dns and l and not l.startswith(" "): break
+        if in_dns and l.strip() == "bind_hosts:":
+            ind = lines[i + 1][:len(lines[i + 1]) - len(lines[i + 1].lstrip())] or "    "
+            lines.insert(i + 1, f"{ind}- {ip}"); break
+    else:
+        sys.exit("bind_hosts not found")
+open(p, "w").write("\n".join(lines))
+PY
+  [ $? = 0 ] || { echo "✗ Couldn't update Aegis's settings."; return 1; }
+  if sudo ufw status 2>/dev/null | grep -q "Status: active"; then
+    sudo ufw allow from "$NET" to any port 53 proto udp comment 'Aegis DNS for the home network' >/dev/null
+    sudo ufw allow from "$NET" to any port 53 proto tcp comment 'Aegis DNS for the home network' >/dev/null
+  fi
+  sudo systemctl restart AdGuardHome; sleep 3
+  if python3 - "$LAN" <<'PY'
+import socket, sys
+pkt = b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x07example\x03com\x00\x00\x01\x00\x01"
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(5); s.sendto(pkt, (sys.argv[1], 53)); s.recv(512)
+PY
+  then echo "✓ Aegis now answers on your home network at ${B}$LAN${R}"
+  else echo "✗ Aegis isn't answering on $LAN yet. Try:  sudo systemctl restart AdGuardHome"; return 1; fi
+  echo
+  echo "${B}Two settings in your router${R} (usually at http://$(ip -4 route | awk '/default/ {print $3; exit}'), login on its sticker):"
+  echo "  1. Give this PC a fixed address: find 'DHCP reservation' or 'Address reservation' and reserve $LAN for it."
+  echo "  2. Set the DNS server it hands out (often under LAN or DHCP settings) to $LAN, with no second DNS server."
+  echo "     A second server would let adverts through."
+  echo "  Devices pick it up the next time they reconnect to Wi-Fi (or restart them)."
+  echo "  To undo:  mythstead aegis-home off"
+}
+[ "${1:-}" = home ] && { aegis_home "${2:-on}"; exit $?; }
 if [ ! -x "$DIR/AdGuardHome" ]; then
   say "Installing AdGuard Home from its official source"
   curl -fsSL https://raw.githubusercontent.com/AdguardTeam/AdGuardHome/master/scripts/install.sh | sudo sh -s -- -v

@@ -90,6 +90,7 @@ case "${1:-help}" in
     sudo systemctl restart olympus
     echo "✓ $(opt_info "$a" | cut -d'|' -f1) is in ${HOME_NAME} now. Backups include it from tonight." ;;
   hestia-connect) bash "$DEST/apps/hestia/setup.sh" connect ;;
+  aegis-home) bash "$DEST/apps/aegis/setup.sh" home "${2:-on}" ;;
   aegis-switch) bash "$DEST/apps/aegis/setup.sh" switch ;;
   music) python3 "$DEST/apps/apollo/tidy-music.py" --media "${MEDIA_DIR:-/srv/media}" "${@:2}" ;;
   books) python3 "$DEST/apps/clio/tidy-books.py" --media "${MEDIA_DIR:-/srv/media}" "${@:2}" ;;
@@ -125,6 +126,7 @@ ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
   mythstead add             add photos, books, ad blocking, documents, your own Drive or smart home
   mythstead hestia-connect  show your lights and plugs in ${HOME_NAME} (after: mythstead add hestia)
   mythstead aegis-switch    let Aegis switch itself on and off for your phone (after: mythstead add aegis)
+  mythstead aegis-home    ad blocking for every device at home too, via your router (always-on PCs only)
   mythstead move          move everything to another PC:  move pack  (old PC), then  move from you@old-pc  (new PC)
   mythstead uninstall     remove Mythstead (keeps your media, backups and app data; add --everything to delete app data)
   mythstead update-apps     what app updates are ready  (also: update-apps all); ${HOME_NAME} › Settings does this too
