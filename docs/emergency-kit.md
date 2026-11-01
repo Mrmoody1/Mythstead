@@ -4,24 +4,17 @@ Print this page and fill it in **by hand, in pen**. Keep it somewhere safe, away
 
 | What | Written in by hand |
 | --- | --- |
+| Your Mytheon account: username and password (music, films, budget, Olympus and the extras) | |
+| Chrysos Investments security token (shown once while installing; the only way to log in) | |
+| Cerberus master password (make it different from everything else) | |
 | Backup password (shown once at the end of setting up backups) | |
 | Koofr email and account password (if you use Koofr) | |
-| Cerberus master password | |
-| Chrysos Budget server password | |
-| Chrysos Investments security token (the only way to log in) | |
-| Navidrome (music) admin username and password | |
-| Jellyfin (films) admin username and password | |
 | This PC's login password | |
+| Anything else you set up by hand (Aegis's Tailscale key isn't needed: make a new one if you lose it) | |
 
 ## If something goes wrong
 
-**Lost a folder, but the PC still works:**
-
-```
-mytheon backup restore hdd /srv/media/music
-```
-
-Use `koofr` instead of `hdd` if the drive is the problem. The files land in `/tmp/restore`, ready to copy back.
+**Lost a file or folder, but the PC still works:** in Olympus, open **Settings › Backups › Restore files**, pick the night and the file, and it's put back in a `Restored` folder in your home folder. Nothing else is touched.
 
 **The PC is dead or stolen.** On a new Linux Mint or Ubuntu PC:
 

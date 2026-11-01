@@ -86,14 +86,24 @@ EOF
 sudo systemctl daemon-reload
 sudo systemctl enable --now clio-tidy.timer >/dev/null 2>&1 && echo "✓ On"
 
+MADE=0
+if [ -n "${MYTHEON_PASS:-}" ]; then
+  OUT=$(python3 "$(cd "$(dirname "$0")/../.." && pwd)/tools/first-accounts.py" clio "http://127.0.0.1:$PORT" "$MEDIA_DIR" 2>&1) && MADE=1
+  echo "✓ $OUT"
+fi
+
 say "Done"
 echo "  On this PC:  http://localhost:$PORT      Anywhere:  $URL"
 echo
+if [ $MADE = 0 ]; then
 echo "  1. Open it and create your account (the first one is the admin). Put the password on your emergency kit."
 echo "  2. Add your libraries (Settings → Libraries → Add Library):"
 echo "       Audiobooks  → folder /audiobooks   (type: Books)"
 echo "       E-books     → folder /ebooks       (type: Books)"
 echo "       Podcasts    → folder /podcasts     (type: Podcasts)"
-echo "  3. On your phone: install 'Audiobookshelf' from the Play Store. Server address:"
+else
+echo "  Sign in with your Mytheon account. Your Audiobooks, E-books and Podcasts libraries are ready."
+fi
+echo "  On your phone: install 'Audiobookshelf' from the Play Store. Server address:"
 echo "       $URL"
 echo "  New books: drop them in $MEDIA_DIR/inbox (or the Olympus drop box). They're filed by author and title."

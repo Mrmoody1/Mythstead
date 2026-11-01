@@ -33,6 +33,9 @@ fi
 FIRST=0
 if ! sudo test -f "$DIR/html/config/config.php" || ! sudo grep -q "'installed' => true" "$DIR/html/config/config.php"; then
   FIRST=1
+  if [ -n "${MYTHEON_PASS:-}" ] && [ ${#MYTHEON_PASS} -ge 10 ]; then
+    AUSER=$MYTHEON_USER; P1=$MYTHEON_PASS; P2=$P1      # your Mytheon account
+  else
   say "Create your Hermes account"
   echo "Choose a username and password. Put them on your emergency kit."
   read -rp "Username [$USER]: " AUSER </dev/tty; AUSER=${AUSER:-$USER}
@@ -42,6 +45,7 @@ if ! sudo test -f "$DIR/html/config/config.php" || ! sudo grep -q "'installed' =
     [ "$P1" = "$P2" ] && [ ${#P1} -ge 10 ] && break
     echo "They didn't match, or it was shorter than 10 characters. Try again."
   done
+  fi
   # Handed to Nextcloud once, as files, and deleted as soon as it's installed
   printf '%s' "$AUSER" | sudo tee "$DIR/secrets/admin_user" >/dev/null
   printf '%s' "$P1" | sudo tee "$DIR/secrets/admin_password" >/dev/null

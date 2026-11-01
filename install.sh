@@ -112,22 +112,66 @@ if ! https_on; then
 fi
 
 # ---------- 2. questions ----------
-say "Which apps do you want?"
-WANT=()
+say "Which apps do you want? (Y = yes, N = no. You can add any of them later with: mytheon add)"
+WANT=(); EXTRA=()
+RAM_GB=$(awk '/MemTotal/ {printf "%d", $2/1024/1024 + 0.5}' /proc/meminfo)
+had(){ [[ ",$(setting MYTHEON_APPS ""),"  == *",$1,"* ]]; }
+echo "  ${D}The main apps:${R}"
 ask_yn "${MUSIC_NAME}: music, like Spotify, for the music you own" Y && WANT+=(apollo)
 ask_yn "${FILMS_NAME}: films and shows, like Netflix, for your own films" Y && WANT+=(phantasos)
 ask_yn "${PASSWORDS_NAME}: password manager (works with the Bitwarden apps)" Y && WANT+=(cerberus)
 ask_yn "${MONEY_NAME}: budget and investments tracker" Y && WANT+=(chrysos)
+echo "  ${D}Extras:${R}"
+extra(){ # key, question, heavy(0/1)
+  if had "$1"; then ok "$2 (installed)"; return; fi
+  local q=$2; [ "$3" = 1 ] && [ "${RAM_GB:-0}" -lt 8 ] && q="$q (needs 8 GB of memory; this PC has ${RAM_GB} GB)"
+  ask_yn "$q" N && EXTRA+=("$1")
+}
+extra mnemosyne "Mnemosyne: your phone's photos backed up to this PC, like Google Photos" 1
+extra clio      "Clio: audiobooks, e-books and podcasts" 0
+extra aegis     "Aegis: blocks ads and trackers on your phone, wherever you are" 0
+extra athena    "Athena: letters, bills and scans, searchable by any word" 0
+extra hermes    "Hermes: your own Drive for files, like Google Drive" 1
+extra hestia    "Hestia: smart home: lights, plugs and heating in one place" 0
+echo "  ${D}Keeping it safe:${R}"
 DO_BACKUP=0; ask_yn "Nightly encrypted backups (to a second drive and/or free Koofr cloud)" Y && DO_BACKUP=1
-[ ${#WANT[@]} -gt 0 ] || die "Nothing chosen. Run again and pick at least one app."
+[ ${#WANT[@]} -gt 0 ] || [ ${#EXTRA[@]} -gt 0 ] || die "Nothing chosen. Run again and pick at least one app."
 if [[ ! " ${WANT[*]} " =~ (apollo|phantasos) ]]; then
   warn "${HOME_NAME} signs in with your music or films account, so it's skipped without ${MUSIC_NAME} or ${FILMS_NAME}."
 fi
 
 MEDIA_DIR=$(setting MEDIA_DIR /srv/media)
-if [[ " ${WANT[*]} " =~ (apollo|phantasos) ]]; then
-  MEDIA_DIR=$(ask_path "Folder for your music and films" "$MEDIA_DIR" 0 /srv/media)
+if [[ " ${WANT[*]} ${EXTRA[*]} " =~ (apollo|phantasos|mnemosyne|clio|athena|hermes) ]]; then
+  MEDIA_DIR=$(ask_path "Folder for your music, films and other files" "$MEDIA_DIR" 0 /srv/media)
 fi
+
+# ---------- one account for everything ----------
+# Music, films, budget and the extras all get the same username and password, made for you below.
+ACCOUNT_USER=$(setting ACCOUNT_USER "")
+NEED_ACCOUNT=0
+[ -z "$ACCOUNT_USER" ] && [[ " ${WANT[*]} " =~ (apollo|phantasos|chrysos) ]] && NEED_ACCOUNT=1
+[[ " ${EXTRA[*]} " =~ (clio|athena|hermes) ]] && NEED_ACCOUNT=1
+if [ $NEED_ACCOUNT = 1 ]; then
+  say "Your account"
+  echo "  One username and password for your music, films, budget and the extras, and for signing in to"
+  echo "  ${HOME_NAME}. Write them on your emergency kit (docs/emergency-kit.md)."
+  echo "  (Your password manager, ${PASSWORDS_NAME}, gets its own master password later. Make that one different.)"
+  MYTHEON_USER=$(ask "Username" "${ACCOUNT_USER:-$USER}")
+  while :; do
+    read -rsp "  Password (at least 10 characters, hidden): " MYTHEON_PASS <&3; echo
+    read -rsp "  Same password again: " P2 <&3; echo
+    [ "$MYTHEON_PASS" = "$P2" ] && [ ${#MYTHEON_PASS} -ge 10 ] && break
+    echo "  They didn't match, or it was shorter than 10 characters. Try again."
+  done
+  unset P2; ACCOUNT_USER=$MYTHEON_USER
+fi
+# first-accounts USERNAME/PASSWORD go to the helper through the environment only, never to disk
+acct(){
+  [ -n "${MYTHEON_PASS:-}" ] || return 0
+  local out rc
+  out=$(MYTHEON_USER="$MYTHEON_USER" MYTHEON_PASS="$MYTHEON_PASS" python3 "$DEST/tools/first-accounts.py" "$@" 2>&1) && rc=0 || rc=$?
+  if [ $rc = 0 ] || [ $rc = 3 ]; then ok "$out"; else warn "$out"; fi
+}
 
 ODYSSEUS_URL=$(setting ODYSSEUS_URL "$ODYSSEUS_URL_DEFAULT"); ODYSSEUS_DIR=$(setting ODYSSEUS_DIR "")
 HAVE_ODYSSEUS=0
@@ -170,6 +214,7 @@ cat > "$SETTINGS" <<EOF
 #   sudo systemctl restart olympus
 MYTHEON_VERSION=$MYTHEON_VERSION
 MYTHEON_APPS=$APPS_LIST
+ACCOUNT_USER=$ACCOUNT_USER
 MEDIA_DIR=$MEDIA_DIR
 OLYMPUS_PORT=$P_OLY
 PORT_OLYMPUS=$P_OLY
@@ -234,15 +279,39 @@ PORT_NTFY_FINAL=$(grep -oP '^PORT_NTFY=\K.*' "$RESULT" || true)
 write_settings; set -a; . "$SETTINGS"; set +a
 
 # ---------- 5. the apps ----------
-[[ " ${WANT[*]} " =~ " apollo " ]]    && APOLLO_PORT=$P_APO run_app "$MUSIC_NAME (music)" "$DEST/apps/apollo/setup.sh"
-[[ " ${WANT[*]} " =~ " phantasos " ]] && PHANTASOS_PORT=$P_PHA run_app "$FILMS_NAME (films)" "$DEST/apps/phantasos/setup.sh"
+if [[ " ${WANT[*]} " =~ " apollo " ]]; then
+  APOLLO_PORT=$P_APO run_app "$MUSIC_NAME (music)" "$DEST/apps/apollo/setup.sh"
+  acct navidrome "http://127.0.0.1:$PORT_NAVIDROME" || true
+fi
+if [[ " ${WANT[*]} " =~ " phantasos " ]]; then
+  PHANTASOS_PORT=$P_PHA run_app "$FILMS_NAME (films)" "$DEST/apps/phantasos/setup.sh"
+  acct jellyfin "http://127.0.0.1:$PORT_JELLYFIN" "$MEDIA_DIR" "$SDIR/jellyfin-key" || true
+fi
 if [[ " ${WANT[*]} " =~ " cerberus " ]]; then
   say "Setting up $PASSWORDS_NAME (passwords)"
   sg docker -c "bash '$DEST/apps/cerberus/setup.sh'" 2>&1 | tee -a "$LOG" || warn "$PASSWORDS_NAME didn't finish. See $LOG"
 fi
 if [[ " ${WANT[*]} " =~ " chrysos " ]]; then
+  NEW_CHRYSOS=1; sudo test -d /opt/chrysos && NEW_CHRYSOS=0
   say "Setting up $MONEY_NAME (money)"
   sg docker -c "bash '$DEST/apps/chrysos/setup.sh'" 2>&1 | tee -a "$LOG" || warn "$MONEY_NAME didn't finish. See $LOG"
+  acct actual "http://127.0.0.1:$P_BUD" || true
+  if [ $NEW_CHRYSOS = 1 ]; then
+    # Investments (Ghostfolio) logs in with a security token instead of a password: make it and show it once
+    TOK=$(MYTHEON_USER=x MYTHEON_PASS=x python3 "$DEST/tools/first-accounts.py" ghostfolio "http://127.0.0.1:$P_INV" 2>&1)
+    if grep -q '^TOKEN ' <<<"$TOK"; then
+      say "WRITE THIS DOWN: your ${MONEY_NAME} Investments security token (it's how you sign in there)"
+      echo "     ┌──────────────────────────────────────────────────────────────────────┐"
+      printf '     │  %-68s│\n' "$(grep -oP '^TOKEN \K.*' <<<"$TOK")"
+      echo "     └──────────────────────────────────────────────────────────────────────┘"
+      echo "     Put it on your emergency kit. It can't be shown again."
+      read -rp "     Press Enter once it's written down. " _ <&3 || true
+      grep -v '^TOKEN ' <<<"$TOK" | sed 's/^/  /'
+      unset TOK
+    else
+      warn "Investments: $TOK"
+    fi
+  fi
 fi
 if [[ " ${WANT[*]} " =~ (apollo|phantasos) ]]; then
   run_app "$HOME_NAME (home screen)" "$DEST/apps/olympus/setup.sh"
@@ -264,6 +333,13 @@ fi
 
 # ---------- 8. the mytheon command ----------
 sudo install -m 755 "$DEST/tools/mytheon" /usr/local/bin/mytheon
+
+# ---------- 8a. the extras you picked ----------
+for a in "${EXTRA[@]}"; do
+  MYTHEON_USER="${MYTHEON_USER:-}" MYTHEON_PASS="${MYTHEON_PASS:-}" /usr/local/bin/mytheon add "$a" 2>&1 | tee -a "$LOG" \
+    || warn "$a didn't finish. Carry on later with:  mytheon add $a"
+done
+unset MYTHEON_PASS
 
 # ---------- 8b. app updates: downloaded each night, applied from Olympus › Settings › Apps ----------
 say "Setting up app updates"
@@ -307,6 +383,12 @@ U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
   has phantasos && W "${FILMS_NAME} (films)" "http://localhost:$P_PHA" "$(U "$TS_PHANTASOS")"
   has cerberus  && W "${PASSWORDS_NAME} (passwords)" "http://localhost:$P_CER" "$(U "$TS_CERBERUS")"
   has chrysos   && W "${MONEY_NAME} budget" "http://localhost:$P_BUD" "$(U "$TS_BUDGET")" && W "${MONEY_NAME} investments" "http://localhost:$P_INV" "$(U "$TS_INVESTMENTS")"
+  NOW_APPS=$(grep -oP '^MYTHEON_APPS=\K.*' "$SETTINGS" || true)
+  for x in "mnemosyne|Mnemosyne (photos)|2283|6443" "clio|Clio (books)|13378|4443" "aegis|Aegis (ad blocking)|3080|4553" \
+           "athena|Athena (documents)|8010|8843" "hermes|Hermes (your Drive)|8081|7843" "hestia|Hestia (smart home)|8123|9123"; do
+    IFS='|' read -r k n lp tp <<<"$x"
+    [[ ",$NOW_APPS," == *",$k,"* ]] && W "$n" "http://localhost:$lp" "$(U "$tp")"
+  done
   [ -n "${NTFY_PHONE:-}" ] && { echo; echo "  Phone alerts: install the ntfy app, add server ${NTFY_PHONE}, subscribe to topic: ${NTFY_TOPIC}"; }
   if [ "$DO_BACKUP" = 1 ]; then
     echo
@@ -318,13 +400,13 @@ U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
   fi
   echo
   echo "First steps:"
-  [[ " ${WANT[*]} " =~ " apollo " ]]    && echo "  - Music: open http://localhost:$PORT_NAVIDROME on this PC, create your admin account, put music in $MEDIA_DIR/music"
-  [[ " ${WANT[*]} " =~ " phantasos " ]] && echo "  - Films: open http://localhost:$PORT_JELLYFIN, create your account, add libraries $MEDIA_DIR/movies and $MEDIA_DIR/shows"
-  [[ " ${WANT[*]} " =~ " phantasos " ]] && echo "  - New films and episodes: drop them in $MEDIA_DIR/inbox with any name. They're renamed and filed for you."
-  [[ " ${WANT[*]} " =~ " cerberus " ]]  && echo "  - Passwords: create your account, then run:  mytheon cerberus-lock"
-  [[ " ${WANT[*]} " =~ " chrysos " ]]   && echo "  - Money: set a Budget password; in Investments click Get started and SAVE THE TOKEN"
-  echo "  - Write your passwords on the emergency kit (docs/emergency-kit.md). Never only on this PC."
-  echo "  - Add more any time: photos, books, ad blocking, documents, your own Drive, smart home:  mytheon add"
+  [ -n "$ACCOUNT_USER" ] && echo "  - Your account for music, films, budget and the extras: $ACCOUNT_USER (password on your emergency kit)"
+  [[ " ${WANT[*]} " =~ (apollo|phantasos) ]] && echo "  - Open ${HOME_NAME} and sign in. Its Getting started card walks you through the rest."
+  [[ " ${WANT[*]} " =~ " apollo " ]]    && echo "  - Music: drop songs or albums in $MEDIA_DIR/inbox, or on the drop box in ${HOME_NAME}."
+  [[ " ${WANT[*]} " =~ " phantasos " ]] && echo "  - Films and shows: the same inbox. They're renamed and filed for you."
+  [[ " ${WANT[*]} " =~ " cerberus " ]]  && echo "  - Passwords: open ${PASSWORDS_NAME}, create your account with its own master password, then run:  mytheon cerberus-lock"
+  echo "  - Fill in your emergency kit (docs/emergency-kit.md) and keep it somewhere safe. Never only on this PC."
+  echo "  - Add more any time:  mytheon add"
   echo
   echo "Help any time:  mytheon help"
 } > "$DEST/WELCOME.txt"

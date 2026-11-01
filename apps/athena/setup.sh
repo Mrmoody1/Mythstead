@@ -98,6 +98,13 @@ done
 curl -s -m 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" | grep -qE '^(200|302)$' || {
   echo; echo "✗ It didn't start. See why with:  cd $DIR && sudo docker compose logs --tail 40 webserver"; exit 1; }
 
+if [ $NEW = 1 ] && [ -n "${MYTHEON_PASS:-}" ]; then
+  DJANGO_SUPERUSER_USERNAME="$MYTHEON_USER" DJANGO_SUPERUSER_PASSWORD="$MYTHEON_PASS" DJANGO_SUPERUSER_EMAIL="" \
+    sudo --preserve-env=DJANGO_SUPERUSER_USERNAME,DJANGO_SUPERUSER_PASSWORD,DJANGO_SUPERUSER_EMAIL \
+    sh -c "cd '$DIR' && docker compose exec -T -e DJANGO_SUPERUSER_USERNAME -e DJANGO_SUPERUSER_PASSWORD -e DJANGO_SUPERUSER_EMAIL webserver createsuperuser --noinput" >/dev/null 2>&1 \
+    && { echo "✓ Your account is ready (same as your Mytheon account)"; NEW=0; } \
+    || echo "⚠ Couldn't make the account automatically, so let's do it by hand:"
+fi
 if [ $NEW = 1 ]; then
   say "Create your Athena account"
   echo "It asks for a username, an email (optional, press Enter) and a password. Put them on your emergency kit."
