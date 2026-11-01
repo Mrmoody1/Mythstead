@@ -158,6 +158,40 @@ def cpu_temp():
     return None
 
 
+def fans():
+    """Fan speeds the motherboard reports (needs its sensor driver, e.g. nct6775 on many boards)."""
+    out = []
+    for hw in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+        try:
+            chip = open(os.path.join(hw, "name")).read().strip()
+        except OSError:
+            continue
+        for f in sorted(glob.glob(os.path.join(hw, "fan*_input"))):
+            try:
+                rpm = int(open(f).read())
+            except (OSError, ValueError):
+                continue
+            n = os.path.basename(f).split("_")[0]
+            try:
+                label = open(os.path.join(hw, n + "_label")).read().strip()
+            except OSError:
+                label = n.replace("fan", "Fan ")
+            if rpm > 0:
+                out.append({"chip": chip, "name": label, "rpm": rpm})
+    return out
+
+
+ARGUS_DRIVES = os.environ.get("ARGUS_DRIVES", "/var/lib/argus/drives.json")
+
+
+def drives():
+    try:
+        with open(ARGUS_DRIVES) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
 _gpu = {"t": 0, "v": None}
 
 
@@ -168,10 +202,12 @@ def gpu():
     if not shutil.which("nvidia-smi"):
         return None
     try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total",
+        out = subprocess.run(["nvidia-smi", "--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total,fan.speed,power.draw",
                               "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=3).stdout.strip().splitlines()[0]
-        name, util, temp, mu, mt = [x.strip() for x in out.split(",")]
-        _gpu["v"] = {"name": name, "util": int(util), "temp": int(temp), "memUsed": int(mu) * 1048576, "memTotal": int(mt) * 1048576}
+        name, util, temp, mu, mt, fan, power = ([x.strip() for x in out.split(",")] + ["", ""])[:7]
+        num = lambda v: float(v) if v.replace(".", "", 1).isdigit() else None     # "[N/A]" on some cards
+        _gpu["v"] = {"name": name, "util": int(util), "temp": int(temp), "memUsed": int(mu) * 1048576, "memTotal": int(mt) * 1048576,
+                     "fan": num(fan), "power": num(power)}
     except Exception:
         _gpu["v"] = None
     return _gpu["v"]
@@ -216,7 +252,7 @@ def system():
         "disk": {"path": du_path, "total": du.total, "used": du.used, "free": du.free},
         "folders": _sizes["v"],
         "load": load, "cpus": os.cpu_count(), "cpuTemp": cpu_temp(),
-        "mem": meminfo(), "uptime": uptime, "gpu": gpu(),
+        "mem": meminfo(), "uptime": uptime, "gpu": gpu(), "fans": fans(), "drives": drives(),
     }
 
 
@@ -313,6 +349,57 @@ def chrysos_reminder(state):
            "moneybag", click=f"https://{h}:9443/#balances" if h else "")
 
 
+HEALTH_LIMITS = {"cpu": int(os.environ.get("ALERT_CPU_C", "90")), "gpu": int(os.environ.get("ALERT_GPU_C", "85")),
+                 "drive": int(os.environ.get("ALERT_DRIVE_C", "70")), "mem": 0.95}
+
+
+def health_problems():
+    """What's wrong with the PC right now: [(key, title, message)]."""
+    out = []
+    t = cpu_temp()
+    if t is not None and t >= HEALTH_LIMITS["cpu"]:
+        out.append(("cpu-hot", "CPU is running hot", f"The CPU is at {t}°C. Check the fans are spinning and nothing is blocking the air."))
+    g = gpu()
+    if g and g.get("temp") is not None and g["temp"] >= HEALTH_LIMITS["gpu"]:
+        out.append(("gpu-hot", "Graphics card is running hot", f"The graphics card is at {g['temp']}°C."))
+    d = drives() or {}
+    for x in d.get("drives", []):
+        if x.get("health") == "failing":
+            out.append(("drive-fail-" + x["device"], "A drive is failing", f"{x['model']}: {'; '.join(x['problems'])}. Make sure your backups are working, and replace it soon."))
+        elif x.get("health") == "warning":
+            out.append(("drive-warn-" + x["device"], "A drive needs watching", f"{x['model']}: {'; '.join(x['problems'])}."))
+        if x.get("temp") is not None and x["temp"] >= HEALTH_LIMITS["drive"]:
+            out.append(("drive-hot-" + x["device"], "A drive is running hot", f"{x['model']} is at {x['temp']}°C."))
+    m = meminfo()
+    if m and m["total"] and m["used"] / m["total"] >= HEALTH_LIMITS["mem"]:
+        out.append(("mem", "Memory nearly full", f"{m['used'] / m['total']:.0%} of the memory is in use. Something may be using too much: Olympus › The PC shows what."))
+    return out
+
+
+_health = {"now": []}
+
+
+def health_check(state):
+    """Alert once when a problem appears (it must be there two checks running), again every 6 hours while it lasts."""
+    now = {k: (title, msg) for k, title, msg in health_problems()}
+    _health["now"] = [{"key": k, "title": v[0], "message": v[1]} for k, v in now.items()]
+    for k, (title, msg) in now.items():
+        state["seen"][k] = state["seen"].get(k, 0) + 1
+        if state["seen"][k] >= 2 and time.time() - state["sent"].get(k, 0) > 6 * 3600:
+            state["sent"][k] = time.time()
+            notify(title, msg, "thermometer" if "hot" in k else "warning", "high")
+    for k in list(state["seen"]):
+        if k not in now:
+            state["seen"].pop(k)
+            if k in state["sent"] and "hot" in k:
+                notify(title_back(k), "Back to a normal temperature.", "white_check_mark")
+            state["sent"].pop(k, None)
+
+
+def title_back(k):
+    return {"cpu-hot": "CPU has cooled down", "gpu-hot": "Graphics card has cooled down"}.get(k, "Drive has cooled down")
+
+
 def watcher():
     time.sleep(90)                       # let everything finish starting after boot
     notify("PC is on", "Olympus is up. Everything is being checked.", "computer")
@@ -320,6 +407,7 @@ def watcher():
     down = set()
     disk_warned = 0
     reminded = {}
+    health_state = {"seen": {}, "sent": {}}
     while True:
         try:
             chrysos_reminder(reminded)
@@ -341,6 +429,10 @@ def watcher():
                 notify("Storage nearly full", f"Only {du.free / 1e9:.0f} GB left for your media.", "floppy_disk", "high")
         except Exception:
             pass
+        try:
+            health_check(health_state)
+        except Exception as e:
+            print("health check:", e, flush=True)
         time.sleep(60)
 
 
@@ -875,6 +967,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     return self._json(json.load(f))
             except (OSError, ValueError):
                 return self._json({})
+        if self.path == "/api/health":
+            return self._json({"problems": [{"key": k, "title": t, "message": m} for k, t, m in health_problems()], "limits": HEALTH_LIMITS})
         if self.path == "/api/setup":
             return self._json(setup_status())
         if self.path == "/api/status":

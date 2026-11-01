@@ -378,6 +378,14 @@ h3 small{font-size:11px;font-weight:400;color:var(--muted)}
 .diskbar span{height:100%}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11px;color:var(--muted)}
 .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;vertical-align:0}
+.hwarn{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:rgba(224,106,95,.12);border:1px solid rgba(224,106,95,.45);font-size:12px;color:var(--text);display:flex;flex-direction:column;gap:6px}
+.hwarn b{display:block;font-size:13px}
+.hwarn small{color:var(--soft)}
+.drives{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+.drives .h{font-size:11px;color:var(--muted);display:flex;justify-content:space-between}
+.drive{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:var(--panel);font-size:12px}
+.drive .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.drive .m{color:var(--soft);white-space:nowrap;font-variant-numeric:tabular-nums}
 .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .fact{padding:12px;border-radius:12px;background:var(--panel)}
 .fact span{display:block;font-size:11px;color:var(--muted);margin-bottom:4px}
@@ -644,7 +652,9 @@ footer button{color:var(--muted);text-decoration:underline}
         <h3><span>The PC <span style="color:#e0675f;font-size:12px;font-weight:400">· Argus</span></span> <small id="uptime"></small></h3>
         <div class="svc" id="svc"></div>
         <div class="meter" id="disk"></div>
+        <div class="hwarn hidden" id="hwarn" role="alert"></div>
         <div class="facts" id="facts"></div>
+        <div class="drives hidden" id="drives"></div>
         <div class="alerts" id="alerts"><span class="dot"></span><span class="t">Phone alerts</span><button class="mini" id="testAlert">Send a test</button></div>
         <div class="alerts hidden" id="aegisRow"><span class="dot"></span><span class="t">Aegis</span><button class="mini" id="aegisBtn">Pause 10 min</button></div>
         <div class="backups hidden" id="backups"></div>
@@ -1017,8 +1027,8 @@ async function loadStatus(){
     c.classList.toggle('hidden', !clio);
     if (clio) { c.querySelector('.dot').className = 'dot ' + (clio.up ? 'up' : 'down'); c.querySelector('.st').textContent = 'Podcasts · in Clio · ' + (clio.up ? 'running' : 'not running'); }
     const bad = Object.entries(s).filter(([k, v]) => v && v.up === false && SVC_NAMES[k]).length;
-    $('#x-argus .dot').className = 'dot ' + (bad ? 'down' : 'up');
-    $('#x-argus .st').textContent = bad ? `${bad} app${bad === 1 ? '' : 's'} down · see The PC` : 'Watching the PC · all running';
+    $('#x-argus .dot').className = 'dot ' + (bad ? 'down' : window.argusHealth ? 'warn' : 'up');
+    $('#x-argus .st').textContent = bad ? `${bad} app${bad === 1 ? '' : 's'} down · see The PC` : window.argusHealth ? `${window.argusHealth} thing${window.argusHealth === 1 ? '' : 's'} to check · see The PC` : 'Watching the PC · all running';
     document.querySelectorAll('.extras .fam').forEach(f => f.classList.toggle('empty', !f.querySelector('.ex:not(.hidden)')));
   }
   for (const k of ['odysseus', 'apollo', 'phantasos'].filter(has)) {
@@ -1099,8 +1109,32 @@ async function loadSystem(){
     ['Memory', mem ? `${fmtBytes(mem.used)} / ${fmtBytes(mem.total)}` : '—'],
   ];
   if (s.cpuTemp != null) facts.push(['CPU temp', `${s.cpuTemp}°C`]);
-  if (g) { facts.push(['Graphics', `${g.util}% · ${g.temp}°C`]); facts.push(['Video memory', `${fmtBytes(g.memUsed)} / ${fmtBytes(g.memTotal)}`]); }
+  if (g) {
+    facts.push(['Graphics', `${g.util}% · ${g.temp}°C`]);
+    if (g.fan != null) facts.push(['Graphics fan', g.fan === 0 && g.temp < 60 ? 'Resting (cool)' : `${Math.round(g.fan)}%`]);
+    if (g.power != null) facts.push(['Graphics power', `${Math.round(g.power)} W`]);
+    facts.push(['Video memory', `${fmtBytes(g.memUsed)} / ${fmtBytes(g.memTotal)}`]);
+  }
+  for (const f of (s.fans || []).slice(0, 4)) facts.push([f.name, `${f.rpm} rpm`]);
   $('#facts').innerHTML = facts.map(([k, v]) => `<div class="fact"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
+  // drives: their own health reports (read every 30 minutes)
+  const dv = s.drives && s.drives.drives || [];
+  $('#drives').classList.toggle('hidden', !dv.length);
+  if (dv.length) {
+    const when = s.drives.checked ? new Date(s.drives.checked * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+    $('#drives').innerHTML = `<div class="h"><span>Drives</span><span>health checked ${esc(when)}</span></div>` + dv.map(x => {
+      const dot = x.health === 'failing' ? 'down' : x.health === 'warning' ? 'warn' : 'up';
+      const bits = [x.temp != null ? `${x.temp}°C` : '', x.worn != null ? `${x.worn}% worn` : '', x.size ? fmtBytes(x.size) : ''].filter(Boolean).join(' · ');
+      const word = x.health === 'failing' ? 'Failing' : x.health === 'warning' ? 'Watch' : 'Healthy';
+      return `<div class="drive" title="${esc((x.problems || []).join('; ') || 'No problems reported')}"><span class="dot ${dot}"></span><span class="n">${esc(x.model)}</span><span class="m">${esc(bits)} · ${word}</span></div>`;
+    }).join('');
+  }
+  // anything wrong right now (the same things that send phone alerts)
+  let hp = []; try { hp = (await (await fetch('/api/health')).json()).problems || []; } catch {}
+  $('#hwarn').classList.toggle('hidden', !hp.length);
+  $('#hwarn').innerHTML = hp.map(p => `<div><b>${esc(p.title)}</b><small>${esc(p.message)}</small></div>`).join('');
+  window.argusHealth = hp.length;
+  const ar = $('#x-argus .dot'); if (ar && hp.length && ar.classList.contains('up')) { ar.className = 'dot warn'; $('#x-argus .st').textContent = `${hp.length} thing${hp.length === 1 ? '' : 's'} to check · see The PC`; }
   if (s.uptime) { const h = Math.floor(s.uptime / 3600); $('#uptime').textContent = h >= 48 ? `up ${Math.floor(h / 24)} days` : `up ${h}h ${Math.floor(s.uptime % 3600 / 60)}m`; }
 }
 

@@ -337,6 +337,27 @@ fi
 # ---------- 8. the mytheon command ----------
 sudo install -m 755 "$DEST/tools/mytheon" /usr/local/bin/mytheon
 
+# ---------- 8c. Argus: drive health (each drive's own SMART report, every 30 minutes) ----------
+sudo apt-get install -y -qq smartmontools >>"$LOG" 2>&1 || true
+sudo install -m 755 "$DEST/tools/argus-health.sh" /usr/local/bin/argus-health
+sudo tee /etc/systemd/system/argus-health.service >/dev/null <<'UNIT'
+[Unit]
+Description=Argus: read each drive's health report for Olympus
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/argus-health
+UNIT
+sudo tee /etc/systemd/system/argus-health.timer >/dev/null <<'UNIT'
+[Unit]
+Description=Check drive health every 30 minutes
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=30min
+[Install]
+WantedBy=timers.target
+UNIT
+sudo systemctl daemon-reload && sudo systemctl enable --now argus-health.timer >>"$LOG" 2>&1 && sudo systemctl start argus-health.service >>"$LOG" 2>&1 || true
+
 # ---------- 8a. the extras you picked ----------
 for a in "${EXTRA[@]}"; do
   MYTHEON_USER="${MYTHEON_USER:-}" MYTHEON_PASS="${MYTHEON_PASS:-}" /usr/local/bin/mytheon add "$a" 2>&1 | tee -a "$LOG" \
