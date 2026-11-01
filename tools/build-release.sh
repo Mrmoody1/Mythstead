@@ -12,7 +12,10 @@ mkdir -p "$OUT" "$STAGE/$NAME"
 find "$STAGE/$NAME" -name '*.sh' -exec chmod +x {} +
 chmod +x "$STAGE/$NAME/tools/mythstead"
 # sanity: no personal details may ship
-if grep -rniE "neil|mrmoody1@|tailcdc|no-neil|192\.168\.0\.102|2c:f0:5d|connorm|pm\.me" "$STAGE/$NAME" --exclude=hls.min.js -l; then
+# (the seller's own published support address is allowed; nothing else personal is)
+if grep -rniE "neil|mrmoody1@|tailcdc|no-neil|192\.168\.0\.102|2c:f0:5d|connorm|macleodconnor|pm\.me" "$STAGE/$NAME" --exclude=hls.min.js \
+     | grep -viF "$SUPPORT_EMAIL" | grep -q .; then
+  grep -rniE "neil|mrmoody1@|tailcdc|no-neil|192\.168\.0\.102|2c:f0:5d|connorm|macleodconnor|pm\.me" "$STAGE/$NAME" --exclude=hls.min.js | grep -viF "$SUPPORT_EMAIL" | cut -c1-160
   echo "✗ Personal details found in the files above. Not building."; rm -rf "$STAGE"; exit 1
 fi
 # seller details: required, filled into the licence and README
