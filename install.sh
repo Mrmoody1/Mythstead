@@ -123,9 +123,11 @@ ask_yn "${PASSWORDS_NAME}: password manager (works with the Bitwarden apps)" Y &
 ask_yn "${MONEY_NAME}: budget and investments tracker" Y && WANT+=(chrysos)
 echo "  ${D}Extras:${R}"
 extra(){ # key, question, heavy(0/1)
-  if had "$1"; then ok "$2 (installed)"; return; fi
-  local q=$2; [ "$3" = 1 ] && [ "${RAM_GB:-0}" -lt 8 ] && q="$q (needs 8 GB of memory; this PC has ${RAM_GB} GB)"
-  ask_yn "$q" N && EXTRA+=("$1")
+  if had "$1"; then ok "$2 (installed)"; return 0; fi
+  local q=$2
+  if [ "$3" = 1 ] && [ "${RAM_GB:-0}" -lt 8 ]; then q="$q (needs 8 GB of memory; this PC has ${RAM_GB} GB)"; fi
+  if ask_yn "$q" N; then EXTRA+=("$1"); fi
+  return 0
 }
 extra mnemosyne "Mnemosyne: your phone's photos backed up to this PC, like Google Photos" 1
 extra clio      "Clio: audiobooks, e-books and podcasts" 0
@@ -156,7 +158,7 @@ if [ $NEED_ACCOUNT = 1 ]; then
   echo "  One username and password for your music, films, budget and the extras, and for signing in to"
   echo "  ${HOME_NAME}. Write them on your emergency kit (docs/emergency-kit.md)."
   echo "  (Your password manager, ${PASSWORDS_NAME}, gets its own master password later. Make that one different.)"
-  MYTHEON_USER=$(ask "Username" "${ACCOUNT_USER:-$USER}")
+  MYTHEON_USER=$(ask "Username" "${ACCOUNT_USER:-${USER:-$(id -un)}}")
   while :; do
     read -rsp "  Password (at least 10 characters, hidden): " MYTHEON_PASS <&3; echo
     read -rsp "  Same password again: " P2 <&3; echo

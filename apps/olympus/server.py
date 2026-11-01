@@ -755,10 +755,17 @@ def setup_status():
         backups = bool(b.get("ok"))
     except (OSError, ValueError):
         backups = False
-    logs = [os.path.expanduser(x) for x in ("~/.phantasos-tidy.log", "~/.apollo-tidy.log", "~/.clio-tidy.log")]
+    logs = [os.path.expanduser(x) for x in ("~/.mytheon/tidy.log", "~/.mytheon/music-tidy.log", "~/.mytheon/books-tidy.log")]
     inbox = any(os.path.exists(x) and os.path.getsize(x) > 0 for x in logs)
-    return {"phone": bool(seen.get("phone")), "alerts": bool(_alerts.get("last") or seen.get("alerts")),
-            "backups": backups, "inbox": inbox}
+    out = {"phone": bool(seen.get("phone")), "alerts": bool(_alerts.get("last") or seen.get("alerts")),
+           "backups": backups, "inbox": inbox, "kit": bool(seen.get("kit"))}
+    if "cerberus" in APPS:   # done once the account is made and sign-ups are closed (mytheon cerberus-lock)
+        try:
+            with open(os.environ.get("CERBERUS_COMPOSE", "/opt/cerberus/docker-compose.yml")) as f:
+                out["passwords"] = 'SIGNUPS_ALLOWED: "false"' in f.read()
+        except OSError:
+            out["passwords"] = False
+    return out
 
 
 # ---------- Hestia: lights and plugs on the home screen ----------
@@ -879,7 +886,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path == "/config.js":
             # Loaded by the page before anything else: which apps exist and where they live.
             cfg = {"apps": APPS, "local": {k: int(u.rsplit(":", 1)[1]) for k, u in URLS.items() if u.rsplit(":", 1)[-1].isdigit()},
-                   "ts": TS_PORTS, "tsHost": ts_host(), "odysseusInfo": ODYSSEUS_INFO}
+                   "ts": TS_PORTS, "tsHost": ts_host(), "odysseusInfo": ODYSSEUS_INFO, "media": MEDIA}
             body = ("window.MYTHEON = " + json.dumps(cfg) + ";").encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/javascript")
@@ -958,6 +965,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json({"ok": False, "setup": True, "error": "Updating from Olympus isn't switched on yet"})
             except Exception as e:
                 return self._json({"ok": False, "error": str(e)[:200]})
+        if self.path == "/api/setup/kit":          # "I've filled in my emergency kit"
+            setup_seen("kit")
+            return self._json({"ok": True, **setup_status()})
         if self.path == "/api/hestia/toggle":
             if not self._drop_allowed():
                 return

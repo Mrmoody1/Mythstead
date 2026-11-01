@@ -123,6 +123,8 @@ def ghostfolio(url):
     try:
         r = call("POST", url + "/api/v1/user", {})
     except urllib.error.HTTPError as e:
+        if e.code == 403:
+            print("Investments already has an account (sign-ups are closed)"); return ALREADY
         print(f"Investments said no ({e.code}); open it and click Get started instead"); return 1
     if r.get("role") != "ADMIN":
         print("Investments already had an account; this new one isn't the admin, so set it up by hand"); return 1

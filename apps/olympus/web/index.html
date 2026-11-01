@@ -130,7 +130,8 @@ button.ex{font-family:inherit;background:none;border:0;cursor:pointer}
   .flyout{left:calc(100% + 10px)}
   .ex.settings{margin-top:auto;border-top:1px solid var(--line-soft);border-radius:0 0 10px 10px;padding-top:12px}
   .ex.settings .ic{border:1px solid var(--line)}
-  .ex.settings.has-updates .ic::after{top:auto;right:auto;margin:-22px 0 0 22px}
+  .ex.settings .ic{position:relative}
+  .extras .ex.settings.has-updates .ic::after{top:-3px;right:-3px;margin:0}
   .extras.compact .ex{padding-top:3px;padding-bottom:3px}
   .extras.compact .ex .ic{width:28px;height:28px}
   .extras.compact .fam h4{margin:4px 10px 2px}
@@ -1589,9 +1590,16 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#res
 $('#setRestore').addEventListener('click', openRestore);
 
 /* ---------- welcome tour + getting started ---------- */
-const GS = [['phone', 'Apps on your phone'], ['alerts', 'Phone alerts'], ['backups', 'Backups'], ['inbox', 'Add something']];
+const GS_ALL = [['phone', 'Apps on your phone'], ['alerts', 'Phone alerts'], ['passwords', 'Password vault'], ['backups', 'Backups'], ['inbox', 'Add something'], ['kit', 'Emergency kit']];
+let GS = GS_ALL.filter(([k]) => k !== 'passwords');
 let tourStep = 0, setupNow = {};
-async function getSetup(){ try { setupNow = await (await fetch('/api/setup')).json(); } catch {} return setupNow; }
+// the tour: welcome, one page per checklist step, then done
+const tourOrder = () => ['welcome', ...GS.map(([k]) => k), 'done'];
+async function getSetup(){
+  try { setupNow = await (await fetch('/api/setup')).json(); } catch {}
+  GS = GS_ALL.filter(([k]) => k in setupNow);          // only the steps this install has
+  return setupNow;
+}
 async function paintGetStarted(){
   await getSetup();
   const done = GS.filter(([k]) => setupNow[k]).length;
@@ -1601,15 +1609,15 @@ async function paintGetStarted(){
   $('#gsSteps').innerHTML = GS.map(([k, label]) => `<span class="${setupNow[k] ? 'done' : ''}">${setupNow[k] ? '✓' : '○'} ${esc(label)}</span>`).join('');
 }
 const check = (ok, yes, no) => `<div class="tcheck ${ok ? 'done' : ''}"><span class="dot ${ok ? 'up' : 'warn'}"></span>${ok ? yes : no}</div>`;
-const STEPS = [
-  async () => {
+const STEPS = {
+  welcome: async () => {
     let apps = []; try { apps = (await (await fetch('/api/addresses')).json()).apps.filter(a => !['navidrome', 'jellyfin', 'ntfy', 'olympus'].includes(a.key)); } catch {}
     return `<h3>Welcome to Olympus${nav && nav.name ? ', ' + esc(nav.name) : ''}</h3>
       <p>This is your home screen for everything running on this PC: your music, films, photos, books, passwords and money, on any of your devices, with nothing stored with anyone else.</p>
       <div class="tapps">${apps.map(a => `<div><b>${esc(a.name)}</b>${esc(a.what)}</div>`).join('')}</div>
       <p>A few quick steps get it all working on your phone too. It takes about five minutes.</p>`;
   },
-  async () => {
+  phone: async () => {
     let remote = ''; try { remote = ((await (await fetch('/api/addresses')).json()).apps.find(a => a.key === 'olympus') || {}).remote || ''; } catch {}
     return `<h3>Olympus on your phone</h3>
       <ol><li>Install <b>Tailscale</b> on your phone (Play Store) and sign in with the same account as this PC.</li>
@@ -1618,7 +1626,7 @@ const STEPS = [
       ${remote ? `<div class="tqr"><div class="qr">${qrSvg(remote + '/')}</div><span>Or type:<br><code>${esc(remote)}</code><br><br>The other apps have codes too: <b>Settings › Phone</b>.</span></div>` : '<p>Tailscale isn’t answering on this PC yet. Check it’s signed in.</p>'}
       ${check(setupNow.phone, 'Done: Olympus has been opened from another device.', 'Waiting for Olympus to be opened on your phone…')}`;
   },
-  async () => {
+  alerts: async () => {
     let a = {}; try { a = await (await fetch('/api/alerts')).json(); } catch {}
     let srv = ''; try { srv = ((await (await fetch('/api/addresses')).json()).apps.find(x => x.key === 'ntfy') || {}).remote || ''; } catch {}
     return `<h3>Phone alerts</h3>
@@ -1628,28 +1636,44 @@ const STEPS = [
       <li>Send yourself a test: <button type="button" class="mini" id="tourTest">Send a test</button></li></ol>
       ${check(setupNow.alerts, 'Done: a test alert has been sent.', 'Waiting for a test alert…')}`;
   },
-  async () => `<h3>Backups</h3>
-      <p>Everything is backed up every night at 3am, encrypted, to your backup drive and to Koofr. If anything goes wrong, your phone hears about it.</p>
+  backups: async () => `<h3>Backups</h3>
+      <p>Everything is backed up every night at 3am, encrypted, to your backup drive and/or free Koofr cloud. If anything goes wrong, your phone hears about it.</p>
+      <p>Not set up yet? In a terminal on the PC: <code>mytheon backup-setup</code>. It walks you through adding a drive or Koofr.</p>
       <div class="bksum" id="tourBk">Checking…</div>
       <p>Lost something? <b>Settings › Backups › Restore files</b> gets any file or folder back, from any night, without touching anything else.</p>
       ${check(setupNow.backups, 'Done: your backups are working.', 'No successful backup yet. The first one runs tonight.')}`,
-  async () => `<h3>Add your music, films and books</h3>
-      <p>Drop files onto the <b>“Drop films, music or books here”</b> box under Phantasos, share them to Olympus from your phone, or put them in <code>/srv/media/inbox</code> on this PC.</p>
+  inbox: async () => `<h3>Add your music, films and books</h3>
+      <p>Drop files onto the <b>“Drop films, music or books here”</b> box under Phantasos, share them to Olympus from your phone, or put them in <code>${esc((CFG.media || '/srv/media') + '/inbox')}</code> on the PC.</p>
       <p>Olympus works out what each one is, names it properly and files it in the right app. Songs without details are recognised by how they sound.</p>
       ${check(setupNow.inbox, 'Done: you’ve added something.', 'Try it now with any film, song or book.')}`,
-  async () => `<h3>You’re all set</h3>
+  done: async () => `<h3>You’re all set</h3>
       <p>Everything you need is on this screen. A few things worth knowing:</p>
       <ol><li><b>Settings</b> (the gear, bottom left): every app’s address, codes for your phone, backups and sign-out.</li>
       <li><b>Your stats</b> and <b>Storage</b>: in the row of buttons.</li>
       <li>The <b>Getting started</b> card stays on the home screen until every step is ticked.</li></ol>
       <p>You can go through this again any time: <b>Settings › Account › Welcome tour</b>.</p>`,
-];
+  passwords: async () => `<h3>Your password vault</h3>
+      <p><b>Cerberus</b> keeps your passwords, on this PC, and fills them in on your phone and browser with the free <b>Bitwarden</b> apps.</p>
+      <ol><li>Open <a class="more" href="${APPS.cerberus}/" target="_blank" rel="noopener">Cerberus</a> and click <b>Create account</b>. Pick a <b>master password</b> different from everything else and write it on your emergency kit. It can't be reset.</li>
+      <li>Then close sign-ups, so nobody else can make an account. In a terminal on the PC: <code>mytheon cerberus-lock</code></li>
+      <li>On your phone: install <b>Bitwarden</b>, tap the region menu → <b>Self-hosted</b>, and enter <code>${esc(APPS.cerberus)}</code></li></ol>
+      ${check(setupNow.passwords, 'Done: your vault is made and locked.', 'Waiting for the account and  mytheon cerberus-lock…')}`,
+  kit: async () => `<h3>Your emergency kit</h3>
+      <p>Some passwords can't be reset, so they need to live on paper, not only on this PC.</p>
+      <ol><li>Print <code>~/mytheon/docs/emergency-kit.md</code> (it's in the Mytheon folder on the PC).</li>
+      <li>Write in, by hand: your Mytheon account, the Investments token, the Cerberus master password, the backup password and your Koofr login.</li>
+      <li>Keep it somewhere safe, away from the PC.</li></ol>
+      ${setupNow.kit ? check(true, 'Done.', '') : '<button type="button" class="primary" id="tourKit">I’ve filled it in</button>'}`,
+};
 async function paintTour(){
   await getSetup();
-  $('#tourDots').innerHTML = STEPS.map((_, i) => `<i class="${i <= tourStep ? 'on' : ''}"></i>`).join('');
-  $('#tourBody').innerHTML = await STEPS[tourStep]();
+  const order = tourOrder(); tourStep = Math.min(tourStep, order.length - 1);
+  $('#tourDots').innerHTML = order.map((_, i) => `<i class="${i <= tourStep ? 'on' : ''}"></i>`).join('');
+  $('#tourBody').innerHTML = await STEPS[order[tourStep]]();
   $('#tourBack').style.visibility = tourStep ? 'visible' : 'hidden';
-  $('#tourNext').textContent = tourStep === STEPS.length - 1 ? 'Done' : tourStep === 0 ? 'Let’s go' : 'Next';
+  $('#tourNext').textContent = tourStep === order.length - 1 ? 'Done' : tourStep === 0 ? 'Let’s go' : 'Next';
+  const k = $('#tourKit');
+  if (k) k.onclick = async () => { k.disabled = true; try { await fetch('/api/setup/kit', { method: 'POST' }); } catch {} paintTour(); };
   const t = $('#tourTest');
   if (t) t.onclick = async () => {
     t.disabled = true;
@@ -1662,14 +1686,14 @@ let tourTimer;
 function openTour(step = 0){
   tourStep = step; $('#tourScrim').classList.remove('hidden'); paintTour();
   try { store.set('tourSeen', 1); } catch {}
-  clearInterval(tourTimer); tourTimer = setInterval(() => { if (tourStep >= 1 && tourStep <= 4) paintTour(); }, 8000);   // ticks itself off as you do each step
+  clearInterval(tourTimer); tourTimer = setInterval(() => { const o = tourOrder(); if (tourStep > 0 && tourStep < o.length - 1) paintTour(); }, 8000);   // ticks itself off as you do each step
 }
 function closeTour(){ $('#tourScrim').classList.add('hidden'); clearInterval(tourTimer); paintGetStarted(); }
-$('#tourNext').addEventListener('click', () => { if (tourStep >= STEPS.length - 1) { try { store.set('tourDone', 1); } catch {} closeTour(); } else { tourStep++; paintTour(); } });
+$('#tourNext').addEventListener('click', () => { if (tourStep >= tourOrder().length - 1) { try { store.set('tourDone', 1); } catch {} closeTour(); } else { tourStep++; paintTour(); } });
 $('#tourBack').addEventListener('click', () => { if (tourStep) { tourStep--; paintTour(); } });
 $('#tourClose').addEventListener('click', closeTour);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#tourScrim').classList.contains('hidden')) closeTour(); });
-$('#gsGo').addEventListener('click', async () => { await getSetup(); const i = GS.findIndex(([k]) => !setupNow[k]); openTour(i < 0 ? 5 : i + 1); });
+$('#gsGo').addEventListener('click', async () => { await getSetup(); const i = GS.findIndex(([k]) => !setupNow[k]); openTour(i < 0 ? tourOrder().length - 1 : i + 1); });
 $('#gsHide').addEventListener('click', () => { try { store.set('gsHidden', 1); } catch {} $('#gsCard').classList.add('hidden'); toast('Hidden. Start it again from Settings › Account.'); });
 $('#setTour').addEventListener('click', () => { try { store.del('gsHidden'); } catch {} closeAddresses(); openTour(0); });
 
