@@ -1441,10 +1441,10 @@ async function loadLive(){
   const music = items.find(i => i.kind === 'music');
   const film = items.find(i => i.kind === 'video');
   if (music) $('#t-apollo .live').innerHTML = `${music.art ? `<img src="${esc(music.art)}" alt="">` : ''}<span>▶ ${esc(music.title)} — ${esc(music.sub.split(' · ')[0])}</span>`;
-  else if (nav) navApi('getScanStatus').then(r => { $('#t-apollo .live').innerHTML = `<span>${fmtNum(r.scanStatus && r.scanStatus.count)} songs in the library</span>`; }).catch(() => {});
+  else if (nav) navApi('getScanStatus').then(r => { $('#t-apollo .live').innerHTML = `<span>${fmtNum(r.scanStatus && r.scanStatus.count)} song${(r.scanStatus && r.scanStatus.count) === 1 ? "" : "s"} in the library</span>`; }).catch(() => {});
   else $('#t-apollo .live').innerHTML = '<span>Not signed in</span>';
   if (film) $('#t-phantasos .live').innerHTML = `<span>▶ ${esc(film.title)} on ${esc(film.where)}</span>`;
-  else if (jfa) jf('/Items/Counts', { params: { userId: jfa.userId } }).then(c => { $('#t-phantasos .live').innerHTML = `<span>${fmtNum(c.MovieCount)} films · ${fmtNum(c.SeriesCount)} shows</span>`; }).catch(() => {});
+  else if (jfa) jf('/Items/Counts', { params: { userId: jfa.userId } }).then(c => { $('#t-phantasos .live').innerHTML = `<span>${fmtNum(c.MovieCount)} film${c.MovieCount === 1 ? "" : "s"} · ${fmtNum(c.SeriesCount)} show${c.SeriesCount === 1 ? "" : "s"}</span>`; }).catch(() => {});
   else $('#t-phantasos .live').innerHTML = '<span>Not signed in</span>';
 
   // continue watching
