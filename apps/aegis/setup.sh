@@ -64,6 +64,13 @@ for _ in $(seq 1 30); do curl -fsS -m 2 -o /dev/null "http://127.0.0.1:$WEB_PORT
 say "Making the admin page reachable on your phone (https, port $TS_PORT)"
 sudo tailscale serve --bg --https=$TS_PORT $WEB_PORT >/dev/null && echo "✓ https://$HOST:$TS_PORT"
 
+# If this PC's firewall (ufw) is on, let your Tailscale devices reach it (otherwise phones can't look anything up)
+if sudo ufw status 2>/dev/null | grep -q "Status: active"; then
+  sudo ufw allow in on tailscale0 to any port 53 proto udp comment 'Aegis DNS over Tailscale' >/dev/null
+  sudo ufw allow in on tailscale0 to any port 53 proto tcp comment 'Aegis DNS over Tailscale' >/dev/null
+  echo "✓ Firewall: your Tailscale devices can use it"
+fi
+
 say "Checking it answers"
 python3 - "$TSIP" <<'PY' && echo "✓ Aegis is answering on $TSIP" || echo "⚠ No answer from Aegis yet. Give it a minute, then run this again."
 import socket, struct, sys
