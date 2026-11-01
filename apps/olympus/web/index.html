@@ -589,7 +589,7 @@ footer button{color:var(--muted);text-decoration:underline}
 .pcard b{font-size:20px;font-variant-numeric:tabular-nums}
 .pcard small{font-size:11px;color:var(--muted)}
 .pcores{display:flex;align-items:flex-end;gap:2px;height:34px}
-.pcores span{flex:1;min-width:2px;background:var(--line);border-radius:2px 2px 0 0;position:relative}
+.pcores span{flex:1;min-width:2px;height:100%;background:var(--line-soft);border-radius:2px 2px 0 0;position:relative}
 .pcores span i{position:absolute;left:0;right:0;bottom:0;background:var(--accent);border-radius:2px 2px 0 0}
 .ptabs{float:right;display:inline-flex;gap:4px}
 .ptabs button{font-size:11px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);color:var(--soft)}
@@ -653,6 +653,7 @@ a.mini{display:inline-flex;align-items:center;text-decoration:none}
 .pfix{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 16px;padding:12px 16px;border-radius:14px;background:rgba(224,178,95,.08);border:1px solid rgba(224,178,95,.5);font-size:13px}
 .pfix .t{flex:1;min-width:220px}.pfix .t small{display:block;color:var(--soft);margin-top:3px;line-height:1.5}
 .pfix .go{border-color:var(--accent);color:var(--text)}
+body.on-windows .linux-only{display:none !important}
 </style>
 </head>
 <body>
@@ -844,7 +845,7 @@ a.mini{display:inline-flex;align-items:center;text-decoration:none}
     <div class="iverdict" id="irisVerdict"></div>
     <div class="imap" id="irisMap"></div>
     <section><h3 class="ih">Right now</h3><div class="ilive"><div class="ibw" id="irisBw">…</div><svg class="ispark" id="irisSpark" viewBox="0 0 300 40" preserveAspectRatio="none"></svg>
-      <button type="button" class="mini" id="irisAppsBtn">Which apps?</button></div><div class="iapps hidden" id="irisApps"></div></section>
+      <button type="button" class="mini linux-only" id="irisAppsBtn">Which apps?</button></div><div class="iapps hidden" id="irisApps"></div></section>
     <section><h3 class="ih">Delay, last 24 hours</h3><div id="irisChart"></div></section>
     <section><h3 class="ih">Speed</h3><div id="irisSpeed"></div></section>
     <section><h3 class="ih" id="irisDevTitle">Devices on your network</h3><div class="idevs" id="irisDevs"></div>
@@ -860,10 +861,10 @@ a.mini{display:inline-flex;align-items:center;text-decoration:none}
     <section><h3 class="ih">Right now</h3><div class="plive" id="perfLive"></div></section>
     <section><h3 class="ih">History <span class="ptabs"><button type="button" data-h="day" aria-pressed="true">24 hours</button><button type="button" data-h="week" aria-pressed="false">7 days</button></span></h3>
       <div id="perfHist"><div class="note">Recording starts once Olympus has been running a few minutes.</div></div></section>
-    <section><h3 class="ih">Power mode</h3><div class="pmodes" id="perfModes"></div><p class="note" id="perfModeNote"></p></section>
+    <section class="linux-only"><h3 class="ih">Power mode</h3><div class="pmodes" id="perfModes"></div><p class="note" id="perfModeNote"></p></section>
     <section><h3 class="ih">What's using your PC <small id="perfWhen"></small></h3><div class="papps" id="perfApps"><div class="note">Measuring…</div></div></section>
-    <section><h3 class="ih">Benchmark <small>a quick check of CPU, memory and disk speed (about 40 seconds), to compare before and after a change</small></h3><div id="perfBench"></div></section>
-    <section><h3 class="ih">Clean up</h3><div id="perfClean"><button type="button" class="mini" id="perfCheck">See what can be cleared</button></div>
+    <section class="linux-only"><h3 class="ih">Benchmark <small>a quick check of CPU, memory and disk speed (about 40 seconds), to compare before and after a change</small></h3><div id="perfBench"></div></section>
+    <section class="linux-only"><h3 class="ih">Clean up</h3><div id="perfClean"><button type="button" class="mini" id="perfCheck">See what can be cleared</button></div>
       <p class="note">Only clears leftovers: old app versions from updates, logs older than 2 weeks, saved installer files and packages nothing uses any more. Never your files, media or apps.</p></section>
   </div>
 </div>
@@ -1070,6 +1071,7 @@ const APPS = { odysseus: appUrl('odysseus'), apollo: appUrl('apollo'), phantasos
   mnemosyne: appUrl('mnemosyne'), clio: appUrl('clio'), aegis: appUrl('aegis'), athena: appUrl('athena'),
   hermes: secureUrl('hermes'), hestia: appUrl('hestia') };
 APPS.calliope = APPS.clio;
+if (CFG.platform === 'windows') document.body.classList.add('on-windows');
 Object.assign(APPS, CFG.remote || {});      // an app running on another PC (an AI workspace on the gaming PC, say)
 $('#where').textContent = viaTailscale ? 'via Tailscale' : 'on this PC';
 for (const k of Object.keys(APPS)) { const el = $('#t-' + k); if (el) el.href = APPS[k] + '/'; }

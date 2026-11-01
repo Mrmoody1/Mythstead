@@ -7,11 +7,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/mythstead.conf"
 UPDATE=0; [ "${1:-}" = --update ] && UPDATE=1
+WINDOWS=0; [ "${1:-}" = --windows ] && WINDOWS=1
 NAME="mythstead-$MYTHSTEAD_VERSION"; [ $UPDATE = 1 ] && NAME="mythstead-update-$MYTHSTEAD_VERSION"
 OUT="$ROOT/dist"; STAGE=$(mktemp -d)
 mkdir -p "$OUT" "$STAGE/$NAME"
 (cd "$ROOT" && tar cf - --exclude=./.git --exclude=./dist --exclude=__pycache__ --exclude='*.pyc' \
-  --exclude=./tools/rebrand.py --exclude=./tools/build-release.sh --exclude=./apps/olympus/chrysos.json .) | (cd "$STAGE/$NAME" && tar xf -)
+  --exclude=./tools/rebrand.py --exclude=./tools/build-release.sh --exclude=./windows --exclude=./apps/olympus/chrysos.json .) | (cd "$STAGE/$NAME" && tar xf -)
 find "$STAGE/$NAME" -name '*.sh' -exec chmod +x {} +
 chmod +x "$STAGE/$NAME/tools/mythstead"
 [ $UPDATE = 1 ] && echo "This download updates an existing Mythstead. It can't install one from scratch." > "$STAGE/$NAME/UPDATE_ONLY"
@@ -35,6 +36,16 @@ open(p, "w").write(s)
 PY
 done
 if grep -rl "{{[A-Z_]*}}" "$STAGE/$NAME" --include='*.md' --include='*.txt'; then echo "✗ Unfilled {{…}} left in the files above."; rm -rf "$STAGE"; exit 1; fi
+if [ $WINDOWS = 1 ]; then
+  # Windows download: "Mythstead Setup" + its scripts, with the same Mythstead inside (run in WSL)
+  W="$STAGE/mythstead-windows-$MYTHSTEAD_VERSION"; mkdir -p "$W"
+  cp "$ROOT/windows/Mythstead Setup.cmd" "$ROOT/windows/README.txt" "$W/"
+  cp -r "$ROOT/windows/setup" "$W/setup"
+  mv "$STAGE/$NAME" "$W/mythstead"
+  # Windows PowerShell 5 reads scripts without a BOM as ANSI, which breaks characters like – and …
+  for f in "$W"/setup/*.ps1; do printf '\xef\xbb\xbf' | cat - "$f" > "$f.bom" && mv "$f.bom" "$f"; done
+  NAME="mythstead-windows-$MYTHSTEAD_VERSION"
+fi
 (cd "$STAGE" && rm -f "$OUT/$NAME.zip" && zip -qr "$OUT/$NAME.zip" "$NAME")
 rm -rf "$STAGE"
 echo "✓ $OUT/$NAME.zip ($(du -h "$OUT/$NAME.zip" | cut -f1))"

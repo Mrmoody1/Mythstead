@@ -22,11 +22,21 @@ Built into Olympus, nothing extra to install:
 
 ## What you need
 
-- A 64-bit PC or Raspberry Pi 4/5 running **Linux Mint 21+**, **Ubuntu 22.04+**, **Debian 12+** or **Raspberry Pi OS (64-bit)**, with at least 10 GB free. (Fedora, Arch and other families aren't supported yet.)
+- **Windows:** Windows 11 (64-bit), 8 GB of memory (4 GB minimum), 20 GB free on C:, virtualisation on (it is on most PCs from the last few years).
+- **Linux:** a 64-bit PC or Raspberry Pi 4/5 running **Linux Mint 21+**, **Ubuntu 22.04+**, **Debian 12+** or **Raspberry Pi OS (64-bit)**, with at least 10 GB free. (Fedora, Arch and other families aren't supported yet.)
 - A free **Tailscale** account. The installer sets it up; it's how your phone reaches the PC securely.
 - Your own music and films.
 
-## Install
+## Install on Windows 11
+
+1. Unzip `mythstead-windows-x.y.z.zip` (right-click › Extract All) and double-click **Mythstead Setup**.
+2. If Windows shows "Windows protected your PC", click **More info › Run anyway** (Mythstead is from a small independent seller without a paid signing certificate).
+3. Click **Yes** when Windows asks for permission. The first time it may restart once, then carries on by itself.
+4. The setup page opens in your browser: choose apps, a folder and a password. About 20–30 minutes.
+
+Mythstead runs in Windows' built-in Linux (WSL), hidden, whenever you're signed in. Open **Olympus** from the Start menu. Remove it from **Settings › Apps › Installed apps**.
+
+## Install on Linux
 
 1. Unzip the download, open a terminal in that folder, and run:
    ```bash

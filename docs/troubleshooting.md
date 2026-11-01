@@ -90,6 +90,13 @@ The usual causes: the backup drive was unplugged, or it's full. Kronos (in Olymp
 
 Open **Argus** (drive health and temperatures) and **Performance** (what's using the PC, history, clean-up) in Olympus. Clean-up only clears leftovers it can rebuild, never your files, and asks first.
 
+## Windows
+
+- **"Windows protected your PC" when starting Mythstead Setup:** click **More info**, then **Run anyway**. Mythstead isn't signed with a paid certificate yet, so Windows doesn't recognise the publisher.
+- **"Virtualisation is switched off":** restart the PC and open its BIOS (usually F2, F10, Del or Esc as it starts). Turn on *Intel Virtualization Technology / VT-x* or *SVM Mode / AMD-V*, save, and run Mythstead Setup again.
+- **Olympus won't open after a restart:** sign in to Windows; Mythstead starts a few seconds later. If not, run **Mythstead Setup** from the Start menu: it repairs things without losing anything.
+- **My phone can't reach it when I'm out:** the PC must be awake. Setup offers to stop it sleeping while plugged in; you can change this in **Settings › System › Power**.
+
 ## I'd like to start again
 
 ```bash

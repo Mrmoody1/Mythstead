@@ -88,6 +88,15 @@ ARCH=$(dpkg --print-architecture); [[ "$ARCH" =~ ^(amd64|arm64)$ ]] || die "Myth
 command -v systemctl >/dev/null || die "Mythstead needs systemd."
 FREE_GB=$(df -BG --output=avail "$HOME" | tail -1 | tr -dc 0-9); [ "${FREE_GB:-0}" -ge 10 ] || die "Needs at least 10 GB free (you have ${FREE_GB} GB)."
 ok "$OS_NAME, ${ARCH}, ${FREE_GB} GB free"
+# On Windows, Mythstead runs inside WSL; the real PC's health comes from Windows (health.ps1 in %ProgramData%\Mythstead)
+IS_WSL=0; WIN_HEALTH=""
+if grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
+  IS_WSL=1
+  PD=$(/mnt/c/Windows/System32/cmd.exe /c "echo %ProgramData%" 2>/dev/null | tr -d '\r' || true)
+  if [[ "$PD" =~ ^[A-Za-z]:\\ ]]; then DL=${PD:0:1}; WIN_HEALTH="/mnt/${DL,,}${PD:2}"; else WIN_HEALTH="/mnt/c/ProgramData"; fi
+  WIN_HEALTH="${WIN_HEALTH//\\//}/Mythstead/health"
+  ok "Windows (WSL): this PC's health is read from Windows"
+fi
 if ! id -nG | grep -qwE 'sudo|wheel|admin' && ! sudo -n true 2>/dev/null; then
   die "Your account isn't allowed to install software yet (common on Debian when a root password was set).
     Fix it once, then run this again:
@@ -318,6 +327,7 @@ NTFY_PHONE=${NTFY_PHONE_FINAL:-$(setting NTFY_PHONE "")}
 BACKUP_DIR=$BACKUP_DIR
 BACKUP_STATUS=/var/lib/mythstead-backup/status.json
 CHRYSOS_CONF=$DEST/apps/olympus/chrysos.json
+$( [ "$IS_WSL" = 1 ] && printf 'WIN_HEALTH=%s\nARGUS_DRIVES=%s/drives.json\nTALOS_REPORT=%s/talos.json\n' "$WIN_HEALTH" "$WIN_HEALTH" "$WIN_HEALTH" )
 EOF
 chmod 600 "$SETTINGS"
 }
@@ -410,6 +420,8 @@ fi
 sudo install -m 755 "$DEST/tools/mythstead" /usr/local/bin/mythstead
 
 # ---------- 8c. Argus: drive health (each drive's own SMART report, every 30 minutes) ----------
+# (on Windows, Windows reads the drives instead: see WIN_HEALTH)
+if [ "$IS_WSL" = 0 ]; then
 sudo apt-get install -y -qq smartmontools >>"$LOG" 2>&1 || true
 sudo install -m 755 "$DEST/tools/argus-health.sh" /usr/local/bin/argus-health
 sudo tee /etc/systemd/system/argus-health.service >/dev/null <<'UNIT'
@@ -429,6 +441,7 @@ OnUnitActiveSec=30min
 WantedBy=timers.target
 UNIT
 sudo systemctl daemon-reload && sudo systemctl enable --now argus-health.timer >>"$LOG" 2>&1 && sudo systemctl start argus-health.service >>"$LOG" 2>&1 || true
+fi
 
 # ---------- Iris: checks your home network every 5 minutes ----------
 sudo apt-get install -y -qq arp-scan iputils-tracepath iputils-ping iw avahi-utils >>"$LOG" 2>&1 || sudo apt-get install -y -qq arp-scan iputils-ping iw >>"$LOG" 2>&1 || true
@@ -439,8 +452,10 @@ Description=Iris: check the home network (router, provider, internet, devices)
 After=network-online.target
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 /usr/local/bin/iris-scan
+ExecStart=/usr/bin/python3 /usr/local/bin/iris-scan IRIS_EXTRA
 UNIT
+if [ "$IS_WSL" = 1 ]; then sudo sed -i "s|IRIS_EXTRA|--windows $WIN_HEALTH/network.json|" /etc/systemd/system/iris-scan.service
+else sudo sed -i "s| IRIS_EXTRA||" /etc/systemd/system/iris-scan.service; fi
 sudo tee /etc/systemd/system/iris-scan.timer >/dev/null <<'UNIT'
 [Unit]
 Description=Check the home network every 5 minutes
@@ -468,6 +483,8 @@ sudo visudo -cf /tmp/mythstead-perf.sudoers >/dev/null && sudo install -m 440 /t
 sudo rm -f /tmp/mythstead-perf.sudoers
 
 # ---------- Talos (security check every 6 hours) and Iris's "which apps use the network" ----------
+# (on Windows, Windows runs the security check-up instead: see WIN_HEALTH)
+if [ "$IS_WSL" = 0 ]; then
 sudo apt-get install -y -qq nethogs >>"$LOG" 2>&1 || true
 sudo install -m 755 "$DEST/tools/talos-check.py" /usr/local/bin/talos-check
 sudo install -m 755 "$DEST/tools/iris-scan.py" /usr/local/bin/iris-scan
@@ -494,6 +511,7 @@ WantedBy=timers.target
 UNIT
 sudo systemctl daemon-reload && sudo systemctl enable --now talos-check.timer >>"$LOG" 2>&1
 sudo systemctl start talos-check.service >>"$LOG" 2>&1 || true
+fi
 
 # ---------- 8a. the extras you picked ----------
 for a in "${EXTRA[@]}"; do

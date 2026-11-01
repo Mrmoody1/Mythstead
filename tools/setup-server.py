@@ -22,6 +22,16 @@ import sys
 import threading
 import time
 
+# Windows hands its facts (drives, memory, the one-time code) over in a small file, read once and deleted
+if os.environ.get("MS_ENV_FILE"):
+    try:
+        with open(os.environ["MS_ENV_FILE"], encoding="utf-8-sig") as _f:
+            for _k, _v in json.load(_f).items():
+                os.environ[str(_k)] = _v if isinstance(_v, str) else json.dumps(_v)
+        os.remove(os.environ["MS_ENV_FILE"])
+    except (OSError, ValueError):
+        pass
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.dirname(HERE)                              # the unzipped Mythstead folder
 WEB = os.path.join(HERE, "setup-web")

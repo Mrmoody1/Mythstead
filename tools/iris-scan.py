@@ -332,16 +332,39 @@ def main():
         cache = json.load(open(cache_f))
     except (OSError, ValueError):
         cache = {}
-    gw, dev = default_route()
-    now = {"at": time.time(), "gateway": gw, "me": my_ip(dev), "link": link(dev) if dev else None}
-    now["router"] = ping(gw) if gw else None
-    hop = provider_hop(gw, cache) if gw else None
-    now["providerHop"] = hop
-    now["provider"] = ping(hop) if hop else None
-    a, b = ping("1.1.1.1"), ping("8.8.8.8")
-    now["internet"] = a if (a["loss"] <= b["loss"]) else b          # the better of two, so one site's hiccup isn't "the internet"
-    now["dns"] = dns_ms()
-    now["devices"] = devices(dev) if "--no-devices" not in sys.argv else []
+    if "--windows" in sys.argv:
+        # On Windows, Mythstead runs inside WSL, which can't see the home network directly. A small Windows task
+        # (health.ps1) measures it and lists the devices Windows knows about; here they're named and sorted as usual.
+        try:
+            raw = json.load(open(sys.argv[sys.argv.index("--windows") + 1], encoding="utf-8-sig"))
+        except (OSError, ValueError, IndexError):
+            print("no Windows network data yet", file=sys.stderr)
+            return
+        if time.time() - raw.get("at", 0) > 20 * 60:
+            print("Windows network data is old", file=sys.stderr)
+            return
+        gw = raw.get("gateway")
+        now = {"at": raw.get("at", time.time()), "gateway": gw, "me": raw.get("me"), "link": raw.get("link")}
+        for k in ("router", "provider", "internet"):
+            now[k] = raw.get(k)
+        now["providerHop"], now["dns"] = raw.get("providerHop"), raw.get("dns")
+        devs = {}
+        for n in raw.get("neighbours") or []:
+            mac = str(n.get("mac", "")).lower().replace("-", ":")
+            if re.match(r"([0-9a-f]{2}:){5}[0-9a-f]{2}$", mac) and mac not in ("ff:ff:ff:ff:ff:ff", "00:00:00:00:00:00") and not mac.startswith("01:00:5e"):
+                devs[mac] = {"ip": n.get("ip"), "mac": mac, "vendor": vendor(mac), "name": n.get("name") or ""}
+        now["devices"] = sorted(devs.values(), key=lambda d: tuple(int(x) for x in d["ip"].split(".")))
+    else:
+        gw, dev = default_route()
+        now = {"at": time.time(), "gateway": gw, "me": my_ip(dev), "link": link(dev) if dev else None}
+        now["router"] = ping(gw) if gw else None
+        hop = provider_hop(gw, cache) if gw else None
+        now["providerHop"] = hop
+        now["provider"] = ping(hop) if hop else None
+        a, b = ping("1.1.1.1"), ping("8.8.8.8")
+        now["internet"] = a if (a["loss"] <= b["loss"]) else b          # the better of two, so one site's hiccup isn't "the internet"
+        now["dns"] = dns_ms()
+        now["devices"] = devices(dev) if "--no-devices" not in sys.argv else []
     try:
         identify(now["devices"], gw, cache.setdefault("ident", {}))
     except Exception as e:

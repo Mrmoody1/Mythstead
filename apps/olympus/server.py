@@ -1664,6 +1664,73 @@ def talos_check(state):
 
 
 # ---------- web server ----------
+# ---------- Windows: Mythstead runs inside WSL there, so the PC's own numbers come from health.ps1 ----------
+# (a background Windows task writes them to %ProgramData%\Mythstead\health, seen here as WIN_HEALTH)
+WIN_HEALTH = os.environ.get("WIN_HEALTH", "")
+if WIN_HEALTH:
+    if os.path.exists("/usr/lib/wsl/lib/nvidia-smi") and "/usr/lib/wsl/lib" not in os.environ.get("PATH", ""):
+        os.environ["PATH"] = os.environ.get("PATH", "") + ":/usr/lib/wsl/lib"      # Windows' graphics card, seen from WSL
+
+    def win_json(name, fresh):
+        try:
+            with open(os.path.join(WIN_HEALTH, name), encoding="utf-8-sig") as f:
+                d = json.load(f)
+            return d if time.time() - d.get("at", 0) < fresh else None
+        except (OSError, ValueError):
+            return None
+
+    def _wperf():
+        return win_json("perf.json", 60)
+
+    def meminfo():
+        p = _wperf()
+        return p.get("mem") if p else None
+
+    def cpu_temp():
+        p = _wperf()
+        return p.get("cpuTemp") if p else None
+
+    def fans():
+        return []
+
+    def cpu_sample(dt=1.0):
+        p = _wperf()
+        if not p:
+            return {"all": 0.0, "cores": [], "iowait": 0.0}
+        return {"all": round(float(p.get("cpu") or 0), 1), "cores": [round(float(c), 1) for c in p.get("cores") or []], "iowait": 0.0}
+
+    def clocks():
+        return {"mhz": None, "mhzTop": None, "mhzMax": None}
+
+    def swap_used():
+        return 0
+
+    def top_apps():
+        p = _wperf() or {}
+        apps = p.get("apps") or []
+        return {"apps": apps, "byMemory": sorted(apps, key=lambda a: a.get("mem", 0), reverse=True)[:5], "cpus": p.get("cpus") or os.cpu_count()}
+
+    def bandwidth():
+        n = (_wperf() or {}).get("net")
+        if not n:
+            return {"dev": "this PC", "down": None, "up": None}
+        return {"dev": "this PC", "down": round(n["down"] * 8 / 1e6, 2), "up": round(n["up"] * 8 / 1e6, 2)}
+
+    def talos_run():
+        open(os.path.join(WIN_HEALTH, "run-talos"), "w").close()     # the Windows task notices within a few seconds
+
+    _system_wsl = system
+
+    def system():
+        s = _system_wsl()
+        p = _wperf()
+        if p:
+            cpus = p.get("cpus") or 1
+            s["load"] = (float(p.get("cpu") or 0) * cpus / 100,) * 3
+            s["cpus"], s["uptime"] = cpus, p.get("uptime")
+        return s
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
                       ".webmanifest": "application/manifest+json", ".js": "text/javascript"}
@@ -1742,6 +1809,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             cfg = {"apps": APPS, "local": {k: int(u.rsplit(":", 1)[1]) for k, u in URLS.items() if u.rsplit(":", 1)[-1].isdigit()},
                    "ts": TS_PORTS, "tsHost": ts_host(), "odysseusInfo": ODYSSEUS_INFO, "media": MEDIA,
                    "remote": {"odysseus": URLS["odysseus"]} if os.environ.get("ODYSSEUS_REMOTE") == "1" else {},
+                   "platform": "windows" if WIN_HEALTH else "linux",
                    "account": os.environ.get("ACCOUNT_USER", ""), "backups": os.path.exists(BACKUP_STATUS),
                    "product": os.environ.get("PRODUCT_NAME", "Mythstead"), "version": os.environ.get("MYTHSTEAD_VERSION", "")}
             body = ("window.MYTHSTEAD = " + json.dumps(cfg) + ";").encode()
