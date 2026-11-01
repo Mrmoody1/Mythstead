@@ -2,6 +2,8 @@
 # Aegis: blocks ads and trackers on your devices (AdGuard Home), wherever they are, through Tailscale.
 # It answers only on this PC's Tailscale address, so it never changes how this PC itself gets online.
 #   mytheon add aegis          install, or check it's all set up
+#   mytheon aegis-switch   let this PC switch Aegis on and off for your devices by itself
+#                                (on when it's running; off when the PC shuts down, sleeps or goes to Windows)
 set -euo pipefail
 # Mytheon: use the media folder chosen when Mytheon was installed
 MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mytheon/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
@@ -16,6 +18,87 @@ HOST=$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys;print(j
 [ -n "$TSIP" ] && [ -n "$HOST" ] || { echo "Couldn't get this PC's Tailscale address. Is Tailscale running? (tailscale status)"; exit 1; }
 
 sudo -v
+
+if [ "${1:-}" = switch ]; then
+  say "Automatic on/off for your devices"
+  echo "  So your phone never loses the internet when this PC is off, this PC adds itself as your"
+  echo "  devices' DNS while Aegis is running, and takes itself off before it shuts down or sleeps."
+  echo "  It needs a Tailscale key that can change DNS settings and nothing else:"
+  echo
+  echo "  1. Open https://login.tailscale.com/admin/settings/trust-credentials"
+  echo "     (or Settings → Trust credentials / OAuth clients in the Tailscale admin page)"
+  echo "  2. Credential → OAuth. Under scopes, give DNS: Write, nothing else. Description: aegis-switch"
+  echo "  3. Generate. It shows a Client ID and a Client secret (shown once)."
+  echo
+  read -rp "  Client ID: " CID </dev/tty
+  read -rsp "  Client secret (hidden, paste it): " CSEC </dev/tty; echo
+  [ -n "$CID" ] && [ -n "$CSEC" ] || { echo "Nothing entered, nothing changed."; exit 1; }
+  HERE="$(cd "$(dirname "$0")" && pwd)"
+  sudo install -m 755 "$HERE/aegis-switch" /usr/local/bin/aegis-switch
+  sudo install -d -m 700 /etc/aegis-switch
+  CID="$CID" CSEC="$CSEC" sudo --preserve-env=CID,CSEC sh -c 'umask 077; python3 -c "import json,os; json.dump({\"client_id\": os.environ[\"CID\"], \"client_secret\": os.environ[\"CSEC\"]}, open(\"/etc/aegis-switch/oauth.json\", \"w\"))"'
+  unset CSEC
+  if ! OUT=$(sudo aegis-switch status 2>&1) || ! grep -q '"listed"' <<<"$OUT"; then
+    echo "✗ Tailscale didn't accept it: $OUT"
+    echo "  Check the scope is DNS: Write, copy both again, and rerun:  mytheon aegis-switch"
+    sudo rm -f /etc/aegis-switch/oauth.json; exit 1
+  fi
+  sudo tee /etc/systemd/system/aegis-switch.service >/dev/null <<'UNIT'
+[Unit]
+Description=Aegis: on for your Tailscale devices while this PC is running, off before it shuts down
+After=network-online.target tailscaled.service AdGuardHome.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/aegis-switch on
+ExecStop=/usr/local/bin/aegis-switch off
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  sudo tee /etc/systemd/system/aegis-switch-check.service >/dev/null <<'UNIT'
+[Unit]
+Description=Aegis: switch off for your devices if it stops answering, back on when it's back
+After=network-online.target tailscaled.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/aegis-switch check
+UNIT
+  sudo tee /etc/systemd/system/aegis-switch-check.timer >/dev/null <<'UNIT'
+[Unit]
+Description=Check Aegis is answering every 2 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target
+UNIT
+  # Sleep: off just before, back on after waking
+  sudo tee /usr/lib/systemd/system-sleep/aegis-switch >/dev/null <<'HOOK'
+#!/bin/sh
+case "$1" in
+  pre)  /usr/local/bin/aegis-switch off ;;
+  post) systemd-run --no-block --collect /usr/local/bin/aegis-switch on ;;
+esac
+HOOK
+  sudo chmod 755 /usr/lib/systemd/system-sleep/aegis-switch
+  sudo systemctl daemon-reload
+  sudo systemctl enable aegis-switch.service aegis-switch-check.timer >/dev/null 2>&1
+  sudo systemctl restart aegis-switch.service && sudo systemctl start aegis-switch-check.timer
+  echo "✓ $(sudo aegis-switch status | python3 -c 'import json,sys; d=json.load(sys.stdin); print("Aegis is on for your devices" if d["listed"] else "Aegis is off for your devices (it isn'"'"'t answering)")')"
+  echo
+  echo "  One last thing, once: Tailscale admin → DNS → switch on 'Override DNS servers'."
+  echo "  From now on your phone uses Aegis while this PC is on, and normal internet when it's off."
+  echo "  (A power cut or crash can't warn Tailscale first: then it switches over within 2 minutes of"
+  echo "   the PC coming back, and until then turn off 'Use Tailscale DNS' in the phone's Tailscale app.)"
+  exit 0
+fi
 if [ ! -x "$DIR/AdGuardHome" ]; then
   say "Installing AdGuard Home from its official source"
   curl -fsSL https://raw.githubusercontent.com/AdguardTeam/AdGuardHome/master/scripts/install.sh | sudo sh -s -- -v
@@ -79,15 +162,17 @@ s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(5); s.sendto(
 data = s.recv(512); sys.exit(0 if (data[3] & 15) == 0 else 1)
 PY
 
-say "Done. Two settings to switch it on for your devices:"
+say "Done. Two steps to switch it on for your devices:"
 echo
-echo "  1. Tailscale admin page (login.tailscale.com/admin/dns):"
-echo "       Nameservers → Add nameserver → Custom → $TSIP → Save"
-echo "       then switch on 'Override DNS servers'."
+echo "  1. Let this PC switch it on and off by itself (so your phone never loses the internet"
+echo "     when the PC is off):  mytheon aegis-switch"
 echo "     From then on, every device with Tailscale on gets ads and trackers blocked, anywhere."
 echo "  2. On your Android phone: Settings → Network & internet → Private DNS → Off (or Automatic),"
 echo "     otherwise the phone skips Aegis."
 echo
+echo "  Note: YouTube's own ads come from the same servers as the videos, so no DNS blocker can stop"
+echo "  them. For YouTube in Firefox, add the uBlock Origin add-on."
+echo
 echo "  Something won't load? Pause Aegis from Olympus for 10 minutes, or open the admin page:"
 echo "     https://$HOST:$TS_PORT   (or http://localhost:$WEB_PORT on this PC)"
-echo "  To turn it off completely: remove $TSIP from the Tailscale DNS page."
+echo "  To turn it off completely:  sudo systemctl disable --now aegis-switch aegis-switch-check.timer && sudo aegis-switch off"

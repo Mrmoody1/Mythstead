@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""aegis-switch: keeps your Tailscale devices' DNS pointed at Aegis only while Aegis can answer.
+
+    aegis-switch on       add this PC as the tailnet's DNS server (if Aegis is answering)
+    aegis-switch off      take it off, so phones use their normal internet DNS
+    aegis-switch check    on if Aegis answers, off if it doesn't (run every 2 minutes)
+    aegis-switch status   what Tailscale is set to now
+
+It runs as root. Its Tailscale credential (an OAuth client allowed to change DNS settings only)
+is in /etc/aegis-switch/oauth.json, readable by root only. Other DNS servers in your Tailscale
+settings are left exactly as they are; only this PC's address is added or removed.
+"""
+import json, os, random, socket, struct, subprocess, sys, time, urllib.parse, urllib.request
+
+CONF = os.environ.get("AEGIS_SWITCH_CONF", "/etc/aegis-switch/oauth.json")
+API = os.environ.get("TS_API", "https://api.tailscale.com/api/v2")
+STATE = os.environ.get("AEGIS_SWITCH_STATE", "/var/lib/aegis-switch/state.json")
+
+
+def ts_ip():
+    ip = os.environ.get("AEGIS_TS_IP")
+    if ip:
+        return ip
+    out = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=10).stdout.split()
+    if not out:
+        raise SystemExit("Tailscale isn't up, so there's nothing to switch.")
+    return out[0]
+
+
+def aegis_answers(ip, tries=1):
+    """Ask Aegis for tailscale.com over plain DNS. True if it answers at all (even 'blocked')."""
+    for _ in range(tries):
+        qid = random.randint(0, 65535)
+        q = struct.pack(">HHHHHH", qid, 0x0100, 1, 0, 0, 0)
+        q += b"".join(bytes([len(p)]) + p.encode() for p in "tailscale.com".split(".")) + b"\x00" + struct.pack(">HH", 1, 1)
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(2)
+        try:
+            s.sendto(q, (ip, int(os.environ.get("AEGIS_DNS_PORT", "53"))))
+            data, _ = s.recvfrom(512)
+            if len(data) >= 12 and struct.unpack(">H", data[:2])[0] == qid:
+                rcode = data[3] & 0x0F
+                if rcode in (0, 3):          # an answer, or "no such name": either way it's working
+                    return True
+        except OSError:
+            pass
+        finally:
+            s.close()
+        time.sleep(2)
+    return False
+
+
+def token():
+    with open(CONF) as f:
+        c = json.load(f)
+    body = urllib.parse.urlencode({"client_id": c["client_id"], "client_secret": c["client_secret"]}).encode()
+    with urllib.request.urlopen(urllib.request.Request(API + "/oauth/token", data=body), timeout=20) as r:
+        return json.load(r)["access_token"]
+
+
+def api(tok, method, path, body=None):
+    req = urllib.request.Request(API + path, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Authorization": "Bearer " + tok, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        t = r.read()
+    return json.loads(t) if t else {}
+
+
+def save_state(**kw):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    try:
+        with open(STATE) as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        st = {}
+    st.update(kw, at=time.time())
+    with open(STATE + ".tmp", "w") as f:
+        json.dump(st, f)
+    os.replace(STATE + ".tmp", STATE)
+    os.chmod(STATE, 0o644)
+
+
+def set_listed(want, ip):
+    """Add (want=True) or remove (want=False) this PC from the tailnet's DNS servers. Returns True if it changed."""
+    tok = token()
+    now = api(tok, "GET", "/tailnet/-/dns/nameservers").get("dns", [])
+    magic = api(tok, "GET", "/tailnet/-/dns/preferences").get("magicDNS")
+    if (ip in now) == want:
+        save_state(listed=want)
+        return False
+    new = ([ip] + [x for x in now if x != ip]) if want else [x for x in now if x != ip]
+    api(tok, "POST", "/tailnet/-/dns/nameservers", {"dns": new})
+    # Changing the list can switch MagicDNS off (the *.ts.net app addresses need it), so put it back as it was
+    if magic:
+        try:
+            if not api(tok, "GET", "/tailnet/-/dns/preferences").get("magicDNS"):
+                api(tok, "POST", "/tailnet/-/dns/preferences", {"magicDNS": True})
+        except Exception:
+            pass
+    save_state(listed=want)
+    return True
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
+    if cmd not in ("on", "off", "check", "status"):
+        print(__doc__); return 2
+    if not os.path.exists(CONF):
+        print("aegis-switch isn't set up (no Tailscale credential yet)."); return 1
+    ip = ts_ip()
+    try:
+        if cmd == "status":
+            tok = token(); ns = api(tok, "GET", "/tailnet/-/dns/nameservers").get("dns", [])
+            print(json.dumps({"listed": ip in ns, "nameservers": ns, "aegisAnswers": aegis_answers(ip)})); return 0
+        if cmd == "off":
+            print("Aegis: off for your devices" if set_listed(False, ip) else "Aegis: already off"); return 0
+        if cmd == "on":
+            if not aegis_answers(ip, tries=30):          # just started: give it up to a minute
+                set_listed(False, ip); print("Aegis isn't answering, so it stays off for your devices"); return 1
+            print("Aegis: on for your devices" if set_listed(True, ip) else "Aegis: already on"); return 0
+        if cmd == "check":
+            ok = aegis_answers(ip, tries=3)
+            try:
+                with open(STATE) as f:
+                    st = json.load(f)
+            except (OSError, ValueError):
+                st = {}
+            if st.get("listed") == ok and time.time() - st.get("at", 0) < 1800:
+                return 0                                    # nothing changed; re-sync with Tailscale every 30 min anyway
+            changed = set_listed(ok, ip)
+            if changed:
+                print("Aegis: " + ("back on for your devices" if ok else "not answering, so switched off for your devices"))
+            return 0
+    except urllib.error.HTTPError as e:
+        msg = e.read().decode(errors="replace")[:200]
+        print(f"Tailscale said no ({e.code}): {msg}"); return 1
+    except (urllib.error.URLError, OSError) as e:
+        print(f"Couldn't reach Tailscale's servers: {e}"); return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

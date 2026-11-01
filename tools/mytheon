@@ -90,6 +90,7 @@ case "${1:-help}" in
     sudo systemctl restart olympus
     echo "✓ $(opt_info "$a" | cut -d'|' -f1) is in ${HOME_NAME} now. Backups include it from tonight." ;;
   hestia-connect) bash "$DEST/apps/hestia/setup.sh" connect ;;
+  aegis-switch) bash "$DEST/apps/aegis/setup.sh" switch ;;
   music) python3 "$DEST/apps/apollo/tidy-music.py" --media "${MEDIA_DIR:-/srv/media}" "${@:2}" ;;
   books) python3 "$DEST/apps/clio/tidy-books.py" --media "${MEDIA_DIR:-/srv/media}" "${@:2}" ;;
   update-apps)
@@ -121,6 +122,7 @@ ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
   mytheon books           file what's in the books inbox now (after: mytheon add clio)
   mytheon add             add photos, books, ad blocking, documents, your own Drive or smart home
   mytheon hestia-connect  show your lights and plugs in ${HOME_NAME} (after: mytheon add hestia)
+  mytheon aegis-switch    let Aegis switch itself on and off for your phone (after: mytheon add aegis)
   mytheon update-apps     what app updates are ready  (also: update-apps all); ${HOME_NAME} › Settings does this too
   mytheon add-workspace   show your own AI workspace (like Odysseus) in ${HOME_NAME}
   mytheon cerberus-lock   close ${PASSWORDS_NAME} sign-ups once your account exists

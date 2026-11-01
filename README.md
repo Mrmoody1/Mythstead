@@ -71,7 +71,7 @@ Add any of these whenever you like. Each shows up in Olympus, works on your phon
 | --- | --- | --- |
 | `mytheon add mnemosyne` | Photos: your phone's photos back up to your PC | Immich |
 | `mytheon add clio` | Audiobooks, e-books and podcasts (Calliope); books dropped in the inbox are filed for you | Audiobookshelf |
-| `mytheon add aegis` | Blocks ads and trackers on every device using Tailscale | AdGuard Home |
+| `mytheon add aegis` | Blocks ads and trackers on every device using Tailscale; then `mytheon aegis-switch` so phones keep working when the PC is off. (YouTube's own ads can't be blocked this way.) | AdGuard Home |
 | `mytheon add athena` | Letters, bills and scans, searchable by any word | Paperless-ngx |
 | `mytheon add hermes` | Your own Drive, with phone sync | Nextcloud |
 | `mytheon add hestia` | Smart home; then `mytheon hestia-connect` puts your lights and plugs on Olympus | Home Assistant |
