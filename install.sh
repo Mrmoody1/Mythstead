@@ -382,7 +382,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now iris-scan.timer >>"$
 sudo systemctl start iris-scan.service >>"$LOG" 2>&1 || true
 
 # ---------- 8d. Performance: power mode and clean-up from Olympus ----------
-sudo apt-get install -y -qq power-profiles-daemon >>"$LOG" 2>&1 || true
+dpkg -s tlp >/dev/null 2>&1 || sudo apt-get install -y -qq power-profiles-daemon >>"$LOG" 2>&1 || true   # not if TLP runs power here: they'd clash
 sudo install -m 755 "$DEST/tools/mytheon-perf.sh" /usr/local/bin/mytheon-perf
 PERF=/usr/local/bin/mytheon-perf
 echo "$USER ALL=(root) NOPASSWD: $PERF power-set *, $PERF cleanup-preview, $PERF cleanup" | sudo tee /tmp/mytheon-perf.sudoers >/dev/null
