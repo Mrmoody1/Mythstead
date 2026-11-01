@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mythstead Setup</title>
+<link rel="icon" href="/logo.svg">
+<style>
+:root{
+  --bg:#1f1e1c; --panel:#2a2826; --raised:#262522; --line:#3a3836; --line-soft:#33312e; --hover:#36332f;
+  --text:#e8e4dc; --soft:#b8b2a8; --muted:#9a958c; --accent:#e0805f; --accent-ink:#1f1e1c;
+  --ok:#7fb98a; --warn:#e0a85f; --bad:#e06a5f; --kit:#f0c75e;
+  --font: ui-monospace, 'JetBrains Mono', 'Cascadia Mono', Consolas, SFMono-Regular, Menlo, monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px;line-height:1.55}
+a{color:var(--accent)}
+.wrap{max-width:760px;margin:0 auto;padding:36px 20px 80px}
+header{display:flex;align-items:center;gap:14px;margin-bottom:26px}
+header img{width:46px;height:46px;border-radius:50%}
+header h1{margin:0;font-size:22px;color:var(--accent)}
+header small{display:block;color:var(--muted);font-size:12px}
+.steps{display:flex;gap:6px;margin:0 0 22px;flex-wrap:wrap}
+.steps span{font-size:11px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.steps span.on{border-color:var(--accent);color:var(--text)}
+.steps span.done{color:var(--ok);border-color:rgba(127,185,138,.45)}
+section{display:none}
+section.on{display:block}
+h2{font-size:20px;margin:0 0 6px}
+p.lead{color:var(--soft);margin:0 0 20px}
+.card{background:var(--panel);border:1px solid var(--line-soft);border-radius:16px;padding:18px 20px;margin-bottom:14px}
+.checks div{display:flex;gap:10px;padding:6px 0}
+.dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none;background:var(--muted)}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+.apps{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.app{display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--raised);cursor:pointer;text-align:left;color:var(--text);font:inherit}
+.app:hover{border-color:var(--soft)}
+.app[aria-pressed="true"]{border-color:var(--accent);background:#2f2723}
+.app .tick{width:20px;height:20px;border-radius:6px;border:2px solid var(--line);flex:none;margin-top:2px;display:grid;place-items:center;font-size:13px;color:var(--accent-ink)}
+.app[aria-pressed="true"] .tick{background:var(--accent);border-color:var(--accent)}
+.app b{display:block}.app small{color:var(--muted);display:block;margin-top:2px}
+.app .heavy{color:var(--warn)}
+.group{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:18px 0 8px}
+label.f{display:block;margin:0 0 14px}
+label.f span{display:block;font-size:12px;color:var(--soft);margin-bottom:6px}
+input[type=text],input[type=password],input[type=email],select{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.opt{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:12px;border:1px solid var(--line);margin-bottom:8px;cursor:pointer}
+.opt:has(input:checked){border-color:var(--accent)}
+.opt input{margin-top:4px;accent-color:var(--accent)}
+.opt small{display:block;color:var(--muted)}
+.row{display:flex;gap:10px;justify-content:space-between;align-items:center;margin-top:22px}
+button.b{padding:11px 20px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--text);font:inherit;cursor:pointer}
+button.b.go{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+button.b:disabled{opacity:.5;cursor:default}
+a.b{display:inline-block;padding:11px 20px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-weight:700;text-decoration:none}
+.err{color:var(--bad);min-height:20px;margin-top:10px}
+.note{color:var(--muted);font-size:12px}
+.wd{display:inline-block;background:var(--kit);color:#1f1e1c;font-weight:700;font-size:11px;padding:2px 8px;border-radius:4px;margin-right:6px}
+.prog{height:8px;border-radius:999px;background:var(--line);overflow:hidden;margin:6px 0 16px}
+.prog i{display:block;height:100%;width:0;background:var(--accent);transition:width .6s}
+.stepline{display:flex;gap:10px;padding:5px 0;color:var(--soft)}
+.stepline.now{color:var(--text)}
+.stepline .s{width:16px;flex:none;text-align:center}
+.ask{border-color:var(--accent);background:#2f2723}
+.ask h3{margin:0 0 6px}
+details{margin-top:12px}
+details pre{white-space:pre-wrap;font-size:11px;color:var(--muted);background:var(--bg);padding:10px;border-radius:10px;max-height:240px;overflow:auto}
+.kit{border:2px dashed var(--kit);border-radius:16px;padding:18px 20px;margin-bottom:14px}
+.kit h3{margin:0 0 4px;color:var(--kit)}
+.kit .it{padding:10px 0;border-top:1px solid var(--line-soft)}
+.kit .it:first-of-type{border-top:0}
+.kit .v{font-size:16px;letter-spacing:.04em;word-break:break-all;margin-top:4px;color:var(--text)}
+.qr{background:#fff;padding:10px;border-radius:12px;display:inline-block}
+.split{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+@media (max-width:620px){.apps{grid-template-columns:1fr}}
+@media print{
+  body{background:#fff;color:#000}
+  .wrap > *:not(#s-kit), #s-kit .row, #s-kit .noprint, .steps, header{display:none !important}
+  #s-kit{display:block !important}
+  .kit{border-color:#000}.kit h3,.kit .v{color:#000}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><img src="/logo.svg" alt=""><div><h1 id="title">Mythstead</h1><small id="sub">Setup</small></div></header>
+  <div class="steps" id="steps"></div>
+
+  <!-- 1. welcome -->
+  <section id="s-welcome">
+    <h2>Let's set up your home lab</h2>
+    <p class="lead">This takes about 20–30 minutes, most of it downloading. You'll choose your apps, where to keep your files, and one password. Everything else is done for you.</p>
+    <div class="card checks" id="checks"></div>
+    <div class="row"><span></span><button class="b go" data-next>Start</button></div>
+  </section>
+
+  <!-- 2. apps -->
+  <section id="s-apps">
+    <h2>Which apps would you like?</h2>
+    <p class="lead">Tap to choose. You can add any of them later from Olympus.</p>
+    <div class="group">The main apps</div>
+    <div class="apps" id="mainApps"></div>
+    <div class="group">Extras</div>
+    <div class="apps" id="extraApps"></div>
+    <div class="err" id="appsErr"></div>
+    <div class="row"><button class="b" data-back>Back</button><button class="b go" data-next>Next</button></div>
+  </section>
+
+  <!-- 3. where -->
+  <section id="s-where">
+    <h2>Where should your files live?</h2>
+    <p class="lead">Music, films, books and photos go in one folder, filed neatly for you. Pick the drive with the most space.</p>
+    <div id="mediaChoices"></div>
+    <div class="group">Backups, every night, encrypted</div>
+    <div id="backupChoices"></div>
+    <div id="koofr" class="card" hidden>
+      <p class="note" style="margin-top:0">Koofr is free cloud storage (10 GB) in the EU. Make a free account at <a href="https://koofr.eu" target="_blank" rel="noopener">koofr.eu</a>, then in Koofr go to <b>Preferences › Password › App passwords</b> and make one called <i>mythstead</i>.</p>
+      <label class="f"><span>Koofr email</span><input type="email" id="kEmail" autocomplete="off"></label>
+      <label class="f"><span>Koofr app password</span><input type="password" id="kPass" autocomplete="new-password"></label>
+    </div>
+    <div class="err" id="whereErr"></div>
+    <div class="row"><button class="b" data-back>Back</button><button class="b go" data-next>Next</button></div>
+  </section>
+
+  <!-- 4. account -->
+  <section id="s-account">
+    <h2>Your account</h2>
+    <p class="lead">One username and password for your music, films, money and extras, and for signing in to Olympus.</p>
+    <div class="card">
+      <p style="margin-top:0"><span class="wd">✎ WRITE THIS DOWN</span>You'll copy it onto your emergency kit at the end.</p>
+      <label class="f"><span>Username (small letters, e.g. alex)</span><input type="text" id="user" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label class="f"><span>Password (at least 8 characters)</span><input type="password" id="pw" autocomplete="new-password"></label>
+      <label class="f"><span>Same password again</span><input type="password" id="pw2" autocomplete="new-password"></label>
+      <div id="drivePw" hidden>
+        <label class="f"><span>Your Drive (Hermes) needs a password of at least 10 characters. Use a longer one above, or choose one just for the Drive:</span><input type="password" id="dpw" autocomplete="new-password"></label>
+      </div>
+    </div>
+    <div id="haveAccount" class="card" hidden></div>
+    <div class="err" id="accErr"></div>
+    <div class="row"><button class="b" data-back>Back</button><button class="b go" data-next>Next</button></div>
+  </section>
+
+  <!-- 5. review -->
+  <section id="s-review">
+    <h2>Ready to install</h2>
+    <p class="lead">Here's what happens next. Keep this page open; it tells you when it needs you.</p>
+    <div class="card" id="reviewList"></div>
+    <div class="err" id="startErr"></div>
+    <div class="row"><button class="b" data-back>Back</button><button class="b go" id="startBtn">Install</button></div>
+  </section>
+
+  <!-- 6. installing -->
+  <section id="s-install">
+    <h2 id="instTitle">Installing…</h2>
+    <p class="lead" id="instLead">Downloading and setting everything up. You can leave this running.</p>
+    <div class="prog"><i id="bar"></i></div>
+    <div id="askBox"></div>
+    <div class="card" id="stepList"></div>
+    <details><summary class="note">Show details</summary><pre id="tail"></pre></details>
+  </section>
+
+  <!-- 7. kit -->
+  <section id="s-kit">
+    <h2>Your emergency kit</h2>
+    <p class="lead noprint">Copy these onto paper, in pen: a notebook or any sheet will do. Or print it. Keep it somewhere safe, away from this PC. <b>This page is the only time some of these are shown.</b></p>
+    <div class="kit" id="kitBox"></div>
+    <label class="opt noprint"><input type="checkbox" id="kitOk"><span><b>I've written these down</b><small>Some can't be reset. Without them, a broken PC means lost passwords and budgets.</small></span></label>
+    <div class="row"><button class="b" onclick="print()">Print</button><button class="b go" id="kitNext" disabled>Next</button></div>
+  </section>
+
+  <!-- 8. done -->
+  <section id="s-done">
+    <h2>You're all set 🎉</h2>
+    <p class="lead">Mythstead is running. Open Olympus, your home screen, to start.</p>
+    <div class="card split">
+      <div class="qr" id="qr"></div>
+      <div style="flex:1;min-width:240px">
+        <b>On your phone</b>
+        <ol class="note" style="padding-left:18px;margin:6px 0 0">
+          <li>Install the free <b>Tailscale</b> app and sign in with the same account.</li>
+          <li>Scan this code to open Olympus, then add it to your home screen.</li>
+        </ol>
+      </div>
+    </div>
+    <div class="row"><span class="note" id="helpLine"></span><a class="b" id="openOly" target="_blank" rel="noopener">Open Olympus</a></div>
+  </section>
+
+  <!-- failed -->
+  <section id="s-failed">
+    <h2>Setup stopped</h2>
+    <p class="lead" id="failWhy"></p>
+    <div class="card"><p style="margin-top:0">Nothing is lost: run the setup again and it carries on from where it stopped. If it stops in the same place, send the details below to support.</p><pre id="failTail" style="white-space:pre-wrap;font-size:11px;color:var(--muted)"></pre></div>
+    <div class="row"><span class="note" id="failHelp"></span><button class="b go" onclick="location.reload()">Try again</button></div>
+  </section>
+</div>
+
+<script src="/qrcode.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const TOKEN = (location.hash.match(/t=([\w-]+)/) || [])[1] || sessionStorage.getItem('msSetupToken') || '';
+if (TOKEN) { try { sessionStorage.setItem('msSetupToken', TOKEN); } catch {} history.replaceState(null, '', location.pathname); }
+const api = async (path, body) => {
+  const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Setup-Token': TOKEN, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Something went wrong'); return j;
+};
+
+const ORDER = ['welcome', 'apps', 'where', 'account', 'review', 'install', 'kit', 'done'];
+const LABELS = { welcome: 'Start', apps: 'Apps', where: 'Folders', account: 'Account', review: 'Install', install: 'Installing', kit: 'Emergency kit', done: 'Done' };
+let INFO = null, cur = 'welcome';
+const A = { apps: new Set(['apollo', 'phantasos', 'cerberus', 'chrysos']), extras: new Set(), media: '', backup: 'drive', backupDir: '' };
+
+function show(id){
+  cur = id;
+  document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === 's-' + id));
+  const i = ORDER.indexOf(id);
+  $('#steps').innerHTML = ORDER.map((k, n) => `<span class="${n === i ? 'on' : n < i ? 'done' : ''}">${n < i ? '✓ ' : ''}${LABELS[k]}</span>`).join('');
+  scrollTo(0, 0);
+}
+document.addEventListener('click', (e) => {
+  if (e.target.matches('[data-back]')) show(ORDER[ORDER.indexOf(cur) - 1]);
+  if (e.target.matches('[data-next]')) { const ok = (CHECK[cur] || (() => true))(); if (ok) show(ORDER[ORDER.indexOf(cur) + 1]); }
+});
+
+const MAIN = [
+  ['apollo', 'Apollo', 'Your music home: every song you own'],
+  ['phantasos', 'Phantasos', 'Your movie home: films and shows, cast to the TV'],
+  ['cerberus', 'Cerberus', 'Password manager, with the free Bitwarden apps'],
+  ['chrysos', 'Chrysos', 'Your budget and investments'],
+];
+const EXTRA = [
+  ['mnemosyne', 'Mnemosyne', "Your photo home: your phone's photos backed up here", 1],
+  ['clio', 'Clio', 'Audiobooks, e-books and podcasts', 0],
+  ['aegis', 'Aegis', 'Blocks adverts and trackers on your phone', 0],
+  ['athena', 'Athena', 'Letters, bills and scans, searchable by any word', 0],
+  ['hermes', 'Hermes', 'Your file home: your own Drive, synced everywhere', 1],
+  ['hestia', 'Hestia', 'Smart home: lights, plugs and heating in one place', 0],
+];
+function appCard(set, [k, name, what, heavy]){
+  const inst = INFO.installed.includes(k);
+  const warn = heavy && INFO.ramGB && INFO.ramGB < 8 ? `<small class="heavy">Needs 8 GB of memory; this PC has ${INFO.ramGB} GB</small>` : '';
+  return `<button type="button" class="app" data-set="${set}" data-k="${k}" aria-pressed="${A[set].has(k) || inst}" ${inst ? 'disabled' : ''}>
+    <span class="tick">✓</span><span><b>${name}</b><small>${esc(what)}</small>${inst ? '<small>Already installed</small>' : warn}</span></button>`;
+}
+function paintApps(){
+  $('#mainApps').innerHTML = MAIN.map(a => appCard('apps', a)).join('');
+  $('#extraApps').innerHTML = EXTRA.map(a => appCard('extras', a)).join('');
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.app'); if (!b || b.disabled) return;
+  const set = A[b.dataset.set]; set.has(b.dataset.k) ? set.delete(b.dataset.k) : set.add(b.dataset.k);
+  b.setAttribute('aria-pressed', set.has(b.dataset.k));
+  $('#drivePw').hidden = !A.extras.has('hermes');
+});
+
+function paintWhere(){
+  const win = INFO.platform === 'windows';
+  let opts;
+  if (win) {
+    const ds = (INFO.drives || []).slice().sort((a, b) => b.freeGB - a.freeGB);
+    opts = ds.map((d, n) => ({ path: `/mnt/${d.letter.toLowerCase()}/Mythstead`, title: `${d.letter}: drive${d.label ? ' (' + esc(d.label) + ')' : ''}`, sub: `${d.freeGB} GB free of ${d.sizeGB} GB · folder ${d.letter}:\\Mythstead`, def: n === 0 }));
+  } else {
+    opts = [{ path: INFO.media || '/srv/media', title: INFO.media || '/srv/media', sub: 'The usual place on Linux', def: true }];
+    (INFO.linuxDrives || []).forEach(d => opts.push({ path: d.path + '/Mythstead', title: d.label, sub: `${d.freeGB} GB free · ${d.path}/Mythstead` }));
+  }
+  if (!A.media) A.media = (opts.find(o => o.def) || opts[0] || {}).path || '/srv/media';
+  $('#mediaChoices').innerHTML = opts.map(o => `<label class="opt"><input type="radio" name="media" value="${esc(o.path)}" ${o.path === A.media ? 'checked' : ''}><span><b>${o.title}</b><small>${o.sub}</small></span></label>`).join('')
+    || '<p class="note">No drives found.</p>';
+  // backups: another drive than the media one, Koofr cloud, or later
+  let bd;
+  if (win) bd = (INFO.drives || []).filter(d => `/mnt/${d.letter.toLowerCase()}/Mythstead` !== A.media).map(d => ({ path: `/mnt/${d.letter.toLowerCase()}/Mythstead Backups`, title: `${d.letter}: drive${d.label ? ' (' + esc(d.label) + ')' : ''}`, sub: `${d.freeGB} GB free · folder ${d.letter}:\\Mythstead Backups` }));
+  else bd = (INFO.linuxDrives || []).map(d => ({ path: d.path + '/mythstead-backups', title: d.label, sub: `${d.freeGB} GB free · ${d.path}` }));
+  if (!A.backupDir && bd[0]) A.backupDir = bd[0].path;
+  $('#backupChoices').innerHTML = bd.map(o => `<label class="opt"><input type="radio" name="backup" value="drive:${esc(o.path)}" ${A.backup === 'drive' && A.backupDir === o.path ? 'checked' : ''}><span><b>Another drive: ${o.title}</b><small>${o.sub}. Best: if one drive fails, the other has everything.</small></span></label>`).join('')
+    + `<label class="opt"><input type="radio" name="backup" value="koofr" ${A.backup === 'koofr' || !bd.length && A.backup !== 'later' ? 'checked' : ''}><span><b>Koofr cloud only</b><small>Free 10 GB of cloud storage. Good for passwords and settings; too small for big film libraries.</small></span></label>`
+    + `<label class="opt"><input type="radio" name="backup" value="later" ${A.backup === 'later' ? 'checked' : ''}><span><b>Set up backups later</b><small>Nothing is backed up until you do. Olympus reminds you.</small></span></label>`;
+  if (!bd.length && A.backup === 'drive') A.backup = 'koofr';
+  $('#koofr').hidden = A.backup !== 'koofr';
+}
+document.addEventListener('change', (e) => {
+  if (e.target.name === 'media') { A.media = e.target.value; A.backupDir = ''; paintWhere(); }
+  if (e.target.name === 'backup') {
+    const v = e.target.value;
+    if (v.startsWith('drive:')) { A.backup = 'drive'; A.backupDir = v.slice(6); } else { A.backup = v; }
+    $('#koofr').hidden = A.backup !== 'koofr';
+  }
+  if (e.target.id === 'kitOk') $('#kitNext').disabled = !e.target.checked;
+});
+
+const CHECK = {
+  apps(){
+    if (!A.apps.size && !A.extras.size) { $('#appsErr').textContent = 'Pick at least one app.'; return false; }
+    $('#appsErr').textContent = ''; paintWhere(); return true;
+  },
+  where(){
+    if (A.backup === 'koofr' && ($('#kEmail').value.trim() || $('#kPass').value) && !($('#kEmail').value.includes('@') && $('#kPass').value)) {
+      $('#whereErr').textContent = 'Fill in both the Koofr email and app password, or leave both empty to set it up later.'; return false;
+    }
+    $('#whereErr').textContent = ''; return true;
+  },
+  account(){
+    if (INFO.account) { paintReview(); return true; }
+    const u = $('#user').value.trim(), p = $('#pw').value, p2 = $('#pw2').value;
+    const err = !/^[a-z][a-z0-9_.-]{1,31}$/.test(u) ? 'Usernames use small letters and numbers, starting with a letter (for example alex).'
+      : p.length < 8 ? 'The password needs at least 8 characters.'
+      : p !== p2 ? "The two passwords don't match."
+      : A.extras.has('hermes') && p.length < 10 && $('#dpw').value.length < 10 ? 'Your Drive needs a password of at least 10 characters.' : '';
+    $('#accErr').textContent = err; if (!err) paintReview(); return !err;
+  },
+};
+
+function paintReview(){
+  const names = [...MAIN, ...EXTRA].filter(([k]) => A.apps.has(k) || A.extras.has(k)).map(([, n]) => n);
+  const win = INFO.platform === 'windows';
+  const mediaShown = win ? A.media.replace(/^\/mnt\/(\w)\//, (_, d) => d.toUpperCase() + ':\\').replace(/\//g, '\\') : A.media;
+  const bk = A.backup === 'drive' ? (win ? A.backupDir.replace(/^\/mnt\/(\w)\//, (_, d) => d.toUpperCase() + ':\\').replace(/\//g, '\\') : A.backupDir)
+    : A.backup === 'koofr' ? ($('#kEmail').value ? 'Koofr cloud' : 'Koofr cloud (you can connect it later)') : 'set up later';
+  $('#reviewList').innerHTML = `
+    <div class="stepline"><span class="s">•</span><span><b>Apps:</b> ${names.map(esc).join(', ')}</span></div>
+    <div class="stepline"><span class="s">•</span><span><b>Your files:</b> ${esc(mediaShown)}</span></div>
+    <div class="stepline"><span class="s">•</span><span><b>Backups:</b> ${esc(bk)}</span></div>
+    <div class="stepline"><span class="s">•</span><span><b>Account:</b> ${esc(INFO.account || $('#user').value.trim())}</span></div>
+    <p class="note" style="margin-bottom:0">Partway through, it asks you to sign in to <b>Tailscale</b> (free) in your browser: that's what lets your phone reach your home lab from anywhere, securely.</p>`;
+}
+
+$('#startBtn').onclick = async () => {
+  const b = $('#startBtn'); b.disabled = true; $('#startErr').textContent = '';
+  try {
+    await api('/api/start', {
+      apps: [...A.apps], extras: [...A.extras], backup: A.backup !== 'later',
+      media: A.media, backupDir: A.backup === 'drive' ? A.backupDir : '',
+      koofrEmail: A.backup === 'koofr' ? $('#kEmail').value.trim() : '', koofrPass: A.backup === 'koofr' ? $('#kPass').value : '',
+      user: $('#user').value.trim(), password: $('#pw').value, drivePassword: $('#dpw').value,
+    });
+    ['#pw', '#pw2', '#dpw', '#kPass'].forEach(s => $(s).value = '');
+    show('install'); poll();
+  } catch (e) { $('#startErr').textContent = e.message; b.disabled = false; }
+};
+
+// ---------- progress ----------
+let seen = 0, steps = [], ask = null, result = null;
+const EXPECTED = 22;   // roughly how many steps a typical install shows
+function paintSteps(done){
+  $('#stepList').innerHTML = steps.map((s, i) => `<div class="stepline ${i === steps.length - 1 && !done ? 'now' : ''}"><span class="s">${i === steps.length - 1 && !done ? '…' : '✓'}</span><span>${esc(s)}</span></div>`).join('') || '<span class="note">Starting…</span>';
+  $('#bar').style.width = (done ? 100 : Math.min(95, 4 + steps.length / EXPECTED * 91)) + '%';
+}
+function paintAsk(){
+  const box = $('#askBox');
+  if (!ask) { box.innerHTML = ''; return; }
+  if (ask.kind === 'TAILSCALE_LOGIN') box.innerHTML = `<div class="card ask"><h3>Connect your phone: sign in to Tailscale</h3>
+    <p class="note">Tailscale is free and lets your phone reach your home lab from anywhere, privately. Click the button, sign in (Google, Microsoft or Apple all work), then come back here: it carries on by itself.</p>
+    <a class="b" href="${esc(ask.text)}" target="_blank" rel="noopener">Sign in to Tailscale</a></div>`;
+  if (ask.kind === 'HTTPS_NEEDED') box.innerHTML = `<div class="card ask"><h3>One switch in Tailscale</h3>
+    <p class="note">So your phone gets secure addresses: open Tailscale's DNS page, make sure <b>MagicDNS</b> is on, then scroll to <b>HTTPS Certificates</b> and click <b>Enable</b>. This page notices by itself within a few seconds.</p>
+    <div class="row" style="margin-top:12px"><button class="b" id="skipHttps">Skip for now</button><a class="b" href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener">Open Tailscale DNS</a></div></div>`;
+  const sk = $('#skipHttps'); if (sk) sk.onclick = async () => { await api('/api/skip-https', {}); ask = null; paintAsk(); };
+}
+async function poll(){
+  let j; try { j = await api('/api/progress?from=' + seen); } catch { return setTimeout(poll, 3000); }
+  for (const e of j.events) {
+    seen = e.n + 1;
+    if (e.kind === 'STEP') steps.push(e.text);
+    if (e.kind === 'TAILSCALE_LOGIN' || e.kind === 'HTTPS_NEEDED') ask = e;
+    if (e.kind === 'TAILSCALE_OK' || e.kind === 'HTTPS_OK') ask = null;
+    if (e.kind === 'DONE') result = e.text;
+    if (e.kind === 'FAILED') { $('#failWhy').textContent = e.text || 'Something went wrong partway through.'; }
+  }
+  if (ask && !['TAILSCALE_LOGIN', 'HTTPS_NEEDED'].includes(ask.kind)) ask = null;
+  paintSteps(j.done); paintAsk();
+  $('#tail').textContent = (j.tail || []).join('\n');
+  if (j.done) {
+    if (result) { await showKit(); return; }
+    $('#failTail').textContent = (j.tail || []).join('\n'); show('failed'); return;
+  }
+  setTimeout(poll, 1500);
+}
+
+async function showKit(){
+  const k = await api('/api/kit').catch(() => ({ items: [] }));
+  const fixed = [];
+  if (A.apps.has('cerberus')) fixed.push({ label: 'Cerberus master password', value: "You'll choose this when you first open Cerberus. Make it different from your other passwords, and write it here: it can't be reset." });
+  fixed.push({ label: INFO.platform === 'windows' ? "This PC's Windows sign-in (PIN or password)" : "This PC's login password", value: 'Write it here too.' });
+  const items = [...k.items, ...fixed];
+  $('#kitBox').innerHTML = `<h3>✎ ${esc(INFO.product)} emergency kit</h3><p class="note" style="margin:0 0 8px">Made ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}. Keep it away from this PC.</p>`
+    + items.map(i => `<div class="it"><b>${esc(i.label)}</b><div class="v">${i.value.length > 40 && /^[0-9a-f]+$/i.test(i.value) ? esc(i.value.replace(/(.{8})/g, '$1 ').trim()) : esc(i.value)}</div></div>`).join('');
+  show('kit');
+}
+$('#kitNext').onclick = async () => {
+  await api('/api/kit/done', {}).catch(() => {});
+  const [ts, local] = (result || '').split(' ');
+  $('#openOly').href = local || 'http://localhost:8097';
+  try { const q = qrcode(0, 'M'); q.addData(ts || local || ''); q.make(); $('#qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0 }); } catch {}
+  const s = INFO.support || {};
+  $('#helpLine').innerHTML = s.email ? `Help: <a href="mailto:${esc(s.email)}">${esc(s.email)}</a>` : '';
+  show('done');
+  api('/api/quit', {}).catch(() => {});
+};
+
+// ---------- start ----------
+(async () => {
+  try { INFO = await api('/api/info'); }
+  catch (e) { document.querySelector('.wrap').innerHTML = `<header><img src="/logo.svg" alt=""><div><h1>Mythstead</h1></div></header><div class="card">${esc(e.message)}</div>`; return; }
+  $('#title').textContent = INFO.product; $('#sub').textContent = `Setup · version ${INFO.version}`;
+  document.title = `${INFO.product} Setup`;
+  const c = [];
+  c.push(INFO.ramGB >= 8 ? ['ok', `${INFO.ramGB} GB of memory: plenty`] : INFO.ramGB >= 4 ? ['warn', `${INFO.ramGB} GB of memory: fine for the main apps; skip Photos and Drive`] : ['bad', `${INFO.ramGB} GB of memory: Mythstead needs at least 4 GB`]);
+  c.push(INFO.freeGB >= 20 ? ['ok', `${INFO.freeGB} GB free for the apps`] : ['warn', `Only ${INFO.freeGB} GB free for the apps; 20 GB is better`]);
+  if (INFO.installed.length) c.push(['ok', `Already installed: ${INFO.installed.length} app${INFO.installed.length > 1 ? 's' : ''}. Your settings and data are kept.`]);
+  c.push(['ok', 'Uses free, open-source apps from their official sources']);
+  $('#checks').innerHTML = c.map(([cls, t]) => `<div><span class="dot ${cls}"></span><span>${esc(t)}</span></div>`).join('');
+  if (INFO.account) { document.querySelector('#s-account .card').hidden = true; const h = $('#haveAccount'); h.hidden = false; h.innerHTML = `Your account is already set up: <b>${esc(INFO.account)}</b>. Nothing to do here.`; }
+  paintApps(); show(INFO.started && !INFO.done ? 'install' : 'welcome');
+  if (INFO.started && !INFO.done) poll();
+})();
+</script>
+</body>
+</html>

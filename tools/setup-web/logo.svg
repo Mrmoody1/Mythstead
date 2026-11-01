@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" >
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="70%">
+      <stop offset="0" stop-color="#2c2925"/><stop offset="1" stop-color="#181715"/>
+    </radialGradient>
+    <linearGradient id="fl" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#e0805f"/><stop offset="1" stop-color="#f2c48a"/>
+    </linearGradient>
+  </defs>
+  <rect  fill="url(#bg)"/>
+  <g fill="none" stroke="#e0805f" stroke-width="34" stroke-linejoin="round" stroke-linecap="round">
+    <!-- roof / pediment: a home's gable and a temple's front -->
+    <path d="M262 432 L512 262 L762 432 Z"/>
+    <!-- lintel -->
+    <path d="M300 482 H724"/>
+    <!-- columns -->
+    <path d="M352 530 V706 M450 530 V706 M574 530 V706 M672 530 V706"/>
+    <!-- steps -->
+    <path d="M292 756 H732 M252 806 H772"/>
+  </g>
+  <!-- the hearth flame inside the gable -->
+  <path d="M512 300 C548 336 566 362 566 388 C566 420 542 440 512 440 C482 440 458 420 458 388 C458 368 470 352 484 340 C486 360 496 372 508 374 C500 346 504 322 512 300 Z" fill="url(#fl)"/>
+</svg>
