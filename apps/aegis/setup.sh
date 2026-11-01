@@ -19,7 +19,7 @@ HOST=$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys;print(j
 
 sudo -v
 
-if [ "${1:-}" = switch ]; then
+switch_on(){
   say "Automatic on/off for your devices"
   echo "  So your phone never loses the internet when this PC is off, this PC adds itself as your"
   echo "  devices' DNS while Aegis is running, and takes itself off before it shuts down or sleeps."
@@ -32,7 +32,7 @@ if [ "${1:-}" = switch ]; then
   echo
   read -rp "  Client ID: " CID </dev/tty
   read -rsp "  Client secret (hidden, paste it): " CSEC </dev/tty; echo
-  [ -n "$CID" ] && [ -n "$CSEC" ] || { echo "Nothing entered, nothing changed."; exit 1; }
+  [ -n "$CID" ] && [ -n "$CSEC" ] || { echo "Nothing entered, nothing changed."; return 1; }
   HERE="$(cd "$(dirname "$0")" && pwd)"
   sudo install -m 755 "$HERE/aegis-switch" /usr/local/bin/aegis-switch
   sudo install -d -m 700 /etc/aegis-switch
@@ -41,7 +41,7 @@ if [ "${1:-}" = switch ]; then
   if ! OUT=$(sudo aegis-switch status 2>&1) || ! grep -q '"listed"' <<<"$OUT"; then
     echo "✗ Tailscale didn't accept it: $OUT"
     echo "  Check the scope is DNS: Write, copy both again, and rerun:  mytheon aegis-switch"
-    sudo rm -f /etc/aegis-switch/oauth.json; exit 1
+    sudo rm -f /etc/aegis-switch/oauth.json; return 1
   fi
   sudo tee /etc/systemd/system/aegis-switch.service >/dev/null <<'UNIT'
 [Unit]
@@ -93,12 +93,14 @@ HOOK
   sudo systemctl restart aegis-switch.service && sudo systemctl start aegis-switch-check.timer
   echo "✓ $(sudo aegis-switch status | python3 -c 'import json,sys; d=json.load(sys.stdin); print("Aegis is on for your devices" if d["listed"] else "Aegis is off for your devices (it isn'"'"'t answering)")')"
   echo
-  echo "  One last thing, once: Tailscale admin → DNS → switch on 'Override DNS servers'."
-  echo "  From now on your phone uses Aegis while this PC is on, and normal internet when it's off."
+  echo "  Last step, in the same Tailscale admin page: open DNS and switch on 'Override DNS servers'"
+  echo "  (if it's already on, leave it)."
+  read -rp "  Press Enter when that's done " _ </dev/tty || true
+  echo "✓ All set. Your phone uses Aegis while this PC is on, and normal internet when it's off."
   echo "  (A power cut or crash can't warn Tailscale first: then it switches over within 2 minutes of"
   echo "   the PC coming back, and until then turn off 'Use Tailscale DNS' in the phone's Tailscale app.)"
-  exit 0
-fi
+}
+[ "${1:-}" = switch ] && { switch_on; exit $?; }
 if [ ! -x "$DIR/AdGuardHome" ]; then
   say "Installing AdGuard Home from its official source"
   curl -fsSL https://raw.githubusercontent.com/AdguardTeam/AdGuardHome/master/scripts/install.sh | sudo sh -s -- -v
@@ -162,14 +164,19 @@ s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(5); s.sendto(
 data = s.recv(512); sys.exit(0 if (data[3] & 15) == 0 else 1)
 PY
 
-say "Done. Two steps to switch it on for your devices:"
+say "Switch it on for your phone"
+echo "  Aegis is installed but not in use yet, so nothing has changed for your devices."
+echo "  Switching it on takes 2 minutes in your Tailscale admin page, and your phone keeps"
+echo "  working normally whenever this PC is off."
+read -rp "  Switch it on now? [Y/n] " yn </dev/tty || yn=n
+if [[ "${yn:-y}" =~ ^[Yy] ]]; then
+  switch_on || echo "  Not switched on. Try again any time:  mytheon aegis-switch"
+else
+  echo "  Skipped. Switch it on any time:  mytheon aegis-switch"
+fi
 echo
-echo "  1. Let this PC switch it on and off by itself (so your phone never loses the internet"
-echo "     when the PC is off):  mytheon aegis-switch"
-echo "     From then on, every device with Tailscale on gets ads and trackers blocked, anywhere."
-echo "  2. On your Android phone: Settings → Network & internet → Private DNS → Off (or Automatic),"
-echo "     otherwise the phone skips Aegis."
-echo
+echo "  On an Android phone: Settings → Network & internet → Private DNS → Off (or Automatic),"
+echo "  otherwise the phone skips Aegis."
 echo "  Note: YouTube's own ads come from the same servers as the videos, so no DNS blocker can stop"
 echo "  them. For YouTube in Firefox, add the uBlock Origin add-on."
 echo
