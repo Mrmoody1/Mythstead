@@ -74,6 +74,13 @@ ARCH=$(dpkg --print-architecture); [[ "$ARCH" =~ ^(amd64|arm64)$ ]] || die "Myth
 command -v systemctl >/dev/null || die "Mythstead needs systemd."
 FREE_GB=$(df -BG --output=avail "$HOME" | tail -1 | tr -dc 0-9); [ "${FREE_GB:-0}" -ge 10 ] || die "Needs at least 10 GB free (you have ${FREE_GB} GB)."
 ok "$OS_NAME, ${ARCH}, ${FREE_GB} GB free"
+if ! id -nG | grep -qwE 'sudo|wheel|admin' && ! sudo -n true 2>/dev/null; then
+  die "Your account isn't allowed to install software yet (common on Debian when a root password was set).
+    Fix it once, then run this again:
+      1. Run:  su -        and type the ROOT password (the one you chose for 'root' while installing)
+      2. Run:  usermod -aG sudo $USER
+      3. Run:  exit        then log out of the desktop and back in (or restart)"
+fi
 sudo -v || die "Mythstead needs your password for installing."
 mkdir -p "$SDIR"; touch "$LOG"; chmod 700 "$SDIR"
 
