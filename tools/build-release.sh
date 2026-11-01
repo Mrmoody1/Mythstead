@@ -15,6 +15,19 @@ chmod +x "$STAGE/$NAME/tools/mythstead"
 if grep -rniE "neil|mrmoody1@|tailcdc|no-neil|192\.168\.0\.102|2c:f0:5d|connorm|pm\.me" "$STAGE/$NAME" --exclude=hls.min.js -l; then
   echo "✗ Personal details found in the files above. Not building."; rm -rf "$STAGE"; exit 1
 fi
+# seller details: required, filled into the licence and README
+for v in SELLER_NAME SUPPORT_EMAIL SUPPORT_URL; do
+  [ -n "${!v:-}" ] || { echo "✗ $v is empty in mythstead.conf. Fill it in, then build again."; rm -rf "$STAGE"; exit 1; }
+done
+for f in "$STAGE/$NAME/LICENSE.txt" "$STAGE/$NAME/README.md"; do
+  python3 - "$f" "$SELLER_NAME" "$SUPPORT_EMAIL" "$SUPPORT_URL" <<'PY'
+import sys
+p, name, mail, url = sys.argv[1:]
+s = open(p).read().replace("{{SELLER_NAME}}", name).replace("{{SUPPORT_EMAIL}}", mail).replace("{{SUPPORT_URL}}", url)
+open(p, "w").write(s)
+PY
+done
+if grep -rl "{{[A-Z_]*}}" "$STAGE/$NAME" --include='*.md' --include='*.txt'; then echo "✗ Unfilled {{…}} left in the files above."; rm -rf "$STAGE"; exit 1; fi
 (cd "$STAGE" && rm -f "$OUT/$NAME.zip" && zip -qr "$OUT/$NAME.zip" "$NAME")
 rm -rf "$STAGE"
 echo "✓ $OUT/$NAME.zip ($(du -h "$OUT/$NAME.zip" | cut -f1))"

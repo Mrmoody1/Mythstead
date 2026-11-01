@@ -645,6 +645,11 @@ footer button{color:var(--muted);text-decoration:underline}
 .aegisg .flyout .alerts{padding:6px 8px 10px;margin:0;border:0}
 .aegisg .flyout .alerts .t small{display:block;font-size:11px;color:var(--muted);margin-top:2px;line-height:1.4}
 .srow.alerts .dot{flex:none}
+.srow.alerts{margin-top:0;padding-top:0;border-top:0;font-size:inherit;color:inherit}
+.srow.alerts .t b{font-weight:inherit;color:var(--text)}
+a.mini{display:inline-flex;align-items:center;text-decoration:none}
+#verRow.ready{border-color:var(--accent)}
+#verRow.ready b::after{content:" · new version";color:var(--accent);font-weight:400}
 </style>
 </head>
 <body>
@@ -921,7 +926,8 @@ footer button{color:var(--muted);text-decoration:underline}
       <div class="srow"><span class="t"><b>Home screen tiles</b><small>Choose and arrange the big tiles</small></span><button type="button" data-customise>Customise</button></div>
       <div class="srow"><span class="t"><b>Welcome tour</b><small>Go through getting started again</small></span><button type="button" id="setTour">Start</button></div>
       <div class="srow"><span class="t"><b>This PC</b><small id="setPc">…</small></span></div>
-      <div class="srow"><span class="t"><b>Olympus</b><small id="setVer">…</small></span></div>
+      <div class="srow" id="verRow"><span class="t"><b>Mythstead</b><small id="setVer">…</small></span><a class="mini hidden" id="verGet" target="_blank" rel="noopener">Get it</a></div>
+      <div class="srow hidden" id="helpRow"><span class="t"><b>Help and support</b><small id="helpTx"></small></span><a class="mini" id="helpGo" target="_blank" rel="noopener">Get help</a></div>
     </div>
   </div>
 </div>
@@ -1730,11 +1736,25 @@ async function paintBackups(){
   const where = [b.hdd || b.usb ? `backup drive ${(b.hdd || b.usb).ok ? '✓' : '✗'}` : '', b.koofr ? `Koofr ${b.koofr.ok ? '✓' : '✗'}` : ''].filter(Boolean).join(' · ');
   el.innerHTML = `<b>${b.ok === false ? 'The last backup had a problem' : 'All backed up'}</b><br>${when ? 'Last backup ' + esc(niceWhen(when)) : 'No backup yet'}${where ? ' · ' + esc(where) : ''}<br>Runs every night at 3am, and tells your phone if anything goes wrong.`;
 }
+let verInfo = null;
+async function paintVersion(){
+  try { verInfo = await (await fetch('/api/version')).json(); } catch { return; }
+  const v = verInfo;
+  $('#setVer').textContent = v.newer ? `Version ${v.latest} is out (you have ${v.version || '?'}).${v.notes ? ' ' + v.notes : ''}` : `Version ${v.version || '?'}${v.checked ? ' · up to date' : ''}`;
+  $('#verRow').classList.toggle('ready', !!v.newer);
+  $('#verGet').classList.toggle('hidden', !(v.newer && v.url)); if (v.url) $('#verGet').href = v.url;
+  const s = v.support || {};
+  $('#helpRow').classList.toggle('hidden', !(s.email || s.url));
+  $('#helpTx').textContent = 'Read docs/troubleshooting.md first, then ' + (s.email ? 'email ' + s.email : 'message us') + (s.email && s.url ? ' or message us on Patreon' : '');
+  $('#helpGo').href = s.url || ('mailto:' + s.email);
+  if (v.newer) $('#x-settings').classList.add('has-updates');
+}
+paintVersion();
 let upPoll;
 async function paintUpdates(){
   let u; try { u = await (await fetch('/api/updates')).json(); } catch { return; }
   const ready = (u.items || []).filter(i => i.ready);
-  $('#x-settings').classList.toggle('has-updates', ready.length > 0);
+  $('#x-settings').classList.toggle('has-updates', ready.length > 0 || !!(verInfo && verInfo.newer));
   const box = $('#upBox'); if (!box) return;
   if (!u.setup) { box.classList.add('hidden'); return; }
   box.classList.remove('hidden'); box.classList.toggle('ready', ready.length > 0);
@@ -1759,7 +1779,7 @@ async function openAddresses(){
   $('#addrScrim').classList.remove('hidden'); $('#addrClose').focus();
   let tab = 'apps'; try { tab = localStorage.getItem('olympus.settingsTab') || 'apps'; } catch {}
   $('#setWho').textContent = nav ? `Signed in as ${nav.name || nav.u}` : 'Signed in';
-  $('#setVer').textContent = ($('footer span') && $('footer span').textContent.split('·')[0].trim()) || 'Olympus';
+  paintVersion();
   fetch('/api/alerts').then(r => r.json()).then(a => {
     const srv = setData && (setData.apps.find(x => x.key === 'ntfy') || {}).remote;
     $('#setTopic').textContent = a.topic ? `Topic “${a.topic}”${srv ? ' on ' + srv : ''}${a.last ? ' · last sent ' + shortDate(a.last * 1000) : ''}` : 'Not set up';

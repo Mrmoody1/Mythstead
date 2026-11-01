@@ -91,6 +91,14 @@ Add any of these whenever you like. Each shows up in Olympus, works on your phon
 
 **Mythstead itself:** members get each new version on Patreon. Download the zip, then run `mythstead update ~/Downloads/mythstead-x.y.z.zip`.
 
+## Help
+
+1. **`docs/troubleshooting.md`** covers the common problems: phones not loading sites, Tailscale, the firewall, films not filed, forgotten passwords.
+2. **`mythstead status`** shows what's running, and **`mythstead logs <app>`** shows why something stopped.
+3. **Still stuck?** Email {{SUPPORT_EMAIL}} or message us on {{SUPPORT_URL}}.
+
+To remove Mythstead: `mythstead uninstall`. Your media, backups and app data are kept (add `--everything` to delete the app data too).
+
 ## Licence and credits
 
 Mythstead is licensed for personal use; see [LICENSE.txt](LICENSE.txt). It sets up excellent open-source projects from their official sources, and they're listed in [CREDITS.md](CREDITS.md). Not affiliated with any of them.

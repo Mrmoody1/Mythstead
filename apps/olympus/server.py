@@ -1031,6 +1031,44 @@ def run_speed_test():
         _speed["running"] = False
 
 
+# ---------- New Mythstead versions: a small public JSON file, checked once a day ----------
+VERSION = os.environ.get("MYTHSTEAD_VERSION", "")
+LATEST_URL = os.environ.get("LATEST_URL", "")
+SUPPORT = {"email": os.environ.get("SUPPORT_EMAIL", ""), "url": os.environ.get("SUPPORT_URL", "")}
+latest_state = {"checked": None, "latest": None, "url": None, "notes": None}
+
+
+def _vtuple(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v or "")[:3]) or (0,)
+
+
+def latest_check():
+    if not (LATEST_URL.startswith("https://") or LATEST_URL.startswith("http://127.0.0.1")):
+        return
+    import urllib.request
+    try:
+        with urllib.request.urlopen(urllib.request.Request(LATEST_URL, headers={"User-Agent": "Mythstead/" + VERSION}), timeout=10) as r:
+            d = json.loads(r.read(20000))
+        v = str(d.get("version", ""))[:20]
+        url = str(d.get("url", ""))[:300]
+        latest_state.update(checked=time.time(), latest=v or None, url=url if url.startswith("https://") else None,
+                            notes=str(d.get("notes", ""))[:300] or None)
+    except Exception as e:
+        print("version check:", e, flush=True)
+
+
+def latest_loop():
+    time.sleep(int(os.environ.get("LATEST_DELAY", "120")))
+    while True:
+        latest_check()
+        time.sleep(24 * 3600)
+
+
+def version_info():
+    newer = bool(latest_state["latest"] and VERSION and _vtuple(latest_state["latest"]) > _vtuple(VERSION))
+    return {"version": VERSION, "newer": newer, **{k: latest_state[k] for k in ("latest", "url", "notes", "checked")}, "support": SUPPORT}
+
+
 def speed_loop():
     time.sleep(600)
     while True:
@@ -1673,6 +1711,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(aegis_summary())
         if self.path == "/api/hestia":
             return self._json(hestia_devices())
+        if self.path == "/api/version":
+            return self._json(version_info())
         if self.path == "/api/updates":
             return self._json(updates_status())
         if self.path == "/api/addresses":
@@ -1962,6 +2002,7 @@ def main():
     threading.Thread(target=folder_sizes_loop, daemon=True).start()
     threading.Thread(target=watcher, daemon=True).start()
     threading.Thread(target=speed_loop, daemon=True).start()
+    threading.Thread(target=latest_loop, daemon=True).start()
     threading.Thread(target=perf_history_loop, daemon=True).start()
     server = http.server.ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     server.daemon_threads = True

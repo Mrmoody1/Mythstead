@@ -220,6 +220,10 @@ cat > "$SETTINGS" <<EOF
 # Mythstead settings, written by the installer. Safe to read; change with care, then:
 #   sudo systemctl restart olympus
 MYTHSTEAD_VERSION=$MYTHSTEAD_VERSION
+PRODUCT_NAME="$PRODUCT_NAME"
+SUPPORT_EMAIL=$SUPPORT_EMAIL
+SUPPORT_URL=$SUPPORT_URL
+LATEST_URL=$LATEST_URL
 MYTHSTEAD_APPS=$APPS_LIST
 ACCOUNT_USER=$ACCOUNT_USER
 MEDIA_DIR=$MEDIA_DIR
@@ -493,7 +497,8 @@ U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
   echo "  - Fill in your emergency kit (docs/emergency-kit.md) and keep it somewhere safe. Never only on this PC."
   echo "  - Add more any time:  mythstead add"
   echo
-  echo "Help any time:  mythstead help"
+  echo "Help any time:  mythstead help, and docs/troubleshooting.md"
+  [ -n "${SUPPORT_EMAIL:-}${SUPPORT_URL:-}" ] && echo "Still stuck? ${SUPPORT_EMAIL:+Email $SUPPORT_EMAIL}${SUPPORT_EMAIL:+${SUPPORT_URL:+, or }}${SUPPORT_URL:+message us on $SUPPORT_URL}"
 } > "$DEST/WELCOME.txt"
 
 printf '\n  ────────────────────────────────────────────────────────────\n'

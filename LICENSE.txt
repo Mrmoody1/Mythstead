@@ -1,6 +1,7 @@
-MYTHSTEAD BUYER LICENCE (DRAFT, to be checked before sale)
+MYTHSTEAD BUYER LICENCE
 
-Copyright (c) 2026 Mrmoody1. All rights reserved.
+Copyright (c) 2026 {{SELLER_NAME}}. All rights reserved.
+Seller: {{SELLER_NAME}}. Contact: {{SUPPORT_EMAIL}}. Help: {{SUPPORT_URL}}
 
 1. What you get
    When you buy Mythstead (a one-off purchase) or are a paying member (Patreon), you may install and use
@@ -25,5 +26,11 @@ Copyright (c) 2026 Mrmoody1. All rights reserved.
    your own backups. The money features are for tracking only and are not financial advice.
    To the extent the law allows, the author is not liable for any loss of data or other damage.
 
-6. Ending
+6. Your right to cancel
+   Mythstead is digital content you download straight away. When you buy, you ask for it to be made
+   available immediately and accept that you lose your 14-day right to cancel once the download starts.
+   If it doesn't work as described, you still have your rights under the Consumer Rights Act 2015:
+   contact us and we'll help, repair or refund.
+
+7. Ending
    This licence ends if you break it. Your rights under UK consumer law are not affected.
