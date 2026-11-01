@@ -65,10 +65,20 @@ case "${1:-help}" in
   add-workspace)
     # Show an AI workspace you run yourself (like Odysseus) as a tile in Olympus. Mythstead never installs it.
     URL="${2:-${ODYSSEUS_URL:-http://127.0.0.1:7011}}"; URL=${URL%/}; URL=${URL/localhost/127.0.0.1}
-    [[ "$URL" =~ ^http://127\.0\.0\.1:[0-9]+$ ]] || { echo "Give the address it runs at on this PC, for example:  mythstead add-workspace http://localhost:7011"; exit 1; }
-    curl -fs -m 5 -o /dev/null "$URL" || { echo "Nothing is answering at $URL. Start your AI workspace first, or give its address:  mythstead add-workspace http://localhost:PORT"; exit 1; }
+    REMOTE=0
+    if ! [[ "$URL" =~ ^http://127\.0\.0\.1:[0-9]+$ ]]; then
+      [[ "$URL" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || { echo "Give its address, for example:"; echo "  on this PC:       mythstead add-workspace http://localhost:7011"; echo "  on another PC:    mythstead add-workspace http://gaming-pc:7011   (that PC's Tailscale name)"; exit 1; }
+      REMOTE=1
+    fi
+    curl -fs -m 5 -o /dev/null "$URL" || { echo "Nothing is answering at $URL."; [ $REMOTE = 1 ] && echo "On that PC: start your AI workspace, check it's on Tailscale, and that it listens on all addresses (0.0.0.0:PORT), not just 127.0.0.1."; exit 1; }
     has odysseus || set_s MYTHSTEAD_APPS "${MYTHSTEAD_APPS:+$MYTHSTEAD_APPS,}odysseus"
-    set_s ODYSSEUS_URL "$URL"; set_s TS_ODYSSEUS "${TS_ODYSSEUS:-10000}"
+    set_s ODYSSEUS_URL "$URL"; set_s TS_ODYSSEUS "${TS_ODYSSEUS:-10000}"; set_s ODYSSEUS_REMOTE "$REMOTE"
+    if [ $REMOTE = 1 ]; then
+      sudo systemctl restart olympus
+      echo "✓ Added. Olympus shows your AI workspace on the other PC: $URL"
+      echo "  Phones reach it at the same address while Tailscale is on. The tile goes grey when that PC is off."
+      exit 0
+    fi
     timeout 30 sudo tailscale serve --bg --https="${TS_ODYSSEUS:-10000}" "${URL##*:}" >/dev/null 2>&1 || echo "(Couldn't set up the phone address; it still works on this PC.)"
     sudo systemctl restart olympus
     echo "✓ Added. Olympus now shows your AI workspace:"

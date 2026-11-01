@@ -1066,6 +1066,7 @@ const APPS = { odysseus: appUrl('odysseus'), apollo: appUrl('apollo'), phantasos
   mnemosyne: appUrl('mnemosyne'), clio: appUrl('clio'), aegis: appUrl('aegis'), athena: appUrl('athena'),
   hermes: secureUrl('hermes'), hestia: appUrl('hestia') };
 APPS.calliope = APPS.clio;
+Object.assign(APPS, CFG.remote || {});      // an app running on another PC (an AI workspace on the gaming PC, say)
 $('#where').textContent = viaTailscale ? 'via Tailscale' : 'on this PC';
 for (const k of Object.keys(APPS)) { const el = $('#t-' + k); if (el) el.href = APPS[k] + '/'; }
 // Hide what isn't installed. Odysseus is recommended, never installed by Mythstead: show a link to it instead.

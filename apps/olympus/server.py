@@ -417,6 +417,8 @@ def watcher():
         except Exception:
             pass
         for k, url in installed_services().items():
+            if k == "odysseus" and os.environ.get("ODYSSEUS_REMOTE") == "1":
+                continue                                  # on another PC that's often off on purpose: no alerts
             up = check(url)["up"]
             fails[k] = 0 if up else fails[k] + 1
             if fails[k] == 2 and k not in down:          # two misses in a row = really down
@@ -1683,6 +1685,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             # Loaded by the page before anything else: which apps exist and where they live.
             cfg = {"apps": APPS, "local": {k: int(u.rsplit(":", 1)[1]) for k, u in URLS.items() if u.rsplit(":", 1)[-1].isdigit()},
                    "ts": TS_PORTS, "tsHost": ts_host(), "odysseusInfo": ODYSSEUS_INFO, "media": MEDIA,
+                   "remote": {"odysseus": URLS["odysseus"]} if os.environ.get("ODYSSEUS_REMOTE") == "1" else {},
                    "account": os.environ.get("ACCOUNT_USER", ""), "backups": os.path.exists(BACKUP_STATUS),
                    "product": os.environ.get("PRODUCT_NAME", "Mythstead"), "version": os.environ.get("MYTHSTEAD_VERSION", "")}
             body = ("window.MYTHSTEAD = " + json.dumps(cfg) + ";").encode()
