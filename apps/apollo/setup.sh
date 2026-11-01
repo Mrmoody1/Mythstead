@@ -56,6 +56,35 @@ if [ "${SKIP_NAVIDROME:-0}" != "1" ] && ! dpkg -s navidrome >/dev/null 2>&1 && !
 fi
 mkdir -p "$MUSIC_DIR" 2>/dev/null || sudo mkdir -p "$MUSIC_DIR"
 
+# ---------- Music inbox: songs dropped in <media>/inbox are filed every 5 minutes ----------
+# fpcalc listens to songs with no details so they can be recognised (turned on with: mytheon music --connect)
+command -v fpcalc >/dev/null || sudo apt-get install -y -q libchromaprint-tools >/dev/null 2>&1 || true
+MEDIA_DIR="$(dirname "$MUSIC_DIR")"
+sudo mkdir -p "$MEDIA_DIR/inbox" && sudo chown "$USER:$USER" "$MEDIA_DIR/inbox"
+sudo tee /etc/systemd/system/apollo-tidy.service >/dev/null <<EOF
+[Unit]
+Description=Apollo: file new music from the inbox into the library
+
+[Service]
+Type=oneshot
+User=$USER
+EnvironmentFile=-$HOME/.mytheon/settings.env
+ExecStart=/usr/bin/python3 $DIR/tidy-music.py --media $MEDIA_DIR --music $MUSIC_DIR --quiet
+EOF
+sudo tee /etc/systemd/system/apollo-tidy.timer >/dev/null <<EOF
+[Unit]
+Description=Check the inbox for new music every 5 minutes
+
+[Timer]
+OnBootSec=4min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable --now apollo-tidy.timer >/dev/null 2>&1
+
 # ---------- Apollo service ----------
 bold "Installing Apollo from $DIR (port $PORT)…"
 sudo tee /etc/systemd/system/apollo.service >/dev/null <<EOF

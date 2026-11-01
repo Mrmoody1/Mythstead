@@ -78,6 +78,11 @@ h2{margin:0;font-size:20px}
 .card .cv{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:var(--cover)}
 .card.round .cv{border-radius:50%}
 .card .cv img{width:100%;height:100%;object-fit:cover}
+.cv.mosaic{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+.cv.mosaic img,.cv.mosaic .noart{width:100%;height:100%;object-fit:cover;border-radius:0}
+.big.mosaic{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;overflow:hidden}
+.big.mosaic img{width:100%;height:100%;object-fit:cover}
+.mixtag{position:absolute;left:10px;top:10px;padding:3px 8px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;letter-spacing:.06em;text-transform:uppercase}
 .card .ti{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card .me2{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card .fab{position:absolute;right:20px;top:calc(12px + (100% - 24px) * 0);}
@@ -776,8 +781,100 @@ function albumTile(a){
   return `<a class="tile" href="#/album/${encodeURIComponent(a.id)}"><span class="art">${art(a.coverArt || a.id, '', 120)}</span><span class="t">${esc(a.name)}</span></a>`;
 }
 
+/* ================= Made for you: daily mixes from your own listening ================= */
+// Built on this device once a day from Navidrome's play counts, last-played dates and genres.
+const DAY = () => new Date().toISOString().slice(0, 10);
+function seeded(seed){ let h = 2166136261; for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; }
+function seededShuffle(arr, rnd){ const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+async function allLibrarySongs(){
+  const out = [];
+  for (let off = 0; off < 100000; off += 500) {
+    const r = await api('search3', { query: '', songCount: 500, songOffset: off, artistCount: 0, albumCount: 0 });
+    const b = (r.searchResult3 && r.searchResult3.song) || []; out.push(...b);
+    if (b.length < 500) break;
+  }
+  return out;
+}
+function buildMixes(songs, day){
+  const rnd = seeded(day), now = Date.now(), D = 86400000;
+  const when = (x) => x ? new Date(x).getTime() : 0;
+  const byArtist = {};
+  for (const x of songs) (byArtist[x.artist || '?'] ||= []).push(x);
+  const artistPlays = Object.entries(byArtist).map(([a, l]) => [a, l.reduce((t, x) => t + (x.playCount || 0), 0)]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  const mixes = [];
+  const add = (key, name, sub, list) => { if (list.length >= 6) mixes.push({ key, name, sub, songs: list }); };
+  // Daily Mix 1-3: one per sound you play most (by genre), led by your favourite artists in it
+  const spread = (list) => {                                     // no same artist twice in a row, where possible:
+    const left = list.slice(), out = [];                         // always take the artist with the most songs left,
+    while (left.length) {                                        // as long as it isn't the one that just played
+      const counts = {}; for (const x of left) counts[x.artist] = (counts[x.artist] || 0) + 1;
+      const last = out.length && out[out.length - 1].artist;
+      let best = -1;
+      for (let i = 0; i < left.length; i++)
+        if (left[i].artist !== last && (best < 0 || counts[left[i].artist] > counts[left[best].artist])) best = i;
+      out.push(left.splice(best < 0 ? 0 : best, 1)[0]);
+    }
+    return out;
+  };
+  const sound = (x) => x.genre || ('artist:' + (x.artist || '?'));
+  const soundPlays = {};
+  for (const x of songs) soundPlays[sound(x)] = (soundPlays[sound(x)] || 0) + (x.playCount || 0);
+  const sounds = Object.entries(soundPlays).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([g]) => g);
+  sounds.forEach((g, n) => {
+    const pool = songs.filter(x => sound(x) === g);
+    const leaders = artistPlays.map(([a]) => a).filter(a => pool.some(x => x.artist === a)).slice(0, 3);
+    const loved = pool.filter(x => (x.playCount || 0) > 0).sort((a, b) => (b.playCount || 0) - (a.playCount || 0)).slice(0, 10);
+    const per = {}, capped = (x) => (per[x.artist] = (per[x.artist] || 0) + 1) <= 10;   // at most 10 songs by one artist
+    const lovedC = loved.filter(capped);
+    const others = seededShuffle(pool.filter(x => !loved.includes(x)), rnd).filter(capped).slice(0, 25 - lovedC.length);
+    const list = spread(seededShuffle([...lovedC, ...others], rnd));
+    const label = g.startsWith('artist:') ? '' : ` · ${g}`;
+    add(`daily${n + 1}`, `Daily Mix ${n + 1}`, leaders.slice(0, 2).join(', ') + (new Set(list.map(x => x.artist)).size > 2 ? ' and more' : '') + label, list);
+  });
+  add('repeat', 'On repeat', 'Your most played lately',
+    spread(seededShuffle(songs.filter(x => (x.playCount || 0) > 0 && now - when(x.played) < 30 * D).sort((a, b) => (b.playCount || 0) - (a.playCount || 0)).slice(0, 30), rnd)));
+  add('rediscover', 'Rediscover', 'Old favourites you haven’t played in a while',
+    spread(seededShuffle(songs.filter(x => (x.playCount || 0) >= 3 && now - when(x.played) > 60 * D), rnd).slice(0, 30)));
+  add('fresh', 'Fresh finds', 'Added lately, not played yet',
+    songs.filter(x => !(x.playCount > 0) && now - when(x.created) < 45 * D).sort((a, b) => when(b.created) - when(a.created)).slice(0, 30));
+  return mixes;
+}
+let mixesMem = null, mixesBusy = null;
+async function getMixes({ wait = true } = {}){
+  const day = DAY();
+  if (mixesMem && mixesMem.day === day) return mixesMem.mixes;
+  const saved = store.get('mixes');
+  if (saved && saved.day === day && saved.user === (auth && auth.username)) { mixesMem = saved; return saved.mixes; }
+  if (!mixesBusy) mixesBusy = allLibrarySongs().then(songs => {
+    mixesMem = { day, user: auth && auth.username, mixes: buildMixes(songs, day) };
+    store.set('mixes', mixesMem); return mixesMem.mixes;
+  }).finally(() => { mixesBusy = null; });
+  return wait ? mixesBusy : null;
+}
+function mosaic(list, size){
+  const found = [...new Set(list.map(x => x.coverArt || x.albumId).filter(Boolean))].slice(0, 4);
+  if (!found.length) return '';
+  const pattern = found.length === 1 ? [0, 0, 0, 0] : found.length === 2 ? [0, 1, 1, 0] : found.length === 3 ? [0, 1, 2, 0] : [0, 1, 2, 3];
+  return pattern.map(i => art(found[i], '', size)).join('');
+}
+function mixCard(m){
+  return `<a class="card" href="#/mix/${m.key}">
+    <div class="cv mosaic">${mosaic(m.songs, 150)}<span class="mixtag">Mix</span>
+      <button class="cvplay" data-play-mix="${m.key}" aria-label="Play ${esc(m.name)}">${icon('playBig')}</button></div>
+    <span class="ti">${esc(m.name)}</span><span class="me2">${esc(m.sub)}</span></a>`;
+}
+function mixSection(mixes){
+  if (mixes && !mixes.length) return '';
+  return `<section class="sec" id="mixSec"><div class="sechead"><h2>Made for you</h2><span class="sub">New every day</span></div>
+    ${mixes ? `<div class="grid">${mixes.map(mixCard).join('')}</div>` : '<p class="sub">Making today’s mixes…</p>'}</section>`;
+}
+
 const routes = {
   async home(){
+    if (!mixesMem || mixesMem.day !== DAY()) getMixes().then(m => {     // first visit today: fill the row in when ready
+      const sec = document.getElementById('mixSec'); if (!sec) return;
+      if (!m.length) sec.remove(); else sec.outerHTML = mixSection(m);
+    }).catch(() => { const sec = document.getElementById('mixSec'); if (sec) sec.remove(); });
     const [newest, recent, frequent, pls] = await Promise.all([
       api('getAlbumList2', { type: 'newest', size: 18 }),
       api('getAlbumList2', { type: 'recent', size: 18 }).catch(() => null),
@@ -800,6 +897,7 @@ const routes = {
     return `
       <section><h1 class="hello">${esc(hello())}</h1><p class="sub">A voyage, with a soundtrack.</p></section>
       <section class="tiles">${quick.join('')}</section>
+      ${mixSection(await getMixes({ wait: false }))}
       ${rAlbums.length ? `<section class="sec">
         <div class="sechead"><h2>Recently played</h2></div>
         <div class="grid">${rAlbums.map(albumCard).join('')}</div></section>` : ''}
@@ -942,6 +1040,24 @@ const routes = {
       </div>
       ${songs.length ? trackTable(songs, { showArt: true, numbered: false, playlistId: mine && !fromDl ? p.id : null })
         : `<div class="empty">${icon('list')}<b>This playlist is empty</b><span>Tap the ⋯ next to any song, or on an album, and choose this playlist.</span></div>`}`;
+  },
+
+  async mix(key){
+    const m = (await getMixes()).find(x => x.key === key);
+    if (!m) return `<section class="sec" style="margin-top:12px"><div class="empty">${icon('list')}<b>That mix has changed</b><span>Mixes are made fresh every day. <a href="#/home">See today’s</a>.</span></div></section>`;
+    pageDl = null;
+    const total = m.songs.reduce((t, x) => t + (x.duration || 0), 0);
+    return `<section class="hero">
+        <div class="big mosaic">${mosaic(m.songs, 300)}</div>
+        <div class="meta"><span class="kind">Made for you</span><h1>${esc(m.name)}</h1>
+          <span class="info">${esc(m.sub)} · ${m.songs.length} songs · ${fmt(total)}</span></div>
+      </section>
+      <div class="actions">
+        <button class="bigplay" data-list-play="first" aria-label="Play ${esc(m.name)}">${icon('playBig')}</button>
+        <button class="ibtn" data-list-play="first" data-shuffle="1" aria-label="Shuffle ${esc(m.name)}">${icon('shuffle')}</button>
+        <button class="ibtn" data-save-mix="${m.key}" aria-label="Save as a playlist" title="Save as a playlist">${icon('add')}</button>
+      </div>
+      ${trackTable(m.songs, { showArt: true, numbered: false, showAlbum: true })}`;
   },
 
   async queue(){
@@ -1458,6 +1574,13 @@ document.addEventListener('click', async (e) => {
   if (!t) return;
   try {
     if (t.dataset.list) { playList(lists[t.dataset.list], +t.dataset.i); return; }
+    if (t.dataset.playMix) { e.preventDefault(); e.stopPropagation(); const m = (await getMixes()).find(x => x.key === t.dataset.playMix); if (m) playList(m.songs, 0); return; }
+    if (t.dataset.saveMix) {
+      const m = (await getMixes()).find(x => x.key === t.dataset.saveMix); if (!m) return;
+      const id = await createPlaylistFlow(m.songs.map(x => x.id), `${m.name} · ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`);
+      if (id) { toast(`Saved ${m.name} as a playlist`); location.hash = '#/playlist/' + encodeURIComponent(id); }
+      return;
+    }
     if (t.dataset.star) { e.preventDefault(); toggleStar(t.dataset.star); return; }
     if (t.dataset.playAlbum) { e.preventDefault(); e.stopPropagation(); playList(await songsOfAlbum(t.dataset.playAlbum), 0, { shuffle: !!t.dataset.shuffle }); return; }
     if (t.dataset.playArtist) { playList(await songsOfArtist(t.dataset.playArtist), 0, { shuffle: !!t.dataset.shuffle }); return; }
@@ -1555,8 +1678,8 @@ function ask({ title, label='Name', ok='Create', value='' }){
     dlg.showModal(); input.focus(); input.select();
   });
 }
-async function createPlaylistFlow(songIds=[]){
-  const name = await ask({ title: 'New playlist', label: 'Name', ok: 'Create' });
+async function createPlaylistFlow(songIds=[], suggested=''){
+  const name = await ask({ title: 'New playlist', label: 'Name', ok: 'Create', value: suggested });
   if (!name) return null;
   const r = await api('createPlaylist', songIds.length ? { name, songId: songIds } : { name });
   await getPlaylists(true);

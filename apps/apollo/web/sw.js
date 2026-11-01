@@ -3,7 +3,7 @@
    - Downloaded songs live in the "apollo-songs" cache and are played from
      there (online or offline), with seeking support.
    - Cover art is cached as you browse so offline pages still look right. */
-const VERSION = 'apollo-1.2';
+const VERSION = 'apollo-1.3';
 const SHELL = 'apollo-shell-' + VERSION;
 const SONGS = 'apollo-songs';      // never versioned: downloads must survive updates
 const ART = 'apollo-art';

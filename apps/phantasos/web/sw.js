@@ -1,7 +1,7 @@
 /* Phantasos service worker:
    - caches the app itself so it opens instantly, even with no signal
    - serves downloaded films (saved under /offline/) straight from the phone */
-const SHELL = 'phantasos-shell-1.4';
+const SHELL = 'phantasos-shell-1.4-moon';
 const DOWNLOADS = 'phantasos-downloads';   // never versioned: downloads must survive app updates
 const FILES = ['/', '/hls.min.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
