@@ -69,7 +69,7 @@ case "${1:-help}" in
     curl -fs -m 5 -o /dev/null "$URL" || { echo "Nothing is answering at $URL. Start your AI workspace first, or give its address:  mytheon add-workspace http://localhost:PORT"; exit 1; }
     has odysseus || set_s MYTHEON_APPS "${MYTHEON_APPS:+$MYTHEON_APPS,}odysseus"
     set_s ODYSSEUS_URL "$URL"; set_s TS_ODYSSEUS "${TS_ODYSSEUS:-10000}"
-    sudo tailscale serve --bg --https="${TS_ODYSSEUS:-10000}" "${URL##*:}" >/dev/null 2>&1 || echo "(Couldn't set up the phone address; it still works on this PC.)"
+    timeout 30 sudo tailscale serve --bg --https="${TS_ODYSSEUS:-10000}" "${URL##*:}" >/dev/null 2>&1 || echo "(Couldn't set up the phone address; it still works on this PC.)"
     sudo systemctl restart olympus
     echo "✓ Added. Olympus now shows your AI workspace:"
     echo "    On this PC:  ${URL/127.0.0.1/localhost}"

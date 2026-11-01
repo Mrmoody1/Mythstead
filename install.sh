@@ -96,6 +96,20 @@ if ! tailscale status >/dev/null 2>&1; then
 fi
 TS_HOST=$(tailscale status --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
 ok "Tailscale: $TS_HOST"
+# Phone addresses need Tailscale's HTTPS certificates, which are off on a new Tailscale account
+https_on(){ tailscale status --json 2>/dev/null | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("CertDomains") else 1)'; }
+if ! https_on; then
+  say "One switch in Tailscale, so your phone gets secure (https) addresses"
+  echo "  1. Open https://login.tailscale.com/admin/dns"
+  echo "  2. Make sure MagicDNS is on, then at the bottom, under HTTPS Certificates, click Enable."
+  for _ in 1 2 3; do
+    read -rp "  Press Enter when that's done " _ <&3 || true
+    for _ in $(seq 1 10); do https_on && break; sleep 2; done
+    https_on && break
+    echo "  Not on yet (it can take a few seconds). Check the page, then press Enter again."
+  done
+  https_on && ok "HTTPS is on" || warn "HTTPS still looks off. Mytheon works on this PC; phone addresses start working once it's on (then run: bash install.sh again)."
+fi
 
 # ---------- 2. questions ----------
 say "Which apps do you want?"
@@ -236,7 +250,7 @@ fi
 
 # ---------- 6. phone addresses ----------
 say "Making the apps reachable on your phone (Tailscale https)"
-serve(){ sudo tailscale serve --bg --https="$1" "$2" >>"$LOG" 2>&1 && ok "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")" || warn "Couldn't set up https on port $1. Is HTTPS turned on in your Tailscale admin page (DNS → HTTPS Certificates)?"; }
+serve(){ timeout 30 sudo tailscale serve --bg --https="$1" "$2" >>"$LOG" 2>&1 && ok "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")" || warn "Couldn't set up https on port $1. Is HTTPS turned on in your Tailscale admin page (DNS → HTTPS Certificates)?"; }
 [[ " ${WANT[*]} " =~ " apollo " ]]    && serve "$TS_APOLLO" "$P_APO"
 [[ " ${WANT[*]} " =~ " phantasos " ]] && serve "$TS_PHANTASOS" "$P_PHA"
 [[ " ${WANT[*]} " =~ (apollo|phantasos) ]] && serve "$TS_OLYMPUS" "$P_OLY"

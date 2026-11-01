@@ -26,7 +26,7 @@ fi
 HOST=$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true)
 PHONE=""
 if [ -n "$HOST" ]; then
-  sudo tailscale serve --bg --https=$TS $PORT >/dev/null 2>&1 || true
+  timeout 30 sudo tailscale serve --bg --https=$TS $PORT >/dev/null 2>&1 || true
   PHONE="https://$HOST:$TS"
 fi
 { echo "NTFY_URL=http://127.0.0.1:$PORT"; echo "NTFY_PHONE=$PHONE"; echo "PORT_NTFY=$PORT"; } >> "$OUT"

@@ -360,7 +360,7 @@ if [ $NEW_PASS = 1 ]; then
   echo "     ┌───────────────────────────────────────────┐"
   printf '     │   %-38s  │\n' "$(sudo cat "$CONF/restic-pass")"
   echo "     └───────────────────────────────────────────┘"
-  echo "     Put it on paper with your Koofr login. Don't send it to anyone (including Claude)."
+  echo "     Put it on paper with your Koofr login. Never send it to anyone, and never type it into a website or chat."
   echo "     Show it again later with:  sudo cat $CONF/restic-pass"
   sudo touch "$CONF/.password-shown"
   echo

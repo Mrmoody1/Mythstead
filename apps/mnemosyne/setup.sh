@@ -74,7 +74,7 @@ curl -fsS -m 2 "http://127.0.0.1:$PORT/api/server/ping" 2>/dev/null | grep -q po
   echo; echo "✗ It didn't start. See why with:  cd $DIR && sudo docker compose logs --tail 40"; exit 1; }
 
 say "Making it reachable on your phone over Tailscale (https, port $TS_PORT)"
-sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null
+timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null
 curl -fsS -m 10 "$URL/api/server/ping" 2>/dev/null | grep -q pong && echo "✓ $URL is answering" || echo "⚠ Tailscale https isn't answering yet. Give it a minute."
 
 say "Done"

@@ -64,7 +64,7 @@ write_compose "$SIGNUPS"
 up
 
 say "Making it reachable on your phone over Tailscale (https, port $TS_PORT)"
-sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null
+timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null
 curl -fsS -m 10 -o /dev/null "$URL/alive" && echo "✓ $URL is answering" || echo "⚠ Tailscale https isn't answering yet — give it a minute."
 
 say "Done"

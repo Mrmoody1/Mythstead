@@ -111,8 +111,8 @@ wait_for "Budget (Actual)" http://127.0.0.1:$PB/ 40 || { echo "See why: docker l
 wait_for "Investments (Ghostfolio)" http://127.0.0.1:$PI/api/v1/health 80 || { echo "See why: docker logs chrysos-ghostfolio --tail 30"; exit 1; }
 
 say "Making them reachable on your phone over Tailscale"
-sudo tailscale serve --bg --https=$TB $PB >/dev/null
-sudo tailscale serve --bg --https=$TI $PI >/dev/null
+timeout 30 sudo tailscale serve --bg --https=$TB $PB >/dev/null
+timeout 30 sudo tailscale serve --bg --https=$TI $PI >/dev/null
 
 say "Done"
 cat <<EOF
