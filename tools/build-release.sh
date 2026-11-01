@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# Builds the buyer's download:  dist/mythstead-<version>.zip
+# Builds the buyer's download:  dist/mythstead-<version>.zip         (the full product, for the Shop)
+#   tools/build-release.sh --update  →  dist/mythstead-update-<version>.zip  (for members: only updates a
+#                                       Mythstead that's already installed; it won't install from scratch)
 # Contains everything a buyer needs, and none of the developer tools or git history.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/mythstead.conf"
-NAME="mythstead-$MYTHSTEAD_VERSION"
+UPDATE=0; [ "${1:-}" = --update ] && UPDATE=1
+NAME="mythstead-$MYTHSTEAD_VERSION"; [ $UPDATE = 1 ] && NAME="mythstead-update-$MYTHSTEAD_VERSION"
 OUT="$ROOT/dist"; STAGE=$(mktemp -d)
 mkdir -p "$OUT" "$STAGE/$NAME"
 (cd "$ROOT" && tar cf - --exclude=./.git --exclude=./dist --exclude=__pycache__ --exclude='*.pyc' \
   --exclude=./tools/rebrand.py --exclude=./tools/build-release.sh --exclude=./apps/olympus/chrysos.json .) | (cd "$STAGE/$NAME" && tar xf -)
 find "$STAGE/$NAME" -name '*.sh' -exec chmod +x {} +
 chmod +x "$STAGE/$NAME/tools/mythstead"
+[ $UPDATE = 1 ] && echo "This download updates an existing Mythstead. It can't install one from scratch." > "$STAGE/$NAME/UPDATE_ONLY"
 # sanity: no personal details may ship
 # (the seller's own published support address is allowed; nothing else personal is)
 if grep -rniE "neil|mrmoody1@|tailcdc|no-neil|192\.168\.0\.102|2c:f0:5d|connorm|macleodconnor|pm\.me" "$STAGE/$NAME" --exclude=hls.min.js \

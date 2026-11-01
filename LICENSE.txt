@@ -13,7 +13,8 @@ Seller: {{SELLER_NAME}}. Contact: {{SUPPORT_EMAIL}}. Help: {{SUPPORT_URL}}
 
 3. Updates
    One-off purchase: the version you bought, plus its bug-fix updates (for example 1.0.1, 1.0.2).
-   Membership (monthly, optional): every new version and support, while your membership is active.
+   Membership (monthly, optional): update downloads for every new version, and support, while your
+   membership is active. Update downloads only update a Mythstead you've already bought and installed.
    Versions you already downloaded keep working for good, whether or not you stay a member.
 
 4. Other people's software

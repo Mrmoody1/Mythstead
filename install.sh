@@ -62,6 +62,10 @@ EOF
 ask_yn "Carry on?" Y || exit 0
 
 # ---------- 1. checks ----------
+if [ -f "$SRC/UPDATE_ONLY" ] && [ ! -f "$SETTINGS" ]; then
+  die "This is an update for a Mythstead that's already installed, and there isn't one on this PC yet.
+    To install Mythstead for the first time, use the full download from the Shop: ${SUPPORT_URL:-your Patreon}"
+fi
 say "Checking this PC"
 [ "$(id -u)" != 0 ] || die "Run this as yourself, not with sudo. It will ask for your password when it needs it."
 OS_IDS=$(. /etc/os-release; echo " ${ID:-} ${ID_LIKE:-} "); OS_NAME=$(. /etc/os-release; echo "${PRETTY_NAME:-unknown}")
