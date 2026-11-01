@@ -410,6 +410,7 @@ def watcher():
     reminded = {}
     health_state = {"seen": {}, "sent": {}}
     iris_watch = {}
+    talos_watch = {}
     while True:
         try:
             chrysos_reminder(reminded)
@@ -431,6 +432,10 @@ def watcher():
                 notify("Storage nearly full", f"Only {du.free / 1e9:.0f} GB left for your media.", "floppy_disk", "high")
         except Exception:
             pass
+        try:
+            talos_check(talos_watch)
+        except Exception as e:
+            print("talos check:", e, flush=True)
         try:
             iris_check(iris_watch)
         except Exception as e:
@@ -1064,6 +1069,12 @@ def iris_verdict(now, hist, speeds):
     if i.get("loss", 0) >= 5 or (i.get("ms") and im and i["ms"] > max(3 * im, im + 40)):
         return {"level": "warn", "where": "internet", "title": "The slowdown is out on the internet",
                 "detail": "Your home and your provider look fine. It's further out, so it often clears by itself."}
+    jit = max([(x or {}).get("jitter") or 0 for x in (p, i)])
+    if jit >= 30:
+        where = "provider" if (p.get("jitter") or 0) >= 30 else "internet"
+        return {"level": "warn", "where": where, "title": "The connection is jumpy",
+                "detail": f"The delay keeps jumping about (by around {jit:.0f} ms), which makes video calls stutter and online games lag, even when speed tests look fine. "
+                          + ("It starts at your provider." if where == "provider" else "It's past your provider.") + " Something uploading a lot on your network can cause it too."}
     if d is not None and d > 500:
         return {"level": "warn", "where": "dns", "title": "Looking up websites is slow",
                 "detail": f"Finding a website's address took {d} ms (normally under 100). If Aegis is on, check it's running; otherwise it's your provider's lookups."}
@@ -1235,6 +1246,327 @@ def perf_tool(*args, timeout=120):
         return {"error": (r.stderr or r.stdout).strip()[:200] or "no answer"}
 
 
+# ---------- Performance history: the PC recorded every minute, bottlenecks, throttling, benchmark ----------
+PERF_HIST = os.path.expanduser(os.environ.get("PERF_HISTORY", "~/.mytheon/perf"))
+BENCH_FILE = os.path.join(PERF_HIST, "benchmarks.json")
+_bench = {"running": False}
+
+
+def _stat():
+    out = {}
+    with open("/proc/stat") as f:
+        for line in f:
+            if not line.startswith("cpu"):
+                break
+            p = line.split(); v = [int(x) for x in p[1:]]
+            idle = v[3] + (v[4] if len(v) > 4 else 0)
+            out[p[0]] = (idle, sum(v), v[4] if len(v) > 4 else 0)
+    return out
+
+
+def cpu_sample(dt=1.0):
+    """CPU use overall and per core (%), and time spent waiting for disks (%)."""
+    a = _stat(); time.sleep(dt); b = _stat()
+    pct = lambda k: round(100 * (1 - (b[k][0] - a[k][0]) / max(1, b[k][1] - a[k][1])), 1)
+    cores = [pct(k) for k in sorted((k for k in b if k != "cpu"), key=lambda k: int(k[3:]))]
+    iow = round(100 * (b["cpu"][2] - a["cpu"][2]) / max(1, b["cpu"][1] - a["cpu"][1]), 1)
+    return {"all": pct("cpu"), "cores": cores, "iowait": iow}
+
+
+def clocks():
+    cur, mx = [], 0
+    for f in glob.glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq"):
+        try:
+            cur.append(int(open(f).read()) / 1000)
+        except (OSError, ValueError):
+            pass
+    for f in glob.glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/cpuinfo_max_freq"):
+        try:
+            mx = max(mx, int(open(f).read()) / 1000)
+        except (OSError, ValueError):
+            pass
+    if not cur:
+        try:
+            cur = [float(m) for m in re.findall(r"cpu MHz\s*:\s*([\d.]+)", open("/proc/cpuinfo").read())]
+        except OSError:
+            pass
+    return {"mhz": round(sum(cur) / len(cur)) if cur else None, "mhzTop": round(max(cur)) if cur else None, "mhzMax": round(mx) or None}
+
+
+def gpu_detail():
+    if not shutil.which("nvidia-smi"):
+        return None
+    for reasons in ("clocks_event_reasons", "clocks_throttle_reasons"):
+        q = (f"utilization.gpu,temperature.gpu,power.draw,power.limit,clocks.sm,clocks.max.sm,"
+             f"{reasons}.hw_thermal_slowdown,{reasons}.sw_thermal_slowdown,{reasons}.sw_power_cap,memory.used,memory.total")
+        try:
+            r = subprocess.run(["nvidia-smi", f"--query-gpu={q}", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=4)
+        except Exception:
+            return None
+        if r.returncode != 0 or not r.stdout.strip():
+            continue
+        v = [x.strip() for x in r.stdout.strip().splitlines()[0].split(",")]
+        num = lambda x: float(x) if re.fullmatch(r"[\d.]+", x) else None
+        hot = "Active" in (v[6], v[7]); cap = v[8] == "Active"
+        return {"util": num(v[0]), "temp": num(v[1]), "power": num(v[2]), "powerLimit": num(v[3]), "mhz": num(v[4]), "mhzMax": num(v[5]),
+                "throttle": "heat" if hot else "power" if cap else None, "memUsed": num(v[9]), "memTotal": num(v[10])}
+    return None
+
+
+def swap_used():
+    try:
+        m = dict((l.split(":")[0], int(l.split()[1])) for l in open("/proc/meminfo") if ":" in l)
+        return (m.get("SwapTotal", 0) - m.get("SwapFree", 0)) * 1024
+    except Exception:
+        return 0
+
+
+def perf_point(dt=2.0):
+    c = cpu_sample(dt); k = clocks(); g = gpu_detail(); m = meminfo() or {}
+    return {"at": time.time(), "cpu": c["all"], "coreMax": max(c["cores"]) if c["cores"] else None, "iowait": c["iowait"],
+            "mhz": k["mhz"], "mhzMax": k["mhzMax"], "cpuT": cpu_temp(),
+            "gpu": g["util"] if g else None, "gpuT": g["temp"] if g else None, "gpuW": g["power"] if g else None, "gpuThr": g["throttle"] if g else None,
+            "mem": round(100 * m["used"] / m["total"], 1) if m.get("total") else None, "swap": swap_used()}
+
+
+def perf_history_loop():
+    time.sleep(30)
+    while True:
+        try:
+            p = perf_point()
+            os.makedirs(PERF_HIST, exist_ok=True)
+            with open(os.path.join(PERF_HIST, time.strftime("%Y-%m-%d") + ".jsonl"), "a") as f:
+                f.write(json.dumps(p) + "\n")
+            for old in sorted(glob.glob(os.path.join(PERF_HIST, "*.jsonl")))[:-30]:
+                os.remove(old)
+        except Exception as e:
+            print("perf history:", e, flush=True)
+        time.sleep(58)
+
+
+def perf_history(hours=24):
+    since, out = time.time() - hours * 3600, []
+    for f in sorted(glob.glob(os.path.join(PERF_HIST, "*.jsonl")))[-(hours // 24 + 2):]:
+        try:
+            for line in open(f):
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                if d.get("at", 0) >= since:
+                    out.append(d)
+        except OSError:
+            pass
+    if len(out) > 720:                               # thin a week out to about 720 points for the graph
+        step = len(out) / 720
+        out = [out[int(i * step)] for i in range(720)]
+    return out
+
+
+def throttling(live, k, g):
+    out = []
+    t = cpu_temp()
+    if t is not None and t >= 90 and live["all"] >= 60 and k.get("mhz") and k.get("mhzMax") and k["mhz"] < 0.85 * k["mhzMax"]:
+        out.append({"what": "cpu", "why": "heat", "text": f"The CPU is slowing itself down to cool off ({t}°C, {k['mhz']} of {k['mhzMax']} MHz). Check the CPU cooler and fans."})
+    if g and g.get("throttle") == "heat":
+        out.append({"what": "gpu", "why": "heat", "text": f"The graphics card is slowing itself down to cool off ({g['temp']:.0f}°C). Check its fans and the airflow in the case."})
+    elif g and g.get("throttle") == "power" and (g.get("util") or 0) > 90:
+        out.append({"what": "gpu", "why": "power", "text": "The graphics card is at its power limit. That's normal at full load in a game."})
+    return out
+
+
+def bottleneck(points, live):
+    """What's holding the PC back over the last 10 minutes, in plain words."""
+    recent = [p for p in points if p["at"] >= time.time() - 600]
+    avg = lambda key: (sum(p[key] for p in recent if p.get(key) is not None) / max(1, len([p for p in recent if p.get(key) is not None]))) if recent else None
+    cpu, core, iow, gpu, mem = avg("cpu"), avg("coreMax"), avg("iowait"), avg("gpu"), avg("mem")
+    if cpu is None:
+        cpu, core, iow = live["all"], max(live["cores"] or [0]), live["iowait"]
+    swap_grow = len(recent) > 2 and (recent[-1].get("swap") or 0) - (recent[0].get("swap") or 0) > 200e6
+    if mem is not None and mem >= 90 or swap_grow:
+        return {"level": "warn", "what": "memory", "title": "Memory is the bottleneck",
+                "detail": "The PC is nearly out of memory" + (" and moving things to the much slower disk (swap)" if swap_grow else "") + ". Close something big, or see which app is using it below."}
+    if iow is not None and iow >= 20:
+        return {"level": "warn", "what": "disk", "title": "A disk is the bottleneck",
+                "detail": f"The CPU spends {iow:.0f}% of its time waiting for a disk. Something is reading or writing a lot: a backup, a download or video conversion."}
+    if gpu is not None and gpu >= 90 and cpu < 70:
+        return {"level": "info", "what": "gpu", "title": "The graphics card is working flat out",
+                "detail": "That's the ideal limit for games and AI: the CPU keeps up, the graphics card does the work."}
+    if cpu >= 85:
+        return {"level": "warn", "what": "cpu", "title": "The CPU is the bottleneck",
+                "detail": f"It has averaged {cpu:.0f}% over the last 10 minutes. The list below shows which app is using it."}
+    if core is not None and core >= 95 and cpu < 50:
+        return {"level": "info", "what": "core", "title": "One app is maxing out a single core",
+                "detail": "Overall the CPU has room, but one task can only use one core, so that task is as fast as it gets. Common with older games and some video work."}
+    return {"level": "good", "what": None, "title": "Nothing is holding it back",
+            "detail": "CPU, graphics card, memory and disks all have room to spare."}
+
+
+def benchmark():
+    """A quick check of CPU, memory and disk speed (about 30 seconds) to compare before and after a change."""
+    res = {"at": time.time()}
+    def openssl(multi):
+        args = ["openssl", "speed", "-seconds", "3", "-evp", "sha256"] + (["-multi", str(os.cpu_count() or 1)] if multi else [])
+        out = subprocess.run(args, capture_output=True, text=True, timeout=120).stdout
+        nums = [line for line in out.splitlines() if line.lower().startswith("sha256")]
+        return round(float(nums[-1].split()[-1].rstrip("k")) / 1000, 1) if nums else None    # MB/s at 16 KB blocks
+    try:
+        res["cpu1"] = openssl(False); res["cpuAll"] = openssl(True)
+    except Exception:
+        pass
+    try:   # memory: copy 8 GB through it
+        out = subprocess.run(["dd", "if=/dev/zero", "of=/dev/null", "bs=1M", "count=8192"], capture_output=True, text=True, timeout=60).stderr
+        m = re.search(r"([\d.,]+)\s*([MG])B/s", out.replace(",", "."))
+        res["mem"] = round(float(m.group(1)) / (1000 if m.group(2) == "M" else 1), 1) if m else None          # GB/s
+    except Exception:
+        pass
+    target = os.path.join(MEDIA if os.path.isdir(MEDIA) else os.path.expanduser("~"), ".olympus-bench")
+    try:
+        w = subprocess.run(["dd", "if=/dev/zero", f"of={target}", "bs=4M", "count=128", "oflag=direct", "conv=fsync"], capture_output=True, text=True, timeout=180).stderr
+        r = subprocess.run(["dd", f"if={target}", "of=/dev/null", "bs=4M", "iflag=direct"], capture_output=True, text=True, timeout=180).stderr
+        sp = lambda s: (lambda m: round(float(m.group(1)) * {"k": .001, "M": 1, "G": 1000}[m.group(2)]) if m else None)(re.search(r"([\d.,]+)\s*([kMG])B/s", s.replace(",", ".")))
+        res["diskWrite"], res["diskRead"] = sp(w), sp(r)
+    except Exception:
+        pass
+    finally:
+        try:
+            os.remove(target)
+        except OSError:
+            pass
+    return res
+
+
+def run_benchmark():
+    if _bench["running"]:
+        return
+    _bench["running"] = True
+    try:
+        r = benchmark()
+        try:
+            data = json.load(open(BENCH_FILE))
+        except (OSError, ValueError):
+            data = []
+        os.makedirs(PERF_HIST, exist_ok=True)
+        with open(BENCH_FILE, "w") as f:
+            json.dump((data + [r])[-50:], f)
+    finally:
+        _bench["running"] = False
+
+
+def perf_detail(hours=24):
+    live = cpu_sample(1.0); k = clocks(); g = gpu_detail()
+    pts = perf_history(hours)
+    try:
+        benches = json.load(open(BENCH_FILE))
+    except (OSError, ValueError):
+        benches = []
+    return {"live": live, "clocks": k, "gpu": g, "cpuT": cpu_temp(), "history": pts, "throttling": throttling(live, k, g),
+            "bottleneck": bottleneck(perf_history(1), live), "benchmarks": benches[-10:], "benchRunning": _bench["running"]}
+
+
+# ---------- Iris extras: live bandwidth, and which apps use the network ----------
+IRIS_TOOL = os.environ.get("IRIS_TOOL", "/usr/local/bin/iris-scan")
+_bw = {"last": None}
+
+
+def _default_dev():
+    try:
+        for line in open("/proc/net/route").read().splitlines()[1:]:
+            p = line.split()
+            if p[1] == "00000000":
+                return p[0]
+    except OSError:
+        pass
+    return None
+
+
+def bandwidth():
+    """Download and upload right now (Mb/s) on the connection to your router."""
+    dev = ((iris_now() or {}).get("link") or {}).get("dev") or _default_dev()
+    if not dev:
+        return {"dev": None}
+    try:
+        line = next(l for l in open("/proc/net/dev") if l.strip().startswith(dev + ":"))
+        v = line.split(":", 1)[1].split(); rx, tx = int(v[0]), int(v[8])
+    except (OSError, StopIteration, ValueError, IndexError):
+        return {"dev": dev}
+    now, last = time.time(), _bw["last"]
+    if last and last[0] == dev and now - last[3] < 1.5:
+        return _bw.get("v") or {"dev": dev, "down": None, "up": None}       # asked again too soon (two screens open): same reading
+    _bw["last"] = (dev, rx, tx, now)
+    if not last or last[0] != dev or now - last[3] > 30:
+        return {"dev": dev, "down": None, "up": None}
+    dt = now - last[3]
+    _bw["v"] = {"dev": dev, "down": round((rx - last[1]) * 8 / dt / 1e6, 2), "up": round((tx - last[2]) * 8 / dt / 1e6, 2)}
+    return _bw["v"]
+
+
+def network_apps():
+    cmd = [IRIS_TOOL, "apps"] if os.environ.get("IRIS_TOOL_NO_SUDO") else ["sudo", "-n", IRIS_TOOL, "apps"]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=40)
+    if r.returncode != 0 and ("password is required" in r.stderr or "not allowed" in r.stderr):
+        raise RestoreNotSetUp()
+    rows = json.loads(r.stdout or "[]")
+    containers, groups = _containers(), {}
+    for x in rows:
+        if not x.get("pid"):
+            continue
+        pid = x["pid"]
+        try:
+            cmdline = open(f"/proc/{pid}/cmdline").read().split("\0"); cgroup = open(f"/proc/{pid}/cgroup").read()
+        except OSError:
+            cmdline, cgroup = [x["path"]], ""
+        name = _proc_name(pid, os.path.basename(x["path"]), cmdline, cgroup, containers)
+        g = groups.setdefault(name, {"name": name, "down": 0.0, "up": 0.0})
+        g["down"] += x["recv"] * 8 / 1000; g["up"] += x["sent"] * 8 / 1000          # KB/s -> Mb/s
+    out = sorted(groups.values(), key=lambda g: g["down"] + g["up"], reverse=True)
+    for g in out:
+        g["down"], g["up"] = round(g["down"], 2), round(g["up"], 2)
+    return [g for g in out if g["down"] + g["up"] >= 0.01]
+
+
+# ---------- Talos: the security check-up (talos-check runs as root every 6 hours, or when asked) ----------
+TALOS_TOOL = os.environ.get("TALOS_TOOL", "/usr/local/bin/talos-check")
+TALOS_REPORT = os.environ.get("TALOS_REPORT", "/var/lib/talos/report.json")
+_talos = {"running": False}
+
+
+def talos_report():
+    try:
+        with open(TALOS_REPORT) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def talos_run():
+    if _talos["running"]:
+        return
+    _talos["running"] = True
+    try:
+        cmd = [TALOS_TOOL] if os.environ.get("TALOS_TOOL_NO_SUDO") else ["sudo", "-n", TALOS_TOOL]
+        subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    finally:
+        _talos["running"] = False
+
+
+def talos_check(state):
+    """Alerts: a program newly open to your home network, or someone trying to guess their way in."""
+    r = talos_report()
+    if not r or r.get("at") == state.get("at"):
+        return
+    state["at"] = r["at"]
+    opened = {(p["proto"], p["port"], p["program"]) for p in r.get("ports", []) if p["reach"] == "network-open"}
+    if "open" in state:
+        for proto, port, prog in sorted(opened - state["open"]):
+            notify("Something new is open to your network", f"{prog} is now accepting connections from your home network on port {port}. If you didn't set that up, look at Olympus › Talos.", "shield", "high")
+    state["open"] = opened
+    for c in r.get("checks", []):
+        if c["key"] == "logins" and c["level"] == "bad" and time.time() - state.get("loginsSent", 0) > 86400:
+            state["loginsSent"] = time.time()
+            notify("Someone is trying to log in", c["title"] + ". " + c["detail"], "shield", "high")
+
+
 # ---------- web server ----------
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
@@ -1277,12 +1609,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     return self._json(json.load(f))
             except (OSError, ValueError):
                 return self._json({})
+        if self.path.startswith("/api/perf/detail"):
+            hours = 168 if "week" in self.path else 24
+            return self._json(perf_detail(hours))
         if self.path == "/api/perf":
             try:
                 power = perf_tool("power-get", timeout=10) if os.path.exists(PERF_TOOL) else {"via": None}
             except Exception:
                 power = {"via": None}
             return self._json({"power": power, **top_apps()})
+        if self.path == "/api/talos":
+            return self._json({"report": talos_report(), "running": _talos["running"]})
+        if self.path == "/api/iris/live":
+            return self._json(bandwidth())
         if self.path == "/api/iris":
             return self._json(iris_summary())
         if self.path == "/api/health":
@@ -1402,6 +1741,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json({"ok": True})
             except Exception as e:
                 return self._json({"ok": False, "error": str(e)[:200]})
+        if self.path == "/api/perf/benchmark":
+            if not self._drop_allowed():
+                return
+            threading.Thread(target=run_benchmark, daemon=True).start()
+            return self._json({"ok": True})
         if self.path in ("/api/perf/power", "/api/perf/cleanup-preview", "/api/perf/cleanup"):
             if not self._drop_allowed():
                 return
@@ -1421,6 +1765,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json({"ok": True, **r})
             except RestoreNotSetUp:
                 return self._json({"ok": False, "setup": True, "error": "Performance controls aren't switched on yet"})
+            except Exception as e:
+                return self._json({"ok": False, "error": str(e)[:200]})
+        if self.path == "/api/talos/run":
+            if not self._drop_allowed():
+                return
+            threading.Thread(target=talos_run, daemon=True).start()
+            return self._json({"ok": True})
+        if self.path == "/api/iris/apps":
+            if not self._drop_allowed():
+                return
+            try:
+                return self._json({"ok": True, "apps": network_apps()})
+            except RestoreNotSetUp:
+                return self._json({"ok": False, "setup": True, "error": "Per-app network use isn't switched on yet"})
             except Exception as e:
                 return self._json({"ok": False, "error": str(e)[:200]})
         if self.path in ("/api/iris/speedtest", "/api/iris/name"):
@@ -1603,6 +1961,7 @@ def main():
     threading.Thread(target=folder_sizes_loop, daemon=True).start()
     threading.Thread(target=watcher, daemon=True).start()
     threading.Thread(target=speed_loop, daemon=True).start()
+    threading.Thread(target=perf_history_loop, daemon=True).start()
     server = http.server.ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     server.daemon_threads = True
     print(f"Olympus is up on http://localhost:{PORT}", flush=True)

@@ -389,6 +389,34 @@ echo "$USER ALL=(root) NOPASSWD: $PERF power-set *, $PERF cleanup-preview, $PERF
 sudo visudo -cf /tmp/mytheon-perf.sudoers >/dev/null && sudo install -m 440 /tmp/mytheon-perf.sudoers /etc/sudoers.d/mytheon-perf
 sudo rm -f /tmp/mytheon-perf.sudoers
 
+# ---------- Talos (security check every 6 hours) and Iris's "which apps use the network" ----------
+sudo apt-get install -y -qq nethogs >>"$LOG" 2>&1 || true
+sudo install -m 755 "$DEST/tools/talos-check.py" /usr/local/bin/talos-check
+sudo install -m 755 "$DEST/tools/iris-scan.py" /usr/local/bin/iris-scan
+echo "$USER ALL=(root) NOPASSWD: /usr/local/bin/talos-check, /usr/local/bin/iris-scan apps" | sudo tee /tmp/xtalos.sudoers >/dev/null
+sudo visudo -cf /tmp/xtalos.sudoers >/dev/null && sudo install -m 440 /tmp/xtalos.sudoers /etc/sudoers.d/mytheon-talos
+sudo rm -f /tmp/xtalos.sudoers
+sudo tee /etc/systemd/system/talos-check.service >/dev/null <<'UNIT'
+[Unit]
+Description=Talos: security check-up for Olympus (only looks, never changes anything)
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/talos-check
+UNIT
+sudo tee /etc/systemd/system/talos-check.timer >/dev/null <<'UNIT'
+[Unit]
+Description=Security check-up every 6 hours
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=6h
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+sudo systemctl daemon-reload && sudo systemctl enable --now talos-check.timer >>"$LOG" 2>&1
+sudo systemctl start talos-check.service >>"$LOG" 2>&1 || true
+
 # ---------- 8a. the extras you picked ----------
 for a in "${EXTRA[@]}"; do
   MYTHEON_USER="${MYTHEON_USER:-}" MYTHEON_PASS="${MYTHEON_PASS:-}" /usr/local/bin/mytheon add "$a" 2>&1 | tee -a "$LOG" \

@@ -20,14 +20,14 @@ def run(cmd, timeout=20):
         return ""
 
 
-def ping(host, count=5):
+def ping(host, count=10):
     """{'ms': average delay, 'loss': 0..100} or None if ping isn't available."""
-    out = run(["ping", "-n", "-q", "-c", str(count), "-i", "0.2", "-W", "1", host], timeout=count + 5)
+    out = run(["ping", "-n", "-q", "-c", str(count), "-i", "0.2", "-W", "1", host], timeout=count + 5)   # 10 pings: enough to judge jitter
     m = re.search(r"(\d+(?:\.\d+)?)% packet loss", out)
     if not m:
         return {"ms": None, "loss": 100.0}
-    a = re.search(r"= [\d.]+/([\d.]+)/", out)
-    return {"ms": round(float(a.group(1)), 1) if a else None, "loss": float(m.group(1))}
+    a = re.search(r"= [\d.]+/([\d.]+)/[\d.]+/([\d.]+)", out)
+    return {"ms": round(float(a.group(1)), 1) if a else None, "jitter": round(float(a.group(2)), 1) if a else None, "loss": float(m.group(1))}
 
 
 def default_route():
@@ -302,7 +302,29 @@ def identify(devs, gw, cache):
     return devs
 
 
+def apps_now(dev=None):
+    """Network use per program over 3 seconds: [{pid, path, sentKBs, recvKBs}]."""
+    gw, d = default_route()
+    out = run(["nethogs", "-t", "-c", "4", "-d", "1", dev or d or ""], timeout=20)
+    block = out.split("Refreshing:")[-1] if "Refreshing:" in out else ""
+    rows = []
+    for line in block.strip().splitlines():
+        p = line.split("\t")
+        if len(p) < 3:
+            continue
+        path = p[0]; m = re.match(r"(.*)/(\d+)/(\d+)$", path)
+        try:
+            sent, recv = float(p[1]), float(p[2])
+        except ValueError:
+            continue
+        rows.append({"path": m.group(1) if m else path, "pid": int(m.group(2)) if m else None, "sent": sent, "recv": recv})
+    return rows
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "apps":
+        print(json.dumps(apps_now()))
+        return
     os.makedirs(os.path.join(OUT, "history"), exist_ok=True)
     os.chmod(OUT, 0o755)
     cache_f = os.path.join(OUT, "cache.json")
