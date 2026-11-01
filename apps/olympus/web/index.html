@@ -116,6 +116,8 @@ button.ex{font-family:inherit;background:none;border:0;cursor:pointer}
 .fam.empty{display:none}
 .panel.flash{animation:flash 1.2s ease}
 @keyframes flash{0%,100%{box-shadow:none}30%{box-shadow:0 0 0 2px #e0675f}}
+.ex .nm{text-align:left}
+.ex .nm small{display:block;font-size:10.5px;line-height:1.3;color:var(--muted);text-align:left}
 /* desktop: a sidebar of rows, icon then name, grouped by family */
 @media (min-width: 901px){
   #app{padding-left:208px}
@@ -135,6 +137,9 @@ button.ex{font-family:inherit;background:none;border:0;cursor:pointer}
   .ex.settings .ic{border:1px solid var(--line)}
   .ex.settings .ic{position:relative}
   .extras .ex.settings.has-updates .ic::after{top:-3px;right:-3px;margin:0}
+  .ex .nm small{display:block;font-size:10.5px;line-height:1.3;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+  .ex:hover .nm small{color:var(--soft)}
+  .extras.tiny .ex .nm small{display:none}
   .extras.compact .ex{padding-top:3px;padding-bottom:3px}
   .extras.compact .ex .ic{width:28px;height:28px}
   .extras.compact .fam h4{margin:4px 10px 2px}
@@ -1769,6 +1774,12 @@ async function openAddresses(){
 function closeAddresses(){ $('#addrScrim').classList.add('hidden'); }
 $('#addrClose').addEventListener('click', closeAddresses);
 $('#x-settings').addEventListener('click', openAddresses);
+// A few words under each name in the sidebar, so it's clear what each one is
+const RAIL_DESC = { odysseus: 'AI workspace', apollo: 'Music', phantasos: 'Films & shows', mnemosyne: 'Photos', clio: 'Books & audio', calliope: 'Podcasts',
+  cerberus: 'Passwords', aegis: 'Ad blocker', argus: 'PC health', talos: 'Security check', plutus: 'Money & budget', chrysos: 'Money & budget',
+  athena: 'Letters & bills', hermes: 'Files & drive', hestia: 'Smart home', iris: 'Home network', kronos: 'Backups', settings: 'Apps & phone' };
+document.querySelectorAll('nav.extras .ex').forEach(el => { const k = el.id.replace(/^[tx]-/, ''), nm = el.querySelector('.nm');
+  if (nm && RAIL_DESC[k] && !nm.querySelector('small')) nm.insertAdjacentHTML('beforeend', `<small>${RAIL_DESC[k].replace('&', '&amp;')}</small>`); });
 // Squeeze the rail when there are too many apps for the screen height
 const fitRail = () => {
   const r = document.querySelector('nav.extras'); if (!r || getComputedStyle(r).position !== 'fixed') return;
