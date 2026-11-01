@@ -187,8 +187,10 @@ if curl -fsS -m 3 -o /dev/null "http://127.0.0.1:3000/control/install/get_addres
   say "Setting up Aegis"
   echo "Choose a username and password for Aegis's admin page."
   wd "Your Aegis admin username and password."
-  read -rp "Username [$USER]: " AUSER </dev/tty; AUSER=${AUSER:-$USER}
-  while :; do
+  if [ -n "${MYTHSTEAD_GUIDED:-}" ] && [ -n "${MYTHSTEAD_USER:-}" ] && [ ${#MYTHSTEAD_PASS} -ge 8 ]; then
+    AUSER=$MYTHSTEAD_USER; P1=$MYTHSTEAD_PASS; P2=$P1; PWSET=1; echo "Using your ${PRODUCT_NAME:-Mythstead} account for Aegis's admin page."
+  else read -rp "Username [$USER]: " AUSER </dev/tty; AUSER=${AUSER:-$USER}; fi
+  while [ -z "${PWSET:-}" ]; do
     read -rsp "Password (at least 8 characters, hidden): " P1 </dev/tty; echo
     read -rsp "Same password again: " P2 </dev/tty; echo
     [ "$P1" = "$P2" ] && [ ${#P1} -ge 8 ] && break
@@ -234,7 +236,7 @@ say "Switch it on for your phone"
 echo "  Aegis is installed but not in use yet, so nothing has changed for your devices."
 echo "  Switching it on takes 2 minutes in your Tailscale admin page, and your phone keeps"
 echo "  working normally whenever this PC is off."
-read -rp "  Switch it on now? [Y/n] " yn </dev/tty || yn=n
+if [ -n "${MYTHSTEAD_GUIDED:-}" ]; then yn=n; else read -rp "  Switch it on now? [Y/n] " yn </dev/tty || yn=n; fi
 if [[ "${yn:-y}" =~ ^[Yy] ]]; then
   switch_on || echo "  Not switched on. Try again any time:  mythstead aegis-switch"
 else

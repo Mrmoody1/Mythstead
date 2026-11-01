@@ -113,7 +113,9 @@ if [ $NEW = 1 ] && [ -n "${MYTHSTEAD_PASS:-}" ]; then
   rm -f /tmp/athena-account.log
   [ $NEW = 1 ] && echo "⚠ Couldn't make the account automatically, so let's do it by hand:"
 fi
-if [ $NEW = 1 ]; then
+if [ $NEW = 1 ] && [ -n "${MYTHSTEAD_GUIDED:-}" ]; then
+  echo "⚠ Athena's account wasn't made yet. Run the setup again later and it tries again."
+elif [ $NEW = 1 ]; then
   say "Create your Athena account"
   echo "It asks for a username, an email (optional, press Enter) and a password."
   wd "Your Athena username and password."

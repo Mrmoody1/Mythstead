@@ -287,11 +287,15 @@ else
   echo "  1. Make a free account at https://koofr.eu"
   echo "  2. In Koofr: Preferences → Password → App passwords → generate one called mythstead-backup"
   echo "  You can also do this later with:  mythstead backup-setup"
-  read -rp "Set up Koofr now? [y/N] " yn </dev/tty
+  if [ -n "${MYTHSTEAD_GUIDED:-}" ]; then [ -n "${MS_KOOFR_EMAIL:-}" ] && yn=y || yn=n
+  else read -rp "Set up Koofr now? [y/N] " yn </dev/tty; fi
   if [[ "$yn" =~ ^[Yy] ]]; then
+    if [ -n "${MYTHSTEAD_GUIDED:-}" ]; then KEMAIL=$MS_KOOFR_EMAIL; KPASS=${MS_KOOFR_PASS:-}
+    else
     printf '  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "Your Koofr email and password (your account's, not the app password)."
   read -rp "Koofr email: " KEMAIL </dev/tty
     read -rsp "Koofr app password (hidden as you type): " KPASS </dev/tty; echo
+    fi
     sudo RCLONE_CONFIG="$CONF/rclone.conf" rclone config create koofr koofr \
       provider=koofr user="$KEMAIL" password="$KPASS" --obscure >/dev/null
     unset KPASS
@@ -355,7 +359,10 @@ if [ -n "$(sudo /usr/local/bin/mythstead-backup list 2>/dev/null)" ]; then
   sudo /usr/local/bin/mythstead-backup test || true
 fi
 
-if [ $NEW_PASS = 1 ]; then
+if [ $NEW_PASS = 1 ] && [ -n "${MYTHSTEAD_GUIDED:-}" ] && [ -n "${MYTHSTEAD_KIT:-}" ]; then
+  ( umask 077; printf '%s\t%s\n' "Backup password (needed to restore if this PC dies)" "$(sudo cat "$CONF/restic-pass")" >> "$MYTHSTEAD_KIT" )
+  sudo touch "$CONF/.password-shown"
+elif [ $NEW_PASS = 1 ]; then
   printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "Your backup password. It's on this PC too, but if the PC dies, you need it:"
   printf '     \033[1;33m┌───────────────────────────────┐\n     │  %-27s  │\n     └───────────────────────────────┘\033[0m\n' "$(sudo cat "$CONF/restic-pass")"
   echo "     Write it with your Koofr login. Never send it to anyone, and never type it into a website or chat."

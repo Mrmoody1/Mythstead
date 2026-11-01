@@ -13,10 +13,23 @@ DEST="$HOME/mythstead"                 # where Mythstead lives once installed
 SDIR="$HOME/.mythstead"; SETTINGS="$SDIR/settings.env"
 LOG="$SDIR/install.log"
 TTY="${MYTHSTEAD_TTY:-/dev/tty}"      # where answers come from (a file, for automated tests)
+# Guided mode: the setup page (Windows, or a browser on Linux) answers the questions through a private file,
+# and reads progress from lines starting with ## on the output. Nothing is asked in a terminal.
+GUIDED="${MYTHSTEAD_GUIDED:-}"
+KIT="$SDIR/kit-pending.txt"                       # secrets to show once on the setup page's emergency kit, then deleted
+if [ -n "$GUIDED" ]; then
+  [ -f "${MYTHSTEAD_ANSWERS:-}" ] || { echo "##ERROR No answers file"; exit 1; }
+  set -a; . "$MYTHSTEAD_ANSWERS"; set +a; rm -f "$MYTHSTEAD_ANSWERS"
+  TTY=/dev/null
+fi
+event(){ [ -n "$GUIDED" ] && printf '##%s\n' "$*"; return 0; }
+kit_add(){ # label value: only in guided mode; the page shows it once and deletes the file
+  [ -n "$GUIDED" ] || return 0
+  ( umask 077; printf '%s\t%s\n' "$1" "$2" >> "$KIT" ); }
 
 # ---------- look ----------
 C=$'\033[38;2;224;128;95m'; B=$'\033[1m'; D=$'\033[2m'; R=$'\033[0m'
-say(){ printf '\n%s▸ %s%s\n' "$C" "$*" "$R"; }
+say(){ printf '\n%s▸ %s%s\n' "$C" "$*" "$R"; [ -n "${GUIDED:-}" ] && printf '##STEP %s\n' "$*"; return 0; }
 Y=$'\033[1;33m'; WDL=$'\033[30;43m'   # yellow = goes on your emergency kit
 wd(){ printf '\n  %s ✎ WRITE THIS DOWN %s %s%s%s\n' "$WDL" "$R" "$Y" "$*" "$R"; }
 wdbox(){ local w=$(( ${#1} + 4 )); printf '     %s┌%s┐\n     │  %s  │\n     └%s┘%s\n' "$Y" "$(printf '─%.0s' $(seq 1 $w))" "$1" "$(printf '─%.0s' $(seq 1 $w))" "$R"; }
@@ -47,7 +60,7 @@ setting(){ # name default: existing value from settings.env, else default
   local v; v=$(grep -E "^$1=" "$SETTINGS" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"') || true; echo "${v:-$2}"; }
 
 exec 3<"$TTY"
-clear || true
+[ -n "$GUIDED" ] || clear || true
 cat <<EOF
 
   ${C}${B}${PRODUCT_NAME}${R}  ${D}${PRODUCT_TAGLINE} · v${MYTHSTEAD_VERSION}${R}
@@ -60,7 +73,7 @@ cat <<EOF
   and changes some system settings. Read CREDITS.md and LICENSE.txt first.
 
 EOF
-ask_yn "Carry on?" Y || exit 0
+[ -n "$GUIDED" ] || ask_yn "Carry on?" Y || exit 0
 
 # ---------- 1. checks ----------
 if [ -f "$SRC/UPDATE_ONLY" ] && [ ! -f "$SETTINGS" ]; then
@@ -82,8 +95,9 @@ if ! id -nG | grep -qwE 'sudo|wheel|admin' && ! sudo -n true 2>/dev/null; then
       2. Run:  usermod -aG sudo $USER
       3. Run:  exit        then log out of the desktop and back in (or restart)"
 fi
-sudo -v || die "Mythstead needs your password for installing."
-mkdir -p "$SDIR"; touch "$LOG"; chmod 700 "$SDIR"
+if [ -n "$GUIDED" ]; then sudo -n true 2>/dev/null || die "Setup can't install software on this PC (no sudo)."
+else sudo -v || die "Mythstead needs your password for installing."; fi
+mkdir -p "$SDIR"; touch "$LOG"; chmod 700 "$SDIR"; rm -f "$KIT"
 
 say "Installing the basics (curl, python3, rsync, qrencode)"
 sudo apt-get update -qq >>"$LOG" 2>&1
@@ -108,14 +122,32 @@ if ! command -v tailscale >/dev/null; then
 fi
 if ! tailscale status >/dev/null 2>&1; then
   say "Sign in to Tailscale"
-  echo "  A link will appear. Open it, sign in (free account), then come back here."
-  sudo tailscale up
+  if [ -n "$GUIDED" ]; then
+    # the page shows the sign-in link as a button, then this carries on by itself once you've signed in
+    rm -f "$SDIR/ts-up.log"; (sudo tailscale up > "$SDIR/ts-up.log" 2>&1 &)
+    URL=""; for _ in $(seq 1 60); do URL=$(grep -oE 'https://login\.tailscale\.com/[^ ]+' "$SDIR/ts-up.log" 2>/dev/null | head -1); [ -n "$URL" ] && break; sleep 1; done
+    [ -n "$URL" ] || die "Tailscale didn't give a sign-in link. See $LOG"
+    event "TAILSCALE_LOGIN $URL"
+    for _ in $(seq 1 900); do tailscale status >/dev/null 2>&1 && break; sleep 2; done
+    tailscale status >/dev/null 2>&1 || die "Tailscale sign-in wasn't finished within 30 minutes. Run the setup again to carry on."
+    event "TAILSCALE_OK"
+  else
+    echo "  A link will appear. Open it, sign in (free account), then come back here."
+    sudo tailscale up
+  fi
 fi
 TS_HOST=$(tailscale status --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
 ok "Tailscale: $TS_HOST"
 # Phone addresses need Tailscale's HTTPS certificates, which are off on a new Tailscale account
 https_on(){ tailscale status --json 2>/dev/null | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("CertDomains") else 1)'; }
-if ! https_on; then
+if ! https_on && [ -n "$GUIDED" ]; then
+  say "One switch in Tailscale, so your phone gets secure (https) addresses"
+  event "HTTPS_NEEDED"
+  rm -f "$SDIR/skip-https"
+  for _ in $(seq 1 300); do https_on && break; [ -f "$SDIR/skip-https" ] && break; sleep 2; done
+  rm -f "$SDIR/skip-https"
+  https_on && { ok "HTTPS is on"; event "HTTPS_OK"; } || warn "HTTPS is still off. Phone addresses can be fixed later from Olympus (it shows a Fix it box)."
+elif ! https_on; then
   say "One switch in Tailscale, so your phone gets secure (https) addresses"
   echo "  1. Open https://login.tailscale.com/admin/dns"
   echo "  2. Make sure MagicDNS is on, then at the bottom, under HTTPS Certificates, click Enable."
@@ -129,8 +161,14 @@ if ! https_on; then
 fi
 
 # ---------- 2. questions ----------
-say "Which apps do you want? (Y = yes, N = no. You can add any of them later with: mythstead add)"
 WANT=(); EXTRA=()
+if [ -n "$GUIDED" ]; then
+  IFS=, read -ra WANT <<<"${MS_APPS:-}"; IFS=, read -ra EXTRA <<<"${MS_EXTRAS:-}"
+  DO_BACKUP=${MS_BACKUP:-1}; RAM_GB=0
+  had(){ [[ ",$(setting MYTHSTEAD_APPS ""),"  == *",$1,"* ]]; }
+  EXTRA=($(for a in "${EXTRA[@]}"; do had "$a" || echo "$a"; done))
+else
+say "Which apps do you want? (Y = yes, N = no. You can add any of them later with: mythstead add)"
 RAM_GB=$(awk '/MemTotal/ {printf "%d", $2/1024/1024 + 0.5}' /proc/meminfo)
 had(){ [[ ",$(setting MYTHSTEAD_APPS ""),"  == *",$1,"* ]]; }
 echo "  ${D}The main apps:${R}"
@@ -154,6 +192,7 @@ extra hermes    "Hermes: your file home: your own Drive, synced to your phone an
 extra hestia    "Hestia: smart home: lights, plugs and heating in one place" 0
 echo "  ${D}Keeping it safe:${R}"
 DO_BACKUP=0; ask_yn "Nightly encrypted backups (to a second drive and/or free Koofr cloud)" Y && DO_BACKUP=1
+fi
 [ ${#WANT[@]} -gt 0 ] || [ ${#EXTRA[@]} -gt 0 ] || die "Nothing chosen. Run again and pick at least one app."
 if [[ ! " ${WANT[*]} " =~ (apollo|phantasos) ]]; then
   warn "${HOME_NAME} signs in with your music or films account, so it's skipped without ${MUSIC_NAME} or ${FILMS_NAME}."
@@ -161,7 +200,8 @@ fi
 
 MEDIA_DIR=$(setting MEDIA_DIR /srv/media)
 if [[ " ${WANT[*]} ${EXTRA[*]} " =~ (apollo|phantasos|mnemosyne|clio|athena|hermes) ]]; then
-  MEDIA_DIR=$(ask_path "Folder for your music, films and other files" "$MEDIA_DIR" 0 /srv/media)
+  if [ -n "$GUIDED" ]; then MEDIA_DIR=${MS_MEDIA:-$MEDIA_DIR}
+  else MEDIA_DIR=$(ask_path "Folder for your music, films and other files" "$MEDIA_DIR" 0 /srv/media); fi
 fi
 
 # ---------- one account for everything ----------
@@ -170,7 +210,11 @@ ACCOUNT_USER=$(setting ACCOUNT_USER "")
 NEED_ACCOUNT=0
 [ -z "$ACCOUNT_USER" ] && [[ " ${WANT[*]} " =~ (apollo|phantasos|chrysos) ]] && NEED_ACCOUNT=1
 [[ " ${EXTRA[*]} " =~ (clio|athena|hermes) ]] && NEED_ACCOUNT=1
-if [ $NEED_ACCOUNT = 1 ]; then
+if [ $NEED_ACCOUNT = 1 ] && [ -n "$GUIDED" ]; then
+  MYTHSTEAD_USER=${MS_USER:-}; MYTHSTEAD_PASS=${MS_PASS:-}
+  [ -n "$MYTHSTEAD_USER" ] && [ ${#MYTHSTEAD_PASS} -ge 8 ] || die "The account needs a username and a password of at least 8 characters."
+  ACCOUNT_USER=$MYTHSTEAD_USER
+elif [ $NEED_ACCOUNT = 1 ]; then
   say "Your account"
   echo "  One username and password for your music, films, budget and the extras, and for signing in to"
   echo "  ${HOME_NAME}. (Your password manager, ${PASSWORDS_NAME}, gets its own master password later. Make that one different.)"
@@ -204,7 +248,9 @@ elif [[ ",$(setting MYTHSTEAD_APPS ""),"  == *",odysseus,"* ]]; then
 fi
 
 BACKUP_DIR=$(setting BACKUP_DIR "")
-if [ $DO_BACKUP = 1 ]; then
+if [ $DO_BACKUP = 1 ] && [ -n "$GUIDED" ]; then
+  BACKUP_DIR=${MS_BACKUP_DIR:-$BACKUP_DIR}
+elif [ $DO_BACKUP = 1 ]; then
   echo
   echo "  Backups can go to a folder on a second drive (internal or USB). Drives I can see:"
   DRIVES=$(lsblk -rno MOUNTPOINT,SIZE,LABEL 2>/dev/null | awk '$1 ~ /^\/(media|mnt|run\/media)/ {printf "     %s  (%s %s)\n", $1, $2, $3}' || true)
@@ -324,18 +370,21 @@ if [[ " ${WANT[*]} " =~ " chrysos " ]]; then
     # Investments (Ghostfolio) logs in with a security token instead of a password: make it and show it once
     TOK=$(MYTHSTEAD_USER=x MYTHSTEAD_PASS=x python3 "$DEST/tools/first-accounts.py" ghostfolio "http://127.0.0.1:$P_INV" 2>&1)
     if grep -q '^TOKEN ' <<<"$TOK"; then
-      wd "Your ${MONEY_NAME} Investments security token. It's how you sign in there, and it can't be shown again:"
       T1=$(grep -oP '^TOKEN \K.*' <<<"$TOK")
+      if [ -n "$GUIDED" ]; then kit_add "${MONEY_NAME} Investments security token (how you sign in there)" "$T1"; T1=""; fi
+    fi
+    if [ -n "${T1:-}" ]; then
+      wd "Your ${MONEY_NAME} Investments security token. It's how you sign in there, and it can't be shown again:"
       # long tokens are easier to copy in short groups, one line at a time
       printf '     %s' "$Y"; for ((i=0; i<${#T1}; i+=32)); do printf '%s\n     ' "$(sed 's/.\{8\}/& /g' <<<"${T1:i:32}")"; done; printf '%s\n' "$R"
       echo "     (The spaces are only there to make it easier to read: don't type them.)"
       unset T1
       flush; read -rp "     Press Enter once it's written down. " _ <&3 || true
       grep -v '^TOKEN ' <<<"$TOK" | sed 's/^/  /' || true
-      unset TOK
-    else
+    elif ! grep -q '^TOKEN ' <<<"$TOK"; then
       warn "Investments: $TOK"
     fi
+    unset TOK
   fi
 fi
 if [[ " ${WANT[*]} " =~ (apollo|phantasos) ]]; then
@@ -351,6 +400,7 @@ serve(){ timeout 30 sudo tailscale serve --bg --https="$1" "$2" >>"$LOG" 2>&1 &&
 [ $HAVE_ODYSSEUS = 1 ] && serve "$TS_ODYSSEUS" "$(echo "$ODYSSEUS_URL" | grep -oE '[0-9]+$')"
 
 # ---------- 7. backups ----------
+export MYTHSTEAD_GUIDED="$GUIDED" MYTHSTEAD_KIT="$KIT" MS_KOOFR_EMAIL="${MS_KOOFR_EMAIL:-}" MS_KOOFR_PASS="${MS_KOOFR_PASS:-}" MS_DRIVE_PASS="${MS_DRIVE_PASS:-}"
 if [ $DO_BACKUP = 1 ]; then
   say "Setting up nightly backups"
   sg docker -c "bash '$DEST/backup/setup.sh'" 2>&1 | tee -a "$LOG" || warn "Backups didn't finish. Run again later:  bash $DEST/backup/setup.sh"
@@ -541,6 +591,11 @@ U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
   [ -n "${SUPPORT_EMAIL:-}${SUPPORT_URL:-}" ] && echo "Still stuck? ${SUPPORT_EMAIL:+Email $SUPPORT_EMAIL}${SUPPORT_EMAIL:+${SUPPORT_URL:+, or }}${SUPPORT_URL:+message us on $SUPPORT_URL}"
 } > "$DEST/WELCOME.txt"
 
+if [ -n "$GUIDED" ]; then
+  [ -n "$ACCOUNT_USER" ] && kit_add "Your ${PRODUCT_NAME} account" "username $ACCOUNT_USER (and the password you chose)"
+  event "DONE $(U "$TS_OLYMPUS") http://localhost:$P_OLY"
+  exit 0
+fi
 printf '\n  ────────────────────────────────────────────────────────────\n'
 printf '\n  %s%s is ready.%s\n\n' "$C$B" "$PRODUCT_NAME" "$R"
 cat "$DEST/WELCOME.txt" | sed 's/^/  /'

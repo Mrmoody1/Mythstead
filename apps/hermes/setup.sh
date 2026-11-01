@@ -41,8 +41,12 @@ if ! sudo test -f "$DIR/html/config/config.php" || ! sudo grep -q "'installed' =
   [ -n "${MYTHSTEAD_PASS:-}" ] && echo "Hermes (Nextcloud) needs a password of at least 10 characters, so it gets its own."
   echo "Choose a username and password."
   wd "Your Hermes username and password."
-  read -rp "Username [$USER]: " AUSER </dev/tty; AUSER=${AUSER:-$USER}
-  while :; do
+  GP=${MS_DRIVE_PASS:-}; [ -z "$GP" ] && [ ${#MYTHSTEAD_PASS} -ge 10 ] && GP=$MYTHSTEAD_PASS
+  if [ -n "${MYTHSTEAD_GUIDED:-}" ] && [ -n "${MYTHSTEAD_USER:-}" ] && [ ${#GP} -ge 10 ]; then
+    AUSER=$MYTHSTEAD_USER; P1=$GP; P2=$GP; PWSET=1; echo "Using the username $AUSER and the Drive password you chose."
+  else read -rp "Username [$USER]: " AUSER </dev/tty; AUSER=${AUSER:-$USER}; fi
+  unset GP
+  while [ -z "${PWSET:-}" ]; do
     read -rsp "Password (at least 10 characters, hidden): " P1 </dev/tty; echo
     read -rsp "Same password again: " P2 </dev/tty; echo
     [ "$P1" = "$P2" ] && [ ${#P1} -ge 10 ] && break
