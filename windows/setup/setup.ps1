@@ -4,7 +4,7 @@
 #   2. makes a hidden Linux system called "Mythstead" (WSL) that runs the apps
 #   3. opens the setup page in your browser for the questions, and adds an Olympus icon to the Start menu
 # Nothing is typed in a terminal. A log is kept in %LOCALAPPDATA%\Mythstead\setup.log
-param([switch]$Resume, [switch]$AdminStep)
+param([switch]$Resume, [switch]$AdminStep, [string]$ResultFile = '')
 $ErrorActionPreference = 'Stop'
 $env:WSL_UTF8 = '1'                                          # so wsl.exe's answers can be read
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path      # ...\setup
@@ -52,7 +52,8 @@ if ($AdminStep) {
         Start-ScheduledTask -TaskName 'Mythstead Health'
         Start-ScheduledTask -TaskName 'Mythstead Security Check'
     } catch { $res.error = $_.Exception.Message; Log "Admin step failed: $_" }
-    $res | ConvertTo-Json | Set-Content -Path (Join-Path $Local 'admin-result.json') -Encoding UTF8
+    if (-not $ResultFile) { $ResultFile = Join-Path $Local 'admin-result.json' }
+    $res | ConvertTo-Json | Set-Content -Path $ResultFile -Encoding UTF8
     exit 0
 }
 
@@ -130,6 +131,7 @@ if ($sysFree -lt 20) { Stop-Setup "Only $sysFree GB free on $($env:SystemDrive).
 # keep a copy of the setup files, so it can carry on after a restart and be run again from the Start menu
 $copy = Join-Path $Local 'setup'
 if ($Here -ne $copy) {
+    Remove-Item -Recurse -Force -Path (Join-Path $Local 'mythstead') -ErrorAction SilentlyContinue      # a fresh copy each time
     New-Item -ItemType Directory -Force -Path $copy, (Join-Path $Local 'mythstead') | Out-Null
     Copy-Item -Force -Path (Join-Path $Here '*') -Destination $copy
     Copy-Item -Force -Recurse -Path (Join-Path $Root 'mythstead\*') -Destination (Join-Path $Local 'mythstead')
@@ -146,7 +148,7 @@ if (-not $wslOk -or -not $healthOk) {
     Remove-Item -Force (Join-Path $Local 'admin-result.json') -ErrorAction SilentlyContinue
     try {
         $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -PassThru -WindowStyle Hidden `
-            -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Here 'setup.ps1')`" -AdminStep"
+            -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Here 'setup.ps1')`" -AdminStep -ResultFile `"$(Join-Path $Local 'admin-result.json')`""
     } catch { Stop-Setup 'Setup needs your permission to carry on.' 'Run Mythstead Setup again and click Yes when Windows asks.' }
     Say 'Switching on WSL…' 'This can take a few minutes the first time.'
     while (-not $p.HasExited) { Pump 300 }
