@@ -619,6 +619,27 @@ footer button{color:var(--muted);text-decoration:underline}
 .tport .r.ts{background:rgba(143,168,224,.14);color:#8fa8e0}.tport .r.pc{background:var(--panel);color:var(--muted)}
 .tport small{color:var(--muted)}
 @media (max-width: 560px){ .tport{grid-template-columns:1fr} }
+/* The PC panel, tidier */
+.ptiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.ptile{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:11px 12px 13px;border-radius:12px;background:var(--panel);border:1px solid var(--line-soft);text-align:left;color:var(--text);cursor:pointer}
+.ptile:hover{border-color:var(--accent)}
+.ptile span{font-size:11px;color:var(--muted)}
+.ptile b{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
+.ptile small{font-size:11px;color:var(--soft)}
+.ptile i{position:absolute;left:0;bottom:0;height:3px;background:var(--accent);opacity:.7}
+.ptile.warn{border-color:rgba(224,178,95,.6)}.ptile.warn i{background:#e0b25f}
+.panel .drives{margin-top:0;margin-bottom:6px}
+.panel .backups .where{display:none}
+.panel .backups{margin-top:8px}
+.appsfold{margin-top:10px;border-top:1px solid var(--line-soft);padding-top:8px}
+.appsbtn{width:100%;display:flex;align-items:center;gap:10px;padding:8px 2px;font-size:12px;color:var(--soft);text-align:left}
+.appsbtn .t{flex:1;color:var(--text)}
+.appsbtn .chev{transition:transform .15s;color:var(--muted)}
+.appsbtn[aria-expanded="true"] .chev{transform:rotate(180deg)}
+.appsfold .svc{margin:4px 0 0}
+.aegisg .flyout .alerts{padding:6px 8px 10px;margin:0;border:0}
+.aegisg .flyout .alerts .t small{display:block;font-size:11px;color:var(--muted);margin-top:2px;line-height:1.4}
+.srow.alerts .dot{flex:none}
 </style>
 </head>
 <body>
@@ -709,7 +730,15 @@ footer button{color:var(--muted);text-decoration:underline}
       </div>
       <div class="fam" style="--fam:#e0675f" data-fam="guard"><h4 title="The guardians: keep you safe">Guard</h4>
       <a class="ex" id="t-cerberus" target="_blank" rel="noopener"><span class="dot"></span><span class="ic" data-icon="shield"></span><span class="nm">Cerberus</span><span class="tip">Cerberus<small class="st">Passwords · checking…</small></span></a>
-      <a class="ex" id="t-aegis" target="_blank" rel="noopener"><span class="dot"></span><span class="ic" data-icon="aegis"></span><span class="nm">Aegis</span><span class="tip">Aegis<small class="st">Ad blocking · checking…</small></span></a>
+      <div class="exg aegisg">
+      <a class="ex" id="t-aegis" aria-haspopup="true" aria-expanded="false" target="_blank" rel="noopener"><span class="dot"></span><span class="ic" data-icon="aegis"></span><span class="nm">Aegis</span><span class="tip">Aegis<small class="st">Ad blocking · checking…</small></span></a>
+        <div class="flyout hidden" id="aegisMenu">
+          <h4>Aegis · ad blocking</h4>
+          <div class="alerts" id="aegisRow"><span class="dot"></span><span class="t">Aegis</span></div>
+          <button class="fo" type="button" id="aegisBtn"><span class="ic" data-icon="pause"></span><span class="tx">Pause 10 min<small>For a site that won't load</small></span></button>
+          <a class="fo" id="aegisAdmin" target="_blank" rel="noopener"><span class="ic" data-icon="aegis"></span><span class="tx">Open the admin page<small>Lists, blocked sites, settings</small></span></a>
+        </div>
+      </div>
       <button class="ex" id="x-argus" type="button"><span class="dot"></span><span class="ic" data-icon="argus"></span><span class="nm">Argus</span><span class="tip">Argus<small class="st">Watching the PC</small></span></button>
       <button type="button" class="ex" id="x-talos"><span class="dot"></span><span class="ic" data-icon="talos"></span><span class="nm">Talos</span><span class="tip">Talos<small class="st">Security · checking…</small></span></button>
       </div>
@@ -754,15 +783,15 @@ footer button{color:var(--muted);text-decoration:underline}
       </div>
       <aside class="panel" aria-label="The PC">
         <h3><span>The PC <span style="color:#e0675f;font-size:12px;font-weight:400">· Argus</span></span> <small id="uptime"></small></h3>
-        <div class="svc" id="svc"></div>
-        <div class="meter" id="disk"></div>
         <div class="hwarn hidden" id="hwarn" role="alert"></div>
-        <div class="facts" id="facts"></div>
+        <div class="ptiles" id="ptiles"></div>
+        <div class="meter hidden" id="disk"></div>
+        <div class="facts hidden" id="facts"></div>
         <div class="drives hidden" id="drives"></div>
         <div class="alerts perfrow" id="perfRow"><span class="ic" data-icon="gauge"></span><span class="t">Performance<small id="perfMode">Power mode, what's using the PC, clean-up</small></span><button class="mini" type="button" id="perfOpen">Open</button></div>
-        <div class="alerts" id="alerts"><span class="dot"></span><span class="t">Phone alerts</span><button class="mini" id="testAlert">Send a test</button></div>
-        <div class="alerts hidden" id="aegisRow"><span class="dot"></span><span class="t">Aegis</span><button class="mini" id="aegisBtn">Pause 10 min</button></div>
         <div class="backups hidden" id="backups"></div>
+        <div class="appsfold"><button type="button" class="appsbtn" id="appsToggle" aria-expanded="false"><span class="dot"></span><span class="t">Checking the apps…</span><span class="chev">▾</span></button>
+          <div class="svc hidden" id="svc"></div></div>
       </aside>
     </div>
 
@@ -883,6 +912,7 @@ footer button{color:var(--muted);text-decoration:underline}
 
     <div class="spane hidden" data-pane="account" role="tabpanel">
       <div class="srow"><span class="t"><b id="setWho">Signed in</b><small>Olympus remembers your music and films accounts on this device</small></span><button type="button" id="setOut">Sign out</button></div>
+      <div class="srow alerts" id="alerts"><span class="dot"></span><span class="t"><b>Phone alerts</b><small>Checking…</small></span><button type="button" id="testAlert">Send a test</button></div>
       <div class="srow"><span class="t"><b>Home screen tiles</b><small>Choose and arrange the big tiles</small></span><button type="button" data-customise>Customise</button></div>
       <div class="srow"><span class="t"><b>Welcome tour</b><small>Go through getting started again</small></span><button type="button" id="setTour">Start</button></div>
       <div class="srow"><span class="t"><b>This PC</b><small id="setPc">…</small></span></div>
@@ -955,6 +985,7 @@ const ICONS = {
   dnetwork: P('<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01"/>'),
   dunknown: P('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6M12 17h.01"/>'),
   talos: P('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>'),
+  pause: P('<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>'),
   eye: P('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   search: P('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'),
   shuffle: P('<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>'),
@@ -1203,7 +1234,15 @@ async function loadStatus(){
     t.querySelector('.dot').className = 'dot ' + (up ? 'up' : 'down');
     t.querySelector('.st').textContent = up ? 'Running' : (s[k] && s[k].up ? `${k === 'apollo' ? 'Navidrome' : 'Jellyfin'} is down` : 'Not running');
   }
-  $('#svc').innerHTML = Object.entries(SVC_NAMES).filter(([k]) => k in s).map(([k, n]) => `<div><span class="dot ${s[k] && s[k].up ? 'up' : 'down'}"></span><span class="n">${esc(n)}</span><span class="ms">${s[k] && s[k].up ? s[k].ms + ' ms' : 'down'}</span></div>`).join('');
+  { const rows = Object.entries(SVC_NAMES).filter(([k]) => k in s);
+    const down = rows.filter(([k]) => !(s[k] && s[k].up));
+    rows.sort((a, b) => (down.includes(b) - down.includes(a)));
+    $('#svc').innerHTML = rows.map(([k, n]) => `<div><span class="dot ${s[k] && s[k].up ? 'up' : 'down'}"></span><span class="n">${esc(n)}</span><span class="ms">${s[k] && s[k].up ? s[k].ms + ' ms' : 'down'}</span></div>`).join('');
+    const t = $('#appsToggle');
+    t.querySelector('.dot').className = 'dot ' + (down.length ? 'down' : 'up');
+    t.querySelector('.t').textContent = down.length ? `${down.length} of ${rows.length} apps not running` : `All ${rows.length} apps running`;
+    if (down.length && !t.dataset.user) { $('#svc').classList.remove('hidden'); t.setAttribute('aria-expanded', 'true'); }
+  }
 }
 
 /* ---------- the PC ---------- */
@@ -1222,10 +1261,12 @@ async function loadHome(){
     b.disabled = false; setTimeout(loadHome, 1500);
   }));
 }
+$('#appsToggle').addEventListener('click', (e) => { const t = e.currentTarget, open = $('#svc').classList.toggle('hidden') === false; t.setAttribute('aria-expanded', open); t.dataset.user = '1'; });
 async function loadAegis(){
   let a; try { a = await (await fetch('/api/aegis')).json(); } catch { return; }
-  const row = $('#aegisRow'); row.classList.toggle('hidden', !a.installed);
-  if (!a.installed) return;
+  const row = $('#aegisRow');
+  $('#aegisAdmin').href = $('#t-aegis').href;
+  if (!a.installed) { row.querySelector('.t').innerHTML = 'Not set up<small>Ad blocking isn’t installed on this PC.</small>'; $('#aegisBtn').classList.add('hidden'); return; }
   const tip = $('#t-aegis .st');
   if (!a.up) {
     row.querySelector('.dot').className = 'dot down';
@@ -1236,12 +1277,17 @@ async function loadAegis(){
   row.querySelector('.dot').className = 'dot ' + (a.on ? 'up' : 'warn');
   const n = fmtNum(a.blocked);
   row.querySelector('.t').innerHTML = a.on
-    ? `Aegis · ad blocking<small>${n} ads and trackers blocked today${a.queries ? ` (${a.pct}% of lookups)` : ''}${a.top && a.top[0] ? ' · most: ' + esc(a.top[0][0]) : ''}</small>`
-    : `Aegis · paused<small>Blocking is off${a.pausedMins ? ` for ${a.pausedMins} more min` : ''}. ${n} blocked today.</small>`;
-  $('#aegisBtn').textContent = a.on ? 'Pause 10 min' : 'Turn back on';
+    ? `Blocking is on<small>${n} ads and trackers blocked today${a.queries ? ` (${a.pct}% of lookups)` : ''}${a.top && a.top[0] ? ' · most: ' + esc(a.top[0][0]) : ''}</small>`
+    : `Paused<small>Blocking is off${a.pausedMins ? ` for ${a.pausedMins} more min` : ''}. ${n} blocked today.</small>`;
+  $('#aegisBtn .tx').innerHTML = a.on ? 'Pause 10 min<small>For a site that won’t load</small>' : 'Turn back on<small>Blocking is paused</small>';
   $('#aegisBtn').dataset.mins = a.on ? '10' : '0';
   if (tip) tip.textContent = a.on ? `Blocking · ${n} today` : 'Paused';
 }
+{ const ab = $('#t-aegis'), am = $('#aegisMenu');
+  const setA = (open) => { am.classList.toggle('hidden', !open); ab.setAttribute('aria-expanded', open); };
+  ab.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); setA(am.classList.contains('hidden')); loadAegis(); });
+  document.addEventListener('click', (e) => { if (!am.contains(e.target) && e.target !== ab) setA(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setA(false); }); }
 $('#aegisBtn').addEventListener('click', async (e) => {
   const b = e.currentTarget; b.disabled = true;
   try { const j = await adminPost('/api/aegis/pause', { minutes: +b.dataset.mins }); toast(+b.dataset.mins ? 'Ad blocking paused for 10 minutes' : 'Ad blocking is back on'); }
@@ -1252,7 +1298,7 @@ async function loadAlerts(){
   try {
     const a = await (await fetch('/api/alerts')).json();
     $('#alerts .dot').className = 'dot ' + (a.ok === false ? 'down' : a.ok ? 'up' : '');
-    $('#alerts .t').innerHTML = `Phone alerts<small>${a.ok === false ? "Can't reach ntfy" : `ntfy topic “${esc(a.topic)}”${a.last ? ' · last sent ' + new Date(a.last * 1000).toLocaleString('en-GB', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }) : ''}`}</small>`;
+    $('#alerts .t').innerHTML = `<b>Phone alerts</b><small>${a.ok === false ? "Can't reach ntfy" : `ntfy topic “${esc(a.topic)}”${a.last ? ' · last sent ' + new Date(a.last * 1000).toLocaleString('en-GB', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }) : ''}`}</small>`;
   } catch {}
 }
 $('#testAlert').addEventListener('click', async () => {
@@ -1283,6 +1329,14 @@ async function loadSystem(){
   }
   for (const f of (s.fans || []).slice(0, 4)) facts.push([f.name, `${f.rpm} rpm`]);
   $('#facts').innerHTML = facts.map(([k, v]) => `<div class="fact"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
+  { const cpu = Math.round(s.load[0] / (s.cpus || 1) * 100), mp = mem && mem.total ? Math.round(mem.used / mem.total * 100) : null, used = d.used / d.total * 100;
+    const tile = (id, name, big, sub, pct, warn) => `<button type="button" class="ptile${warn ? ' warn' : ''}" data-open="${id}"><span>${name}</span><b>${big}</b><small>${sub}</small><i style="width:${Math.max(2, Math.min(100, pct || 0))}%"></i></button>`;
+    $('#ptiles').innerHTML = tile('perf', 'CPU', `${cpu}%`, s.cpuTemp != null ? `${s.cpuTemp}°C` : `${s.cpus} cores`, cpu, cpu > 85 || s.cpuTemp >= 85)
+      + tile('perf', 'Memory', mp != null ? `${mp}%` : '—', mem ? `${fmtBytes(mem.used)} of ${fmtBytes(mem.total)}` : '', mp, mp >= 90)
+      + (g ? tile('perf', 'Graphics', `${g.util}%`, `${g.temp}°C${g.power != null ? ' · ' + Math.round(g.power) + ' W' : ''}`, g.util, g.temp >= 83) : '')
+      + tile('storage', 'Storage', `${fmtBytes(d.free)}`, `free of ${fmtBytes(d.total)}`, used, used > 92);
+    $('#ptiles').classList.toggle('three', !g);
+    $('#ptiles').querySelectorAll('[data-open]').forEach(b => b.onclick = () => b.dataset.open === 'storage' && typeof openStorage === 'function' ? openStorage() : $('#perfOpen').click()); }
   // drives: their own health reports (read every 30 minutes)
   const dv = s.drives && s.drives.drives || [];
   $('#drives').classList.toggle('hidden', !dv.length);
