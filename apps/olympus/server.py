@@ -727,6 +727,7 @@ def aegis_summary(fresh=False):
 
 
 # ---------- getting started: what's been set up so far (for the welcome tour) ----------
+LAYOUT_FILE = os.path.expanduser("~/.mytheon/layout.json")
 SETUP_FILE = os.path.expanduser("~/.mytheon/setup.json")
 
 
@@ -868,6 +869,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.headers.get("Host", "").split(":")[0].endswith(".ts.net") and self.path in ("/", "/index.html"):
             try: setup_seen("phone")
             except OSError: pass
+        if self.path == "/api/layout":
+            try:
+                with open(LAYOUT_FILE) as f:
+                    return self._json(json.load(f))
+            except (OSError, ValueError):
+                return self._json({})
         if self.path == "/api/setup":
             return self._json(setup_status())
         if self.path == "/api/status":
@@ -969,6 +976,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path == "/api/setup/kit":          # "I've filled in my emergency kit"
             setup_seen("kit")
             return self._json({"ok": True, **setup_status()})
+        if self.path == "/api/layout":         # the big tiles on the home screen, the same on every device
+            if not self._drop_allowed():
+                return
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                tiles = [str(k) for k in body.get("tiles", [])][:4]
+                if not tiles or not all(re.fullmatch(r"[a-z]{2,20}", k) for k in tiles):
+                    raise ValueError("Those aren't tiles")
+                os.makedirs(os.path.dirname(LAYOUT_FILE), exist_ok=True)
+                with open(LAYOUT_FILE, "w") as f:
+                    json.dump({"tiles": tiles}, f)
+                return self._json({"ok": True})
+            except Exception as e:
+                return self._json({"ok": False, "error": str(e)[:200]})
         if self.path == "/api/hestia/toggle":
             if not self._drop_allowed():
                 return

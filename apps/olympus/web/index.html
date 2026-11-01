@@ -476,6 +476,39 @@ footer button{color:var(--muted);text-decoration:underline}
   .app-tile .nm h2{font-size:19px}
   .app-tile .live{padding-top:10px;border-top:1px solid var(--line-soft)}
 }
+/* customise tiles */
+@media (min-width: 901px){ .apps{grid-template-columns:repeat(var(--cols,3),minmax(0,1fr))} }
+.apps{position:relative}
+.app-tile.off{display:none !important}
+.app-tile.extra .ic{background:color-mix(in srgb,var(--fam,var(--accent)) 16%,var(--raised));color:var(--fam,var(--accent))}
+.apps.editing .app-tile:not(.tile-add){outline:2px dashed rgba(224,128,95,.65);outline-offset:3px;cursor:grab;user-select:none;touch-action:none;animation:wob .4s ease-in-out infinite alternate}
+.apps.editing .app-tile.dragging{opacity:.55;cursor:grabbing;animation:none}
+@keyframes wob{from{transform:rotate(-.35deg)}to{transform:rotate(.35deg)}}
+@media (prefers-reduced-motion: reduce){ .apps.editing .app-tile{animation:none !important} }
+.tile-x{position:absolute;top:10px;right:10px;width:28px;height:28px;border-radius:50%;background:var(--bad);color:#fff;font-size:13px;display:grid;place-items:center;z-index:3;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.apps.editing .app-tile .state{visibility:hidden}
+.tile-add{display:flex !important;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:2px dashed var(--line) !important;background:transparent !important;color:var(--soft);min-height:120px;cursor:pointer;font:inherit}
+.tile-add:hover{border-color:var(--accent) !important;color:var(--text)}
+.tile-add .ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--raised);color:var(--accent)}
+.tile-add small{color:var(--muted);font-size:11px}
+.tilesbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 14px;border-radius:14px;background:rgba(224,128,95,.1);border:1px solid rgba(224,128,95,.4);font-size:12px;color:var(--soft)}
+.tilesbar span{flex:1;min-width:200px}
+.tilesbar b{color:var(--text)}
+.tilesbar button{height:30px;padding:0 14px;border-radius:999px;border:1px solid var(--line);font-size:12px;color:var(--soft)}
+.tilesbar button.go{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.tilepick{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;padding:12px;border-radius:14px;background:var(--panel);border:1px solid var(--line);margin-top:-14px}
+.tilepick button{display:flex;align-items:center;gap:10px;padding:8px;border-radius:10px;text-align:left;color:var(--text);font-size:13px}
+.tilepick button:hover{background:var(--hover)}
+.tilepick .ic{flex:none;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:color-mix(in srgb,var(--fam,#e0805f) 16%,var(--raised));color:var(--fam,#e0805f)}
+.tilepick small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.tiles-edit{position:absolute;top:-30px;right:0;height:24px;padding:0 10px;border-radius:999px;font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:6px;opacity:0;transition:opacity .15s}
+.apps:hover .tiles-edit,.tiles-edit:focus-visible{opacity:1}
+.tiles-edit:hover{color:var(--accent)}
+@media (hover: none){ .tiles-edit{opacity:.8} }
+.apps.editing .tiles-edit{display:none}
+/* quick buttons: wrap instead of being cut off */
+.chips{flex-wrap:wrap !important;overflow:visible !important;-webkit-mask-image:none !important;mask-image:none !important}
+.chips .chip:last-child{margin-right:0 !important}
 </style>
 </head>
 <body>
@@ -516,7 +549,9 @@ footer button{color:var(--muted);text-decoration:underline}
       <div class="results hidden" id="results" role="listbox" aria-label="Search results"></div>
     </div>
 
+    <div class="tilesbar hidden" id="tilesBar"><span><b>Customise your tiles</b> · drag to move · ✕ to remove · up to 4</span><button type="button" id="tilesReset">Reset</button><button type="button" id="tilesCancel">Cancel</button><button type="button" class="go" id="tilesDone">Done</button></div>
     <section class="apps" aria-label="Apps">
+      <button type="button" class="tiles-edit" data-customise title="Choose and arrange these tiles"><span data-icon="pencil"></span>Customise</button>
       <a class="app-tile" id="t-odysseus" target="_blank" rel="noopener">
         <div class="top"><span class="ic" data-icon="sail"></span><span class="state"><span class="dot"></span><span class="st">Checking…</span></span></div>
         <div class="nm"><h2>Odysseus</h2><div class="tag">AI workspace</div></div>
@@ -533,6 +568,7 @@ footer button{color:var(--muted);text-decoration:underline}
         <div class="live"><span>…</span></div>
       </a>
     </section>
+    <div class="tilepick hidden" id="tilePick"></div>
 
     <div class="droprow">
       <div class="dropcol docscol hidden" id="docsCol">
@@ -688,6 +724,7 @@ footer button{color:var(--muted);text-decoration:underline}
 
     <div class="spane hidden" data-pane="account" role="tabpanel">
       <div class="srow"><span class="t"><b id="setWho">Signed in</b><small>Olympus remembers your music and films accounts on this device</small></span><button type="button" id="setOut">Sign out</button></div>
+      <div class="srow"><span class="t"><b>Home screen tiles</b><small>Choose and arrange the big tiles</small></span><button type="button" data-customise>Customise</button></div>
       <div class="srow"><span class="t"><b>Welcome tour</b><small>Go through getting started again</small></span><button type="button" id="setTour">Start</button></div>
       <div class="srow"><span class="t"><b>This PC</b><small id="setPc">…</small></span></div>
       <div class="srow"><span class="t"><b>Olympus</b><small id="setVer">…</small></span></div>
@@ -1860,6 +1897,127 @@ function paintChips(){
   // A file dropped anywhere else on the page shouldn't make the browser open it
   ['dragover', 'drop'].forEach(ev => window.addEventListener(ev, (e) => { if (!e.target.closest || !e.target.closest('.drop')) e.preventDefault(); }));
 })();
+
+/* ---------- customise the big tiles: drag to reorder, remove, or add any installed app (2 to 4 tiles) ---------- */
+const tilesUI = (() => {
+  const sec = document.querySelector('section.apps');
+  const MAIN = [...sec.querySelectorAll(':scope > .app-tile')].map(t => t.id.slice(2));
+  const MIN = 1, MAX = 4;
+  const WHAT = { mnemosyne: 'Your photos, backed up from your phone', clio: 'Audiobooks, e-books and podcasts', calliope: 'Podcasts, in Clio',
+    aegis: 'Ads and trackers blocked on your devices', athena: 'Letters, bills and scans, searchable', hermes: 'Your own Drive',
+    hestia: 'Lights, plugs and heating', cerberus: 'Your passwords, on every device', budget: 'Monthly budget and spending', investments: 'ISAs and portfolio' };
+  let layout = null, editing = false, saved = null;
+  const railEl = (k) => document.querySelector(`.extras a[id="t-${k}"]`);
+  // installed = not hidden by the app checks (a tile you removed is only 'off', so it can come back)
+  const installed = (k) => MAIN.includes(k) ? (k === 'odysseus' || !$('#t-' + k).classList.contains('hidden'))
+                                            : !!railEl(k) && !railEl(k).closest('.hidden:not(.flyout), .fam.empty');
+  const candidates = () => [...MAIN, ...[...document.querySelectorAll('.extras a.ex[id^="t-"], .extras a.fo[id^="t-"]')].map(a => a.id.slice(2))]
+    .filter((k, i, a) => a.indexOf(k) === i && installed(k));
+  const nameOf = (k) => { const r = railEl(k); return MAIN.includes(k) ? $('#t-' + k + ' h2').textContent : (r.querySelector('.nm') || r.querySelector('.tx')).childNodes[0].textContent.trim(); };
+  const famOf = (k) => { const f = railEl(k) && railEl(k).closest('.fam'); return f ? getComputedStyle(f).getPropertyValue('--fam').trim() : ''; };
+
+  function tileFor(k){
+    if (MAIN.includes(k)) return $('#t-' + k);
+    let t = document.getElementById('tile-' + k);
+    if (t) return t;
+    const r = railEl(k);
+    t = document.createElement('a'); t.className = 'app-tile extra'; t.id = 'tile-' + k; t.target = '_blank'; t.rel = 'noopener'; t.href = r.href;
+    const fam = famOf(k); if (fam) t.style.setProperty('--fam', fam);
+    t.innerHTML = `<div class="top"><span class="ic">${r.querySelector('.ic').innerHTML}</span><span class="state"><span class="dot"></span><span class="st">Checking…</span></span></div>
+      <div class="nm"><h2>${esc(nameOf(k))}</h2><div class="tag">${esc((r.querySelector('.st') ? r.querySelector('.st').textContent : '').split('·')[0].trim())}</div></div>
+      <div class="live"><span>${esc(WHAT[k] || '')}</span></div>`;
+    return t;
+  }
+  function sync(){   // extra tiles show the same status as their sidebar entry
+    document.querySelectorAll('.app-tile.extra').forEach(t => {
+      const r = railEl(t.id.slice(5)); if (!r) return;
+      t.href = r.href;
+      const d = r.querySelector('.dot'); t.querySelector('.dot').className = d ? d.className : 'dot';
+      const up = d && d.classList.contains('up');
+      t.querySelector('.st').textContent = d && (d.classList.contains('up') || d.classList.contains('down')) ? (up ? 'Running' : 'Not running') : 'Checking…';
+    });
+  }
+  function apply(){
+    const want = (layout || MAIN).filter(installed).slice(0, MAX);
+    const show = want.length ? want : MAIN.filter(installed);
+    MAIN.forEach(k => $('#t-' + k).classList.toggle('off', !show.includes(k)));
+    document.querySelectorAll('.app-tile.extra').forEach(t => { if (!show.includes(t.id.slice(5))) t.remove(); });
+    const add = $('#tileAdd');
+    show.forEach(k => sec.insertBefore(tileFor(k), add || null));
+    sec.style.setProperty('--cols', String(Math.max(show.length + (editing && show.length < MAX ? 1 : 0), 1)));
+    sync(); paintEdit();
+    return show;
+  }
+  function current(){ return [...sec.querySelectorAll(':scope > .app-tile:not(.hidden):not(.off):not(#tileAdd)')].map(t => t.id.replace(/^(t|tile)-/, '')); }
+
+  function paintEdit(){
+    sec.classList.toggle('editing', editing);
+    $('#tilesBar').classList.toggle('hidden', !editing);
+    let add = $('#tileAdd');
+    const n = current().length;
+    if (editing && n < MAX) {
+      if (!add) { add = document.createElement('button'); add.type = 'button'; add.id = 'tileAdd'; add.className = 'app-tile tile-add';
+        add.innerHTML = `<span class="ic">${icon('plus')}</span><b>Add a tile</b><small>Any of your apps</small>`; add.onclick = openPicker; sec.appendChild(add); }
+    } else if (add) add.remove();
+    sec.querySelectorAll(':scope > .app-tile:not(#tileAdd)').forEach(t => {
+      let x = t.querySelector('.tile-x');
+      if (editing && !x) { x = document.createElement('button'); x.type = 'button'; x.className = 'tile-x'; x.setAttribute('aria-label', 'Remove this tile'); x.textContent = '✕';
+        x.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const c = current(); if (c.length <= MIN) return toast('Keep at least one tile'); layout = c.filter(k => k !== t.id.replace(/^(t|tile)-/, '')); apply(); };
+        t.appendChild(x); }
+      if (!editing && x) x.remove();
+    });
+  }
+  function openPicker(){
+    const have = current(); const opts = candidates().filter(k => !have.includes(k));
+    const pk = $('#tilePick');
+    pk.innerHTML = opts.length ? opts.map(k => `<button type="button" data-k="${esc(k)}"><span class="ic" style="--fam:${esc(famOf(k))}">${(railEl(k) || $('#t-' + k)).querySelector('.ic').innerHTML}</span><span>${esc(nameOf(k))}<small>${esc(WHAT[k] || $('#t-' + k + ' .tag')?.textContent || '')}</small></span></button>`).join('')
+                             : '<p class="note">Every app you have is already a tile. Add more apps with  mytheon add.</p>';
+    pk.classList.remove('hidden');
+    pk.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { layout = [...current(), b.dataset.k]; pk.classList.add('hidden'); apply(); });
+  }
+  // drag to reorder (mouse and touch)
+  let drag = null;
+  sec.addEventListener('pointerdown', (e) => {
+    if (!editing || e.target.closest('.tile-x') || e.target.closest('#tileAdd')) return;
+    const t = e.target.closest('.app-tile'); if (!t) return;
+    e.preventDefault(); drag = t; t.classList.add('dragging'); t.setPointerCapture(e.pointerId);
+  });
+  sec.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const over = document.elementsFromPoint(e.clientX, e.clientY).find(el => el.classList && el.classList.contains('app-tile') && el !== drag && el.id !== 'tileAdd');
+    if (!over) return;
+    const tiles = [...sec.querySelectorAll(':scope > .app-tile:not(.hidden):not(.off)')];
+    sec.insertBefore(drag, tiles.indexOf(over) > tiles.indexOf(drag) ? over.nextSibling : over);
+  });
+  const endDrag = () => { if (!drag) return; drag.classList.remove('dragging'); drag = null; layout = current(); };
+  sec.addEventListener('pointerup', endDrag); sec.addEventListener('pointercancel', endDrag);
+  sec.addEventListener('click', (e) => { if (editing && e.target.closest('.app-tile') && !e.target.closest('#tileAdd')) e.preventDefault(); }, true);
+
+  function start(){ saved = current(); editing = true; apply(); $('#tilesBar').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  async function done(){
+    editing = false; $('#tilePick').classList.add('hidden'); layout = current(); apply();
+    try { localStorage.setItem('olympus.tiles', JSON.stringify(layout)); } catch {}
+    try { await adminPost('/api/layout', { tiles: layout }); toast('Saved. Every device shows these tiles.'); }
+    catch { toast('Saved on this device.'); }
+  }
+  function cancel(){ editing = false; $('#tilePick').classList.add('hidden'); layout = saved; apply(); }
+  function reset(){ layout = MAIN.slice(); apply(); }
+  $('#tilesDone').onclick = done; $('#tilesCancel').onclick = cancel; $('#tilesReset').onclick = reset;
+  document.querySelectorAll('[data-customise]').forEach(b => b.addEventListener('click', () => { if (typeof closeAddresses === 'function') closeAddresses(); start(); }));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && editing) cancel(); });
+
+  async function load(){
+    try { const j = await (await fetch('/api/layout')).json(); if (Array.isArray(j.tiles) && j.tiles.length) layout = j.tiles; } catch {}
+    if (!layout) { try { layout = JSON.parse(localStorage.getItem('olympus.tiles') || 'null'); } catch {} }
+    apply();
+  }
+  setInterval(sync, 4000);
+  // apps show or hide in the sidebar once their status is known: follow that
+  let reT; new MutationObserver(() => { if (editing) return; clearTimeout(reT); reT = setTimeout(apply, 300); })
+    .observe(document.querySelector('nav.extras'), { subtree: true, attributes: true, attributeFilter: ['class'] });
+  return { load, apply };
+})();
+tilesUI.load();
 
 /* ---------- search across everything ---------- */
 let searchT, searchSeq = 0;
