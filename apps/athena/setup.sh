@@ -130,6 +130,6 @@ sudo systemctl start athena-dump.service && echo "✓ First copy made"
 say "Done"
 echo "  On this PC:  http://localhost:$PORT      Anywhere:  $URL"
 echo
-echo "  Add documents: drop them on the "Drop letters, bills or scans" box in Olympus,"
+echo "  Add documents: drop them on the 'Drop letters, bills or scans' box in Olympus,"
 echo "  or put them in $DROP. PDFs, photos of letters and scans all work."
 echo "  Athena reads every page, so you can search for any word, like 'council tax' or 'P60'."
