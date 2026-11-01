@@ -100,17 +100,24 @@ curl -s -m 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" | grep -qE
   echo; echo "✗ It didn't start. See why with:  cd $DIR && sudo docker compose logs --tail 40 webserver"; exit 1; }
 
 if [ $NEW = 1 ] && [ -n "${MYTHSTEAD_PASS:-}" ]; then
-  DJANGO_SUPERUSER_USERNAME="$MYTHSTEAD_USER" DJANGO_SUPERUSER_PASSWORD="$MYTHSTEAD_PASS" DJANGO_SUPERUSER_EMAIL="" \
-    sudo --preserve-env=DJANGO_SUPERUSER_USERNAME,DJANGO_SUPERUSER_PASSWORD,DJANGO_SUPERUSER_EMAIL \
-    sh -c "cd '$DIR' && docker compose exec -T -e DJANGO_SUPERUSER_USERNAME -e DJANGO_SUPERUSER_PASSWORD -e DJANGO_SUPERUSER_EMAIL webserver createsuperuser --noinput" >/dev/null 2>&1 \
-    && { echo "✓ Your account is ready (same as your Mythstead account)"; NEW=0; } \
-    || echo "⚠ Couldn't make the account automatically, so let's do it by hand:"
+  # Paperless finishes setting up its database a little after its page answers, so try for up to 2 minutes
+  for _ in $(seq 1 12); do
+    if DJANGO_SUPERUSER_USERNAME="$MYTHSTEAD_USER" DJANGO_SUPERUSER_PASSWORD="$MYTHSTEAD_PASS" DJANGO_SUPERUSER_EMAIL="" \
+      sudo --preserve-env=DJANGO_SUPERUSER_USERNAME,DJANGO_SUPERUSER_PASSWORD,DJANGO_SUPERUSER_EMAIL \
+      sh -c "cd '$DIR' && docker compose exec -T -e DJANGO_SUPERUSER_USERNAME -e DJANGO_SUPERUSER_PASSWORD -e DJANGO_SUPERUSER_EMAIL webserver createsuperuser --noinput" >>/tmp/athena-account.log 2>&1
+    then echo "✓ Your account is ready (same as your Mythstead account)"; NEW=0; break; fi
+    sudo sh -c "cd '$DIR' && docker compose exec -T webserver python3 manage.py shell -c 'from django.contrib.auth.models import User; import sys; sys.exit(0 if User.objects.filter(username=\"$MYTHSTEAD_USER\").exists() else 1)'" >/dev/null 2>&1 \
+      && { echo "✓ Your account is ready (same as your Mythstead account)"; NEW=0; break; }
+    sleep 10
+  done
+  rm -f /tmp/athena-account.log
+  [ $NEW = 1 ] && echo "⚠ Couldn't make the account automatically, so let's do it by hand:"
 fi
 if [ $NEW = 1 ]; then
   say "Create your Athena account"
   echo "It asks for a username, an email (optional, press Enter) and a password."
   wd "Your Athena username and password."
-  (cd "$DIR" && sudo docker compose exec webserver createsuperuser) </dev/tty || echo "⚠ Skipped. Make it later with:  cd $DIR && sudo docker compose exec webserver createsuperuser"
+  (cd "$DIR" && sudo docker compose exec webserver createsuperuser) </dev/tty >/dev/tty 2>&1 || echo "⚠ Skipped. Make it later with:  cd $DIR && sudo docker compose exec webserver createsuperuser"
 fi
 
 say "Making it reachable on your phone over Tailscale (https, port $TS_PORT)"

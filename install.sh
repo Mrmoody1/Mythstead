@@ -23,16 +23,17 @@ wdbox(){ local w=$(( ${#1} + 4 )); printf '     %s┌%s┐\n     │  %s  │\n 
 ok(){ printf '  %s✓%s %s\n' "$C" "$R" "$*"; }
 warn(){ printf '  ⚠ %s\n' "$*"; }
 die(){ printf '\n  ✗ %s\n\n' "$*"; exit 1; }
+flush(){ while read -r -t 0.05 -n 256 _ <&3 2>/dev/null; do :; done; }   # forget keys pressed while it was busy
 ask_yn(){ # question default(Y/N)
-  local a; read -rp "  $1 [$( [ "$2" = Y ] && echo Y/n || echo y/N )] " a <&3; a=${a:-$2}; [[ "$a" =~ ^[Yy] ]]; }
-ask(){ local a; read -rp "  $1 [$2] " a <&3; echo "${a:-$2}"; }
+  local a; flush; read -rp "  $1 [$( [ "$2" = Y ] && echo Y/n || echo y/N )] " a <&3; a=${a:-$2}; [[ "$a" =~ ^[Yy] ]]; }
+ask(){ local a; flush; read -rp "  $1 [$2] " a <&3; echo "${a:-$2}"; }
 # ask_path question default allow_empty(0/1): keeps asking until it gets a full folder path
 ask_path(){
   local q=$1 def=$2 empty=${3:-0} a hint
   [[ "$def" == /* || ( -z "$def" && $empty = 1 ) ]] || def=$4
   if [ -n "$def" ]; then hint="press Enter for $def"; else hint="press Enter to skip"; fi
   while :; do
-    read -rp "  $q ($hint): " a <&3
+    flush; read -rp "  $q ($hint): " a <&3
     [[ "${a,,}" =~ ^(y|yes)$ ]] && a=""          # "y" means: yes, the suggested one
     a=${a:-$def}; a=${a/#\~/$HOME}; a=${a%/}
     if [ -z "$a" ] && [ "$empty" = 1 ]; then echo ""; return; fi
@@ -119,7 +120,7 @@ if ! https_on; then
   echo "  1. Open https://login.tailscale.com/admin/dns"
   echo "  2. Make sure MagicDNS is on, then at the bottom, under HTTPS Certificates, click Enable."
   for _ in 1 2 3; do
-    read -rp "  Press Enter when that's done " _ <&3 || true
+    flush; read -rp "  Press Enter when that's done " _ <&3 || true
     for _ in $(seq 1 30); do https_on && break; sleep 2; done
     https_on && break
     echo "  Not on yet (it can take a few seconds). Check the page, then press Enter again."
@@ -176,8 +177,8 @@ if [ $NEED_ACCOUNT = 1 ]; then
   wd "The username and password you choose now: your Mythstead account."
   MYTHSTEAD_USER=$(ask "Username" "${ACCOUNT_USER:-${USER:-$(id -un)}}")
   while :; do
-    read -rsp "  Password (at least 8 characters, hidden): " MYTHSTEAD_PASS <&3; echo
-    read -rsp "  Same password again: " P2 <&3; echo
+    flush; read -rsp "  Password (at least 8 characters, hidden): " MYTHSTEAD_PASS <&3; echo
+    flush; read -rsp "  Same password again: " P2 <&3; echo
     [ "$MYTHSTEAD_PASS" = "$P2" ] && [ ${#MYTHSTEAD_PASS} -ge 8 ] && break
     echo "  They didn't match, or it was shorter than 8 characters. Try again."
   done
@@ -329,7 +330,7 @@ if [[ " ${WANT[*]} " =~ " chrysos " ]]; then
       printf '     %s' "$Y"; for ((i=0; i<${#T1}; i+=32)); do printf '%s\n     ' "$(sed 's/.\{8\}/& /g' <<<"${T1:i:32}")"; done; printf '%s\n' "$R"
       echo "     (The spaces are only there to make it easier to read: don't type them.)"
       unset T1
-      read -rp "     Press Enter once it's written down. " _ <&3 || true
+      flush; read -rp "     Press Enter once it's written down. " _ <&3 || true
       grep -v '^TOKEN ' <<<"$TOK" | sed 's/^/  /' || true
       unset TOK
     else
@@ -472,6 +473,24 @@ WantedBy=timers.target
 UNIT
 sudo systemctl daemon-reload && sudo systemctl enable --now mythstead-update.timer >>"$LOG" 2>&1
 sudo "$UPD" check >>"$LOG" 2>&1 && ok "Checks every night; update from ${HOME_NAME} › Settings › Apps" || warn "Couldn't check for updates yet (it tries again tonight)."
+
+# ---------- 8e. phone addresses, second try ----------
+# Tailscale's https can take a few minutes to switch on, so anything that wasn't ready earlier gets another go.
+serving(){ tailscale serve status --json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin) or {}; print(" ".join(str(k) for k in (d.get("TCP") or {})))' 2>/dev/null; }
+retry_serve(){ # https_port local_port
+  [[ " $(serving) " == *" $1 "* ]] && return 0
+  timeout 30 sudo tailscale serve --bg --https="$1" "$2" >>"$LOG" 2>&1; }
+missing=()
+for pair in ${P_OLY:+$TS_OLYMPUS:$P_OLY} ${P_APO:+$TS_APOLLO:$P_APO} ${P_PHA:+$TS_PHANTASOS:$P_PHA} ${P_CER:+$TS_CERBERUS:$P_CER} \
+            ${P_BUD:+$TS_BUDGET:$P_BUD} ${P_INV:+$TS_INVESTMENTS:$P_INV} 6443:2283 4443:13378 4553:3080 8843:8010 7843:8081 9123:8123; do
+  hp=${pair%%:*}; lp=${pair##*:}
+  curl -s -m 2 -o /dev/null "http://127.0.0.1:$lp/" || continue          # that app isn't installed here
+  retry_serve "$hp" "$lp" || missing+=("$hp")
+done
+if [ ${#missing[@]} -gt 0 ]; then
+  say "Phone addresses"
+  warn "Not set up yet for ${#missing[@]} app(s). Turn on HTTPS Certificates in the Tailscale admin page (DNS), wait a minute, then run:  bash install.sh  again."
+fi
 
 # ---------- 9. welcome ----------
 U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
