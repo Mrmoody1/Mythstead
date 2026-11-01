@@ -52,7 +52,7 @@ case "${1:-help}" in
     fi
     echo
     if [ -f /var/lib/mytheon-backup/status.json ]; then
-      echo "  Last backup: $(python3 -c 'import json;d=json.load(open("/var/lib/mytheon-backup/status.json"));print(d.get("finished","?")[:16].replace("T"," "), "OK" if d.get("ok") else "PROBLEM")')"
+      echo "  Last backup: $(python3 -c 'import json;d=json.load(open("/var/lib/mytheon-backup/status.json"));print("not set up yet. Run:  mytheon backup-setup" if d.get("nowhere") else d.get("finished","?")[:16].replace("T"," ") + (" OK" if d.get("ok") else " PROBLEM (see: mytheon backup)"))')"
     fi ;;
   addresses|welcome) cat "$DEST/WELCOME.txt" ;;
   cerberus-lock) bash "$DEST/apps/cerberus/setup.sh" lock ;;
