@@ -30,6 +30,7 @@ ask_path(){
   if [ -n "$def" ]; then hint="press Enter for $def"; else hint="press Enter to skip"; fi
   while :; do
     read -rp "  $q ($hint): " a <&3
+    [[ "${a,,}" =~ ^(y|yes)$ ]] && a=""          # "y" means: yes, the suggested one
     a=${a:-$def}; a=${a/#\~/$HOME}; a=${a%/}
     if [ -z "$a" ] && [ "$empty" = 1 ]; then echo ""; return; fi
     if [[ "$a" == /* ]]; then echo "$a"; return; fi

@@ -343,8 +343,12 @@ sudo systemctl enable --now mytheon-backup.timer >/dev/null
 systemctl list-timers mytheon-backup.timer --no-pager 2>/dev/null | head -2 || true
 
 # ---------------------------------------------------------------- 7. first run + test
+if [ -z "${BACKUP_DIR:-}" ] && [ "$KOOFR_ENABLED" != 1 ]; then
+  echo "  ⚠ No backup drive or Koofr yet, so nothing is backed up. Add one any time:  mytheon backup-setup"
+else
 say "Running the first backup now"
 sudo /usr/local/bin/mytheon-backup backup || true
+fi
 if [ -n "$(sudo /usr/local/bin/mytheon-backup list 2>/dev/null)" ]; then
   say "Test restore"
   sudo /usr/local/bin/mytheon-backup test || true
