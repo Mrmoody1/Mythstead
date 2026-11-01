@@ -547,12 +547,37 @@ footer button{color:var(--muted);text-decoration:underline}
 .ibars{flex:1;min-width:120px;height:38px;display:flex;align-items:flex-end;gap:2px}
 .ibars span{flex:1;background:#8fa8e0;border-radius:2px 2px 0 0;opacity:.75}
 .idevs{display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto}
-.idev{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;background:var(--raised)}
+.idev{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line-soft)}
 .idev .t{flex:1;min-width:0}
+.idev .dic{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,#7fb98a 12%,var(--raised));color:#7fb98a;border:1px solid var(--line-soft)}
+.idev .sug{font-style:normal;font-size:10px;margin-left:8px;color:var(--muted);border:1px solid var(--line);padding:0 5px;border-radius:5px}
+#irisDevTitle{display:block}
+#irisDevTitle small{display:block;margin:4px 0 0;font-weight:400;line-height:1.5}
 .idev b{font-size:13px}
 .idev em{font-style:normal;font-size:10px;font-weight:700;margin-left:8px;padding:1px 6px;border-radius:5px;background:#e0b25f;color:#1f1e1c}
 .idev small{display:block;font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .idev.new{outline:1px solid rgba(224,178,95,.5)}
+/* Performance */
+.perfrow .ic{width:28px;height:28px;border-radius:8px;display:inline-grid;place-items:center;background:var(--raised);color:var(--accent);flex:none}
+.perfrow .t small{display:block;font-size:11px;color:var(--muted)}
+.sheet.perf{width:min(680px,100%)}
+.ih small{font-weight:400;color:var(--muted);margin-left:6px}
+.pmodes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pmodes button{padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--raised);text-align:left;color:var(--soft);display:flex;flex-direction:column;gap:3px}
+.pmodes button b{color:var(--text);font-size:13px}
+.pmodes button small{font-size:11px;color:var(--muted);line-height:1.4}
+.pmodes button[aria-pressed="true"]{border-color:var(--accent);background:rgba(224,128,95,.12)}
+.pmodes button:disabled{opacity:.45;cursor:not-allowed}
+.papps{display:flex;flex-direction:column;gap:4px}
+.papp{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 84px;align-items:center;gap:12px;padding:7px 10px;border-radius:10px;background:var(--raised);font-size:12px}
+.papp .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.papp .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.papp .bar i{display:block;height:100%;background:var(--accent)}
+.papp .m{text-align:right;color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pclean{display:flex;flex-direction:column;gap:6px}
+.pclean div{display:flex;justify-content:space-between;gap:12px;padding:7px 10px;border-radius:10px;background:var(--raised);font-size:12px}
+.pclean b{font-variant-numeric:tabular-nums}
+@media (max-width: 560px){ .pmodes{grid-template-columns:1fr} .papp{grid-template-columns:minmax(0,1fr) 70px} .papp .bar{display:none} }
 </style>
 </head>
 <body>
@@ -692,6 +717,7 @@ footer button{color:var(--muted);text-decoration:underline}
         <div class="hwarn hidden" id="hwarn" role="alert"></div>
         <div class="facts" id="facts"></div>
         <div class="drives hidden" id="drives"></div>
+        <div class="alerts perfrow" id="perfRow"><span class="ic" data-icon="gauge"></span><span class="t">Performance<small id="perfMode">Power mode, what's using the PC, clean-up</small></span><button class="mini" type="button" id="perfOpen">Open</button></div>
         <div class="alerts" id="alerts"><span class="dot"></span><span class="t">Phone alerts</span><button class="mini" id="testAlert">Send a test</button></div>
         <div class="alerts hidden" id="aegisRow"><span class="dot"></span><span class="t">Aegis</span><button class="mini" id="aegisBtn">Pause 10 min</button></div>
         <div class="backups hidden" id="backups"></div>
@@ -736,6 +762,16 @@ footer button{color:var(--muted);text-decoration:underline}
     <section><h3 class="ih">Speed</h3><div id="irisSpeed"></div></section>
     <section><h3 class="ih" id="irisDevTitle">Devices on your network</h3><div class="idevs" id="irisDevs"></div>
       <p class="note">You get a phone alert when a device Iris hasn't seen before joins. Name your own devices so you know them.</p></section>
+  </div>
+</div>
+<div class="scrim hidden" id="perfScrim">
+  <div class="sheet wide perf" id="perfSheet" role="dialog" aria-modal="true" aria-labelledby="perfTitle">
+    <button class="x" type="button" id="perfClose" aria-label="Close"><span data-icon="close"></span></button>
+    <h2 id="perfTitle">Performance</h2>
+    <section><h3 class="ih">Power mode</h3><div class="pmodes" id="perfModes"></div><p class="note" id="perfModeNote"></p></section>
+    <section><h3 class="ih">What's using your PC <small id="perfWhen"></small></h3><div class="papps" id="perfApps"><div class="note">Measuring…</div></div></section>
+    <section><h3 class="ih">Clean up</h3><div id="perfClean"><button type="button" class="mini" id="perfCheck">See what can be cleared</button></div>
+      <p class="note">Only clears leftovers: old app versions from updates, logs older than 2 weeks, saved installer files and packages nothing uses any more. Never your files, media or apps.</p></section>
   </div>
 </div>
 <div class="scrim hidden" id="statScrim">
@@ -844,6 +880,17 @@ const ICONS = {
   router: P('<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M11 16.5h.01M8 13l-2-6M16 13l2-6M12 9a4 4 0 0 1 4-4M12 9a4 4 0 0 0-4-4"/>'),
   building: P('<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M11 21v-3h2v3"/>'),
   globe: P('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
+  gauge: P('<path d="M12 14l4-4"/><path d="M3.5 18a9 9 0 1 1 17 0"/><circle cx="12" cy="14" r="1.5"/>'),
+  broom: P('<path d="M14 4l6 6M12 6l6 6-7 7H6l-1-5z"/><path d="M8 13l3 3"/>'),
+  dphone: P('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>'),
+  dtablet: P('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M11 18h2"/>'),
+  dlaptop: P('<rect x="4" y="5" width="16" height="11" rx="1"/><path d="M2 19h20"/>'),
+  dtv: P('<rect x="3" y="5" width="18" height="12" rx="1"/><path d="M8 21h8M12 17v4"/>'),
+  dspeaker: P('<rect x="6" y="2" width="12" height="20" rx="2"/><circle cx="12" cy="14" r="3"/><path d="M12 6h.01"/>'),
+  dprinter: P('<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="1"/><path d="M7 14h10v7H7z"/>'),
+  dconsole: P('<path d="M6 9h12a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L15 14H9l-1.6 1.8A3 3 0 0 1 2 14v-1a4 4 0 0 1 4-4z"/><path d="M8 11v3M6.5 12.5h3M16 12h.01M18 13h.01"/>'),
+  dnetwork: P('<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01"/>'),
+  dunknown: P('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6M12 17h.01"/>'),
   eye: P('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   search: P('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'),
   shuffle: P('<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>'),
@@ -2164,15 +2211,29 @@ function paintIris(){
   $('#irisTest').onclick = async () => { const b = $('#irisTest'); b.disabled = true; b.textContent = 'Testing…';
     try { await adminPost('/api/iris/speedtest', {}); } catch (e) { toast(e.message); }
     clearInterval(irisPoll); irisPoll = setInterval(async () => { await loadIris(); paintIris(); if (!irisData.speedRunning) clearInterval(irisPoll); }, 3000); };
-  // devices
+  // devices: what each one is, worked out from the clues it gives away
   const devs = d.devices || [];
-  $('#irisDevTitle').textContent = `Devices on your network · ${devs.length}`;
-  $('#irisDevs').innerHTML = devs.map(x => `<div class="idev ${x.new ? 'new' : ''}">
-      <span class="t"><b>${esc(x.label || (x.ip === n.gateway ? 'Your router' : x.ip === n.me ? 'This PC' : '') || x.name || x.vendor || 'Unknown device')}</b>${x.new ? '<em>new</em>' : ''}<small>${esc(x.ip)}${x.vendor && (x.label || x.name) ? ' · ' + esc(x.vendor) : ''}</small></span>
-      <button type="button" class="mini" data-mac="${esc(x.mac)}">${x.label ? 'Rename' : x.new ? 'It’s mine' : 'Name it'}</button></div>`).join('') || '<div class="note">No devices found yet.</div>';
+  const KIND = { router: ['router', 'Router'], phone: ['dphone', 'Phone'], tablet: ['dtablet', 'Tablet'], laptop: ['dlaptop', 'Laptop'], computer: ['monitor', 'Computer'],
+    tv: ['dtv', 'TV'], speaker: ['dspeaker', 'Speaker'], smart: ['bulb', 'Smart home'], printer: ['dprinter', 'Printer'], console: ['dconsole', 'Games console'],
+    network: ['dnetwork', 'Network'], unknown: ['dunknown', 'Unknown'] };
+  const kindOf = (x) => x.ip === n.me ? 'computer' : (x.kind || 'unknown');
+  const mobile = (x) => (x.how || []).some(h => h.startsWith('it hides')) && !x.guess;
+  const kindLabel = (x) => mobile(x) ? 'Phone or laptop' : (KIND[kindOf(x)] || KIND.unknown)[1];
+  const counts = {}; devs.forEach(x => { const k = mobile(x) ? 'Phone or laptop' : kindLabel(x); counts[k] = (counts[k] || 0) + 1; });
+  $('#irisDevTitle').innerHTML = `Devices on your network · ${devs.length} <small>${esc(Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, c]) => `${c} ${k === 'TV' ? k : k.toLowerCase()}${c > 1 && !k.endsWith('s') && !k.includes(' or ') ? 's' : ''}`).join(' · '))}</small>`;
+  const order = Object.keys(KIND);
+  const sorted = devs.slice().sort((a, b) => (b.new - a.new) || (order.indexOf(kindOf(a)) - order.indexOf(kindOf(b))) || a.ip.localeCompare(b.ip, undefined, { numeric: true }));
+  $('#irisDevs').innerHTML = sorted.map(x => {
+    const shown = x.label || (x.ip === n.me ? 'This PC' : '') || x.guess || x.name || kindLabel(x);
+    const why = (x.how || []).length ? 'How Iris knows: ' + x.how.join(', ') : 'No clues yet';
+    return `<div class="idev ${x.new ? 'new' : ''}" title="${esc(why)}">
+      <span class="dic">${icon((KIND[kindOf(x)] || KIND.unknown)[0])}</span>
+      <span class="t"><b>${esc(shown)}</b>${x.new ? '<em>new</em>' : ''}${!x.label && x.guess && x.kind !== 'router' && x.ip !== n.me ? '<i class="sug">suggested</i>' : ''}<small>${esc(kindLabel(x))} · ${esc(x.ip)}${x.vendor && !x.vendor.startsWith('Private') ? ' · ' + esc(x.vendor) : ''}</small></span>
+      <button type="button" class="mini" data-mac="${esc(x.mac)}">${x.label ? 'Rename' : x.new ? 'It’s mine' : 'Name it'}</button></div>`;
+  }).join('') || '<div class="note">No devices found yet.</div>';
   $('#irisDevs').querySelectorAll('[data-mac]').forEach(b => b.onclick = async () => {
     const cur = (devs.find(x => x.mac === b.dataset.mac) || {});
-    const name = prompt('What is this device? (for example: Living room TV)', cur.label || cur.name || '');
+    const name = prompt('What is this device? (for example: Living room TV)', cur.label || cur.guess || cur.name || '');
     if (name === null) return;
     try { await adminPost('/api/iris/name', { mac: b.dataset.mac, name }); await loadIris(); paintIris(); } catch (e) { toast(e.message); }
   });
@@ -2189,6 +2250,59 @@ $('#irisClose').addEventListener('click', closeIris);
 $('#irisScrim').addEventListener('click', (e) => { if (e.target.id === 'irisScrim') closeIris(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#irisScrim').classList.contains('hidden')) closeIris(); });
 loadIris(); setInterval(() => { if (!document.hidden) loadIris(); }, 60000);
+
+/* ---------- Performance ---------- */
+const PMODES = [['power-saver', 'Power saver', 'Quieter and cooler, uses less electricity. Fine for music, films and the apps.'],
+                ['balanced', 'Balanced', 'The usual: fast when needed, eases off when idle.'],
+                ['performance', 'Performance', 'Full speed all the time. For gaming, video conversion or AI. Warmer and louder.']];
+let perfTimer;
+async function loadPerf(){
+  let d; try { d = await (await fetch('/api/perf')).json(); } catch { return; }
+  const pw = d.power || {}, avail = (pw.modes || '').split(',').filter(Boolean);
+  const cur = PMODES.find(m => m[0] === pw.mode);
+  $('#perfMode').textContent = cur ? `${cur[1]} mode · what's using the PC · clean-up` : "What's using the PC · clean-up";
+  if ($('#perfScrim').classList.contains('hidden')) return;
+  $('#perfModes').innerHTML = PMODES.map(([k, n, t]) => `<button type="button" data-m="${k}" aria-pressed="${pw.mode === k}" ${pw.via && avail.includes(k) ? '' : 'disabled'}><b>${n}</b><small>${t}</small></button>`).join('');
+  $('#perfModeNote').textContent = !pw.via ? "This PC doesn't offer power modes to Linux." : pw.via === 'governor' ? 'Set with the CPU speed setting (this PC has no power-profiles service).' : '';
+  $('#perfModes').querySelectorAll('[data-m]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { await adminPost('/api/perf/power', { mode: b.dataset.m }); toast(`${PMODES.find(m => m[0] === b.dataset.m)[1]} mode on`); } catch (e) { toast(e.message); }
+    loadPerf();
+  });
+  const apps = d.apps || [], top = Math.max(5, ...apps.map(a => a.cpu));
+  $('#perfApps').innerHTML = apps.length ? apps.map(a => `<div class="papp" title="${esc(a.name)}: ${a.n} process${a.n === 1 ? '' : 'es'}">
+      <span class="n">${esc(a.name)}</span><span class="bar"><i style="width:${Math.min(100, a.cpu / top * 100)}%"></i></span>
+      <span class="m">${a.cpu.toFixed(a.cpu < 10 ? 1 : 0)}% · ${fmtBytes(a.mem)}${a.gpu ? ' · GPU ' + fmtBytes(a.gpu) : ''}</span></div>`).join('')
+    : '<div class="note">Nothing much running.</div>';
+  $('#perfWhen').textContent = `CPU % of all ${d.cpus} cores · memory · live`;
+}
+async function perfPreview(){
+  const box = $('#perfClean'); box.innerHTML = '<div class="note">Looking…</div>';
+  let r; try { r = await adminPost('/api/perf/cleanup-preview', {}); } catch (e) { box.innerHTML = `<div class="note">${esc(e.message)}</div>`; return; }
+  const rows = [['Old app versions left by updates', fmtBytes(r.docker || 0)], ['Saved installer files', fmtBytes(r.aptCache || 0)],
+    ['Packages nothing uses any more', r.unusedPackages ? `${r.unusedPackages} (${esc((r.packageNames || '').split(' ').slice(0, 3).join(', '))}${r.unusedPackages > 3 ? '…' : ''})` : 'none'],
+    ['System logs (keeps the last 2 weeks)', `${fmtBytes(r.logsTotal || 0)} now`]];
+  const sum = (r.docker || 0) + (r.aptCache || 0);
+  box.innerHTML = `<div class="pclean">${rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+    <button type="button" class="primary" id="perfGo" style="margin-top:10px">Clean up${sum ? ' about ' + fmtBytes(sum) + ' (plus old logs)' : ''}</button>`;
+  $('#perfGo').onclick = async () => {
+    const b = $('#perfGo'); b.disabled = true; b.textContent = 'Cleaning up… (can take a minute)';
+    try { const x = await adminPost('/api/perf/cleanup', {}); box.innerHTML = `<div class="note">✓ Done. Freed ${fmtBytes(x.freed || 0)}.</div>`; loadSystem(); }
+    catch (e) { b.disabled = false; b.textContent = 'Try again'; toast(e.message); }
+  };
+}
+function openPerf(){
+  $('#perfScrim').classList.remove('hidden'); $('#perfClose').focus();
+  $('#perfClean').innerHTML = '<button type="button" class="mini" id="perfCheck">See what can be cleared</button>';
+  $('#perfCheck').onclick = perfPreview;
+  loadPerf(); clearInterval(perfTimer); perfTimer = setInterval(() => { if (!document.hidden) loadPerf(); }, 5000);
+}
+function closePerf(){ $('#perfScrim').classList.add('hidden'); clearInterval(perfTimer); }
+$('#perfOpen').addEventListener('click', openPerf);
+$('#perfClose').addEventListener('click', closePerf);
+$('#perfScrim').addEventListener('click', (e) => { if (e.target.id === 'perfScrim') closePerf(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#perfScrim').classList.contains('hidden')) closePerf(); });
+loadPerf();
 
 /* ---------- search across everything ---------- */
 let searchT, searchSeq = 0;

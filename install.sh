@@ -359,7 +359,7 @@ UNIT
 sudo systemctl daemon-reload && sudo systemctl enable --now argus-health.timer >>"$LOG" 2>&1 && sudo systemctl start argus-health.service >>"$LOG" 2>&1 || true
 
 # ---------- Iris: checks your home network every 5 minutes ----------
-sudo apt-get install -y -qq arp-scan iputils-tracepath iputils-ping iw >>"$LOG" 2>&1 || sudo apt-get install -y -qq arp-scan iputils-ping iw >>"$LOG" 2>&1 || true
+sudo apt-get install -y -qq arp-scan iputils-tracepath iputils-ping iw avahi-utils >>"$LOG" 2>&1 || sudo apt-get install -y -qq arp-scan iputils-ping iw >>"$LOG" 2>&1 || true
 sudo install -m 755 "$DEST/tools/iris-scan.py" /usr/local/bin/iris-scan
 sudo tee /etc/systemd/system/iris-scan.service >/dev/null <<'UNIT'
 [Unit]
@@ -380,6 +380,14 @@ WantedBy=timers.target
 UNIT
 sudo systemctl daemon-reload && sudo systemctl enable --now iris-scan.timer >>"$LOG" 2>&1
 sudo systemctl start iris-scan.service >>"$LOG" 2>&1 || true
+
+# ---------- 8d. Performance: power mode and clean-up from Olympus ----------
+sudo apt-get install -y -qq power-profiles-daemon >>"$LOG" 2>&1 || true
+sudo install -m 755 "$DEST/tools/mytheon-perf.sh" /usr/local/bin/mytheon-perf
+PERF=/usr/local/bin/mytheon-perf
+echo "$USER ALL=(root) NOPASSWD: $PERF power-set *, $PERF cleanup-preview, $PERF cleanup" | sudo tee /tmp/mytheon-perf.sudoers >/dev/null
+sudo visudo -cf /tmp/mytheon-perf.sudoers >/dev/null && sudo install -m 440 /tmp/mytheon-perf.sudoers /etc/sudoers.d/mytheon-perf
+sudo rm -f /tmp/mytheon-perf.sudoers
 
 # ---------- 8a. the extras you picked ----------
 for a in "${EXTRA[@]}"; do

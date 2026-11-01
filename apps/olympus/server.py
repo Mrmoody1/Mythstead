@@ -1127,6 +1127,114 @@ def iris_check(state):
         state["lossy"] = 0
 
 
+# ---------- Performance: power mode, what's using the PC, clean-up ----------
+PERF_TOOL = os.environ.get("PERF_TOOL", "/usr/local/bin/mytheon-perf")
+FRIENDLY = [("jellyfin", "Phantasos (Jellyfin)"), ("ffmpeg", "Video conversion (Jellyfin)"), ("navidrome", "Apollo (Navidrome)"),
+            ("AdGuardHome", "Aegis (AdGuard)"), ("tailscaled", "Tailscale"), ("ollama", "AI models (Ollama)"),
+            ("dockerd", "Docker"), ("containerd", "Docker"), ("restic", "Backup (running now)"), ("rclone", "Backup upload (Koofr)"),
+            ("Xorg", "Desktop"), ("cinnamon", "Desktop"), ("gnome-shell", "Desktop"), ("Xwayland", "Desktop"), ("pipewire", "Sound"),
+            ("firefox", "Firefox"), ("chrome", "Chrome"), ("chromium", "Chromium"), ("steam", "Steam"), ("discord", "Discord"),
+            ("code", "VS Code"), ("python3", None), ("node", None)]
+CONTAINER_NAMES = [("cerberus", "Cerberus (passwords)"), ("chrysos", "Chrysos (money)"), ("plutus", "Plutus (money)"),
+                   ("immich", "Mnemosyne (photos)"), ("mnemosyne", "Mnemosyne (photos)"), ("clio", "Clio (books)"),
+                   ("athena", "Athena (documents)"), ("hermes", "Hermes (drive)"), ("hestia", "Hestia (smart home)"),
+                   ("odysseus", "Odysseus (AI)"), ("ntfy", "Phone alerts (ntfy)")]
+_perf = {"t": 0, "v": None}
+
+
+def _containers():
+    try:
+        out = subprocess.run(["docker", "ps", "--no-trunc", "--format", "{{.ID}} {{.Names}}"], capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return {}
+    return dict(line.split(" ", 1) for line in out.splitlines() if " " in line)
+
+
+def _proc_name(pid, comm, cmdline, cgroup, containers):
+    m = re.search(r"([0-9a-f]{64})", cgroup)
+    if m and m.group(1) in containers:
+        cname = containers[m.group(1)]
+        for pre, nice in CONTAINER_NAMES:
+            if cname.startswith(pre) or pre in cname:
+                return nice
+        return cname
+    for key, nice in FRIENDLY:
+        if comm.startswith(key):
+            if nice:
+                return nice
+            for part in cmdline:                       # a Python or Node app: name it after its folder
+                if part.endswith((".py", ".js")):
+                    folder = os.path.basename(os.path.dirname(part)).lower()
+                    return {"apollo": "Apollo", "theia": "Phantasos", "phantasos": "Phantasos", "olympus": "Olympus",
+                            "chrysos": "Chrysos sync", "plutus": "Plutus sync"}.get(folder, folder.title() or comm)
+            return comm
+    return comm
+
+
+def _ticks():
+    out = {}
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            with open(f"/proc/{d}/stat") as f:
+                st = f.read()
+            comm = st[st.index("(") + 1:st.rindex(")")]
+            rest = st[st.rindex(")") + 2:].split()
+            out[int(d)] = (comm, int(rest[11]) + int(rest[12]), int(rest[21]))   # name, CPU ticks, resident pages
+        except (OSError, ValueError, IndexError):
+            continue
+    return out
+
+
+def top_apps():
+    """What's using the PC right now, grouped into apps with friendly names (a 1-second sample)."""
+    if _perf["v"] and time.time() - _perf["t"] < 4:
+        return _perf["v"]
+    hz, page, cpus = os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE"), os.cpu_count() or 1
+    a = _ticks(); t0 = time.time(); time.sleep(1); b = _ticks(); dt = time.time() - t0
+    containers = _containers()
+    gpu_mem = {}
+    if shutil.which("nvidia-smi"):
+        try:
+            out = subprocess.run(["nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=3).stdout
+            for line in out.splitlines():
+                pid, mem = [x.strip() for x in line.split(",")]
+                gpu_mem[int(pid)] = int(mem) * 1048576
+        except Exception:
+            pass
+    groups = {}
+    for pid, (comm, ticks, rss) in b.items():
+        cpu = max(0, ticks - a.get(pid, (comm, ticks, rss))[1]) / hz / dt / cpus * 100
+        try:
+            cmdline = open(f"/proc/{pid}/cmdline").read().split("\0")
+            cgroup = open(f"/proc/{pid}/cgroup").read()
+        except OSError:
+            cmdline, cgroup = [], ""
+        if not cmdline or not cmdline[0]:
+            continue                                   # kernel threads
+        name = _proc_name(pid, comm, cmdline, cgroup, containers)
+        g = groups.setdefault(name, {"name": name, "cpu": 0.0, "mem": 0, "gpu": 0, "n": 0})
+        g["cpu"] += cpu; g["mem"] += rss * page; g["gpu"] += gpu_mem.get(pid, 0); g["n"] += 1
+    apps = sorted((g for g in groups.values() if g["cpu"] >= 0.2 or g["mem"] >= 50e6 or g["gpu"]),   # skip tiny background bits
+                  key=lambda g: (g["cpu"], g["mem"]), reverse=True)
+    for g in apps:
+        g["cpu"] = round(g["cpu"], 1)
+    _perf["v"], _perf["t"] = {"apps": apps[:12], "byMemory": sorted(groups.values(), key=lambda g: g["mem"], reverse=True)[:5], "cpus": cpus}, time.time()
+    return _perf["v"]
+
+
+def perf_tool(*args, timeout=120):
+    cmd = [PERF_TOOL, *args] if args[0] == "power-get" or os.environ.get("PERF_TOOL_NO_SUDO") else ["sudo", "-n", PERF_TOOL, *args]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    if r.returncode != 0 and ("password is required" in r.stderr or "not allowed" in r.stderr):
+        raise RestoreNotSetUp()
+    try:
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"error": (r.stderr or r.stdout).strip()[:200] or "no answer"}
+
+
 # ---------- web server ----------
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
@@ -1169,6 +1277,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     return self._json(json.load(f))
             except (OSError, ValueError):
                 return self._json({})
+        if self.path == "/api/perf":
+            try:
+                power = perf_tool("power-get", timeout=10) if os.path.exists(PERF_TOOL) else {"via": None}
+            except Exception:
+                power = {"via": None}
+            return self._json({"power": power, **top_apps()})
         if self.path == "/api/iris":
             return self._json(iris_summary())
         if self.path == "/api/health":
@@ -1286,6 +1400,27 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 with open(LAYOUT_FILE, "w") as f:
                     json.dump({"tiles": tiles}, f)
                 return self._json({"ok": True})
+            except Exception as e:
+                return self._json({"ok": False, "error": str(e)[:200]})
+        if self.path in ("/api/perf/power", "/api/perf/cleanup-preview", "/api/perf/cleanup"):
+            if not self._drop_allowed():
+                return
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                if self.path == "/api/perf/power":
+                    mode = str(body.get("mode", ""))
+                    if mode not in ("power-saver", "balanced", "performance"):
+                        raise ValueError("That isn't a power mode")
+                    r = perf_tool("power-set", mode, timeout=20)
+                elif self.path == "/api/perf/cleanup-preview":
+                    r = perf_tool("cleanup-preview", timeout=60)
+                else:
+                    r = perf_tool("cleanup", timeout=600)
+                if r.get("error"):
+                    raise ValueError(r["error"])
+                return self._json({"ok": True, **r})
+            except RestoreNotSetUp:
+                return self._json({"ok": False, "setup": True, "error": "Performance controls aren't switched on yet"})
             except Exception as e:
                 return self._json({"ok": False, "error": str(e)[:200]})
         if self.path in ("/api/iris/speedtest", "/api/iris/name"):

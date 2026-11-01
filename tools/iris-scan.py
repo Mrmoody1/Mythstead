@@ -132,6 +132,176 @@ def devices(dev):
     return sorted(found.values(), key=lambda d: tuple(int(x) for x in d["ip"].split(".")))
 
 
+# ---------- what each device is: phone, laptop, TV… (from the clues devices give away) ----------
+import socket as _sock, struct as _struct
+from concurrent.futures import ThreadPoolExecutor
+
+KINDS = ("router", "phone", "tablet", "laptop", "computer", "tv", "speaker", "smart", "printer", "console", "network", "unknown")
+
+
+def mdns():
+    """Names, services and models that devices announce on the network (iPhones, Macs, Chromecasts, printers…)."""
+    by_ip = {}
+    out = run(["avahi-browse", "-a", "-p", "-r", "-t"], timeout=12)
+    for line in out.splitlines():
+        p = line.split(";")
+        if len(p) < 10 or p[0] != "=" or p[2] != "IPv4":
+            continue
+        name, stype, host, ip = p[3], p[4], p[6], p[7]
+        txt = dict(re.findall(r'"([^"=]+)=([^"]*)"', ";".join(p[9:])))
+        d = by_ip.setdefault(ip, {"services": set(), "names": [], "host": "", "txt": {}})
+        d["services"].add(stype)
+        d["host"] = d["host"] or host.replace(".local", "")
+        n = name.replace("\\032", " ").replace("\\.", ".")
+        if n and n not in d["names"]:
+            d["names"].append((stype, n))
+        d["txt"].update(txt)
+    return by_ip
+
+
+def netbios(ip):
+    """A Windows PC's own computer name (it answers a NetBIOS name query)."""
+    q = _struct.pack(">HHHHHH", random.randint(0, 65535), 0, 1, 0, 0, 0) + b"\x20" + b"CK" + b"A" * 30 + b"\x00" + _struct.pack(">HH", 0x21, 1)
+    s = _sock.socket(_sock.AF_INET, _sock.SOCK_DGRAM); s.settimeout(0.6)
+    try:
+        s.sendto(q, (ip, 137)); data = s.recv(1024)
+        n = data[56]
+        for i in range(n):
+            e = data[57 + i * 18: 57 + i * 18 + 18]
+            if e[15] == 0x00 and not (e[16] & 0x80):          # the machine's own (unique) name
+                return e[:15].decode(errors="replace").strip()
+    except Exception:
+        return ""
+    finally:
+        s.close()
+    return ""
+
+
+PORTS = {62078: "iphone-sync", 8009: "cast", 8008: "cast", 445: "windows", 22: "ssh", 631: "print", 9100: "print", 1400: "sonos", 7000: "airplay"}
+
+
+def open_ports(ip):
+    found = []
+    for port in PORTS:
+        s = _sock.socket(); s.settimeout(0.3)
+        try:
+            if s.connect_ex((ip, port)) == 0:
+                found.append(PORTS[port])
+        except Exception:
+            pass
+        finally:
+            s.close()
+    return found
+
+
+VENDOR_KINDS = [
+    (r"apple", "apple"), (r"sonos", "speaker"), (r"roku", "tv"), (r"(lg electronics|tcl|hisense|vizio|panasonic|sharp|philips tv|tp vision)", "tv"),
+    (r"sony interactive|nintendo", "console"), (r"(espressif|tuya|shelly|sonoff|itead|signify|philips lighting|lifx|wiz |ring |hive|nest labs|tado|meross|govee)", "smart"),
+    (r"amazon", "speaker"), (r"google", "speaker"), (r"(hewlett|hp inc|epson|brother|canon|xerox|kyocera|lexmark)", "printer"),
+    (r"raspberry", "computer"), (r"(intel|azurewave|liteon|lite-on|hon hai|cloud network|chicony)", "laptop"),
+    (r"(micro-star|asustek|gigabyte|asrock|dell|lenovo|realtek|framework|acer)", "computer"),
+    (r"(xiaomi|oneplus|oppo|vivo|huawei device|motorola|hmd global|nokia|fairphone|realme|honor)", "phone"),
+    (r"samsung", "samsung"), (r"(tp-link|netgear|ubiquiti|huawei tech|zte|sagemcom|arcadyan|technicolor|askey|sercomm|linksys|eero|mikrotik|d-link)", "network"),
+    (r"microsoft", "computer"), (r"private address", "mobile"),
+]
+HOST_KINDS = [(r"iphone", "phone"), (r"ipad", "tablet"), (r"macbook", "laptop"), (r"(imac|mac-?mini|mac-?pro|mac-?studio)", "computer"),
+              (r"(android|galaxy|pixel|oneplus|redmi|xiaomi|moto|sm-[a-z])", "phone"), (r"^laptop-", "laptop"), (r"^desktop-", "computer"),
+              (r"(echo|alexa)", "speaker"), (r"(chromecast|googletv|google-tv|lgwebos|webos|samsung-?tv|bravia|roku|firetv|fire-tv|appletv|apple-tv|android-?tv|shield)", "tv"),
+              (r"(playstation|ps4|ps5|xbox|nintendo|switch)", "console"), (r"(printer|officejet|deskjet|laserjet|envy|epson|brother|canon)", "printer"),
+              (r"raspberrypi", "computer"), (r"(nest|homepod|sonos|google-home|googlehome)", "speaker"), (r"(hue|shelly|tasmota|esp[-_]|tuya|plug|bulb|kasa)", "smart")]
+MAKER_GUESS = [(r"amazon", "Amazon Echo or Fire TV"), (r"google", "Google Nest or Chromecast"), (r"espressif|tuya|shelly|sonoff|itead|meross", "Smart plug, light or switch"),
+               (r"signify|philips lighting", "Philips Hue"), (r"nintendo", "Nintendo Switch"), (r"sony interactive", "PlayStation"), (r"raspberry", "Raspberry Pi"),
+               (r"micro-star", "MSI computer"), (r"microsoft", "Microsoft device (Xbox or Surface)"), (r"^apple", "Apple device"), (r"sonos", "Sonos speaker"),
+               (r"roku", "Roku"), (r"ring ", "Ring doorbell or camera"), (r"nest labs", "Nest thermostat or camera"), (r"tp-link", "TP-Link device (extender, plug or camera)")]
+LABEL = {"router": "Router", "phone": "Phone", "tablet": "Tablet", "laptop": "Laptop", "computer": "Computer", "tv": "TV or streaming stick",
+         "speaker": "Speaker", "smart": "Smart home device", "printer": "Printer", "console": "Games console", "network": "Network device", "unknown": "Unknown"}
+
+
+def nice_name(n):
+    n = re.sub(r"\.(local|lan|home)$", "", n or "").replace("_", " ")
+    n = re.sub(r"^([A-Za-z]+)s-(iPhone|iPad|MacBook[- A-Za-z]*|Mac|Galaxy|Pixel|Phone|Laptop)", r"\1's \2", n)
+    return n.replace("-", " ").strip()
+
+
+def classify(d, gw, md, nb, ports):
+    """(kind, suggested name, how we know)"""
+    how, name = [], ""
+    vend = (d.get("vendor") or "").lower()
+    if d["ip"] == gw:
+        return "router", "Your router", ["it's the way out to the internet"]
+    txt, svc = md.get("txt", {}), md.get("services", set())
+    host = md.get("host") or nb or d.get("name") or ""
+    # names devices give themselves
+    for stype, n in md.get("names", []):
+        if stype in ("_googlecast._tcp",) and txt.get("fn"):
+            name = txt["fn"]; break
+        if stype in ("_airplay._tcp", "_raop._tcp", "_companion-link._tcp", "_device-info._tcp", "_ipp._tcp", "_printer._tcp", "_spotify-connect._tcp", "_sonos._tcp"):
+            name = nice_name(re.sub(r"^[0-9A-F]{12}@", "", n)); break
+    if not name:
+        name = nice_name(host)
+    if name:
+        how.append("it announces its name")
+    model = (txt.get("md") or txt.get("model") or txt.get("rpMd") or "")
+    kind = None
+    # what the device says it is
+    if model:
+        m = model.lower(); how.append(f"it reports its model ({model})")
+        kind = ("phone" if "iphone" in m else "tablet" if "ipad" in m else "laptop" if "macbook" in m else "computer" if re.search(r"imac|macmini|macpro|mac\d|macstudio", m)
+                else "tv" if re.search(r"chromecast|google tv|appletv|shield|tv", m) else "speaker" if re.search(r"nest|home|homepod|audio|sonos|one|era", m) else None)
+    if not kind and svc:
+        if svc & {"_ipp._tcp", "_printer._tcp", "_pdl-datastream._tcp", "_ipps._tcp"}: kind = "printer"
+        elif "_amzn-wplay._tcp" in svc or "_androidtvremote2._tcp" in svc: kind = "tv"
+        elif "_googlecast._tcp" in svc: kind = "tv" if "chromecast" in host.lower() or "tv" in host.lower() else "speaker"
+        elif svc & {"_hap._tcp", "_matter._tcp", "_matterc._udp", "_hue._tcp"}: kind = "smart"
+        elif svc & {"_sonos._tcp", "_spotify-connect._tcp"}: kind = "speaker"
+        elif "_companion-link._tcp" in svc: kind = "phone"
+        elif svc & {"_workstation._tcp", "_ssh._tcp", "_sftp-ssh._tcp", "_smb._tcp", "_rdp._tcp"}: kind = "computer"
+        if kind: how.append("the services it offers")
+    if not kind and host:
+        for pat, k in HOST_KINDS:
+            if re.search(pat, host.lower()):
+                kind = k; how.append("its name"); break
+    if not kind and ports:
+        kind = ("phone" if "iphone-sync" in ports else "printer" if "print" in ports else "speaker" if "sonos" in ports
+                else "tv" if "cast" in ports else "computer" if ({"windows", "ssh", "airplay"} & set(ports)) else None)
+        if kind: how.append("the services it offers")
+    if nb and not kind:
+        kind = "computer"; how.append("it answers as a Windows PC")
+    if not kind:
+        for pat, k in VENDOR_KINDS:
+            if re.search(pat, vend):
+                kind = {"apple": "phone", "samsung": "phone", "mobile": "phone"}.get(k, k)
+                how.append("its maker" if k not in ("mobile",) else "it hides its hardware address, which phones and laptops do")
+                break
+    kind = kind or "unknown"
+    if not name:
+        for pat, guess in MAKER_GUESS:
+            if re.search(pat, vend):
+                name = guess; break
+        else:
+            maker = re.split(r"[,(]| (inc|co|corp|corporation|ltd|limited|llc|gmbh|technologies|technology|electronics|intl|international|foundation)\b", d.get("vendor") or "", flags=re.I)[0].strip()
+            if maker and not maker.lower().startswith(("private address", "unknown")):
+                name = f"{maker} {LABEL[kind].split(' or ')[0].lower()}" if kind != "unknown" else maker
+    return kind, name, how
+
+
+def identify(devs, gw, cache):
+    """Adds kind / guess / how to each device; the slow checks are remembered for 6 hours per device."""
+    md = mdns()
+    todo = [d for d in devs if not (cache.get(d["mac"], {}).get("ip") == d["ip"] and time.time() - cache[d["mac"]].get("at", 0) < 6 * 3600)]
+    with ThreadPoolExecutor(16) as ex:
+        nbs = dict(zip([d["mac"] for d in todo], ex.map(lambda d: netbios(d["ip"]), todo)))
+        prts = dict(zip([d["mac"] for d in todo], ex.map(lambda d: open_ports(d["ip"]), todo)))
+    for d in devs:
+        c = cache.get(d["mac"]) if d not in todo else None
+        nb, ports = (c["nb"], c["ports"]) if c else (nbs.get(d["mac"], ""), prts.get(d["mac"], []))
+        kind, guess, how = classify(d, gw, md.get(d["ip"], {}), nb, ports)
+        d.update(kind=kind, guess=guess, how=how)
+        if not c:
+            cache[d["mac"]] = {"ip": d["ip"], "at": time.time(), "nb": nb, "ports": ports}
+    return devs
+
+
 def main():
     os.makedirs(os.path.join(OUT, "history"), exist_ok=True)
     os.chmod(OUT, 0o755)
@@ -150,6 +320,10 @@ def main():
     now["internet"] = a if (a["loss"] <= b["loss"]) else b          # the better of two, so one site's hiccup isn't "the internet"
     now["dns"] = dns_ms()
     now["devices"] = devices(dev) if "--no-devices" not in sys.argv else []
+    try:
+        identify(now["devices"], gw, cache.setdefault("ident", {}))
+    except Exception as e:
+        print("identify:", e, file=sys.stderr)
     with open(cache_f, "w") as f:
         json.dump(cache, f)
     with open(os.path.join(OUT, "now.json.tmp"), "w") as f:
