@@ -800,7 +800,7 @@ footer button{color:var(--muted);text-decoration:underline}
       </aside>
     </div>
 
-    <footer><span>Mytheon 0.1 · Olympus · <span id="where"></span></span><button id="logout">Sign out of Olympus</button></footer>
+    <footer><span><span id="ver">Mytheon</span> · Olympus · <span id="where"></span></span><button id="logout">Sign out of Olympus</button></footer>
   </div>
 </div>
 
@@ -2555,6 +2555,7 @@ $('#talosRun').addEventListener('click', async () => {
 });
 loadTalos(); setInterval(() => { if (!document.hidden) loadTalos(); }, 120000);
 
+{ const M = window.MYTHEON || {}; $('#ver').textContent = (M.product || 'Mytheon') + (M.version ? ' ' + M.version : ''); }
 /* ---------- search across everything ---------- */
 let searchT, searchSeq = 0;
 $('#q').addEventListener('input', (e) => { clearTimeout(searchT); searchT = setTimeout(() => runSearch(e.target.value.trim()), 250); });

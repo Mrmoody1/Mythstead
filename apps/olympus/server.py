@@ -1645,7 +1645,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             # Loaded by the page before anything else: which apps exist and where they live.
             cfg = {"apps": APPS, "local": {k: int(u.rsplit(":", 1)[1]) for k, u in URLS.items() if u.rsplit(":", 1)[-1].isdigit()},
                    "ts": TS_PORTS, "tsHost": ts_host(), "odysseusInfo": ODYSSEUS_INFO, "media": MEDIA,
-                   "account": os.environ.get("ACCOUNT_USER", ""), "backups": os.path.exists(BACKUP_STATUS)}
+                   "account": os.environ.get("ACCOUNT_USER", ""), "backups": os.path.exists(BACKUP_STATUS),
+                   "product": os.environ.get("PRODUCT_NAME", "Mytheon"), "version": os.environ.get("MYTHEON_VERSION", "")}
             body = ("window.MYTHEON = " + json.dumps(cfg) + ";").encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/javascript")
