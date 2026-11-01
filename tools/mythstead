@@ -107,6 +107,7 @@ case "${1:-help}" in
     [ -f "$NEW/install.sh" ] || { echo "That zip doesn't look like a Mythstead download."; exit 1; }
     echo "Updating to $(grep -oP '^MYTHSTEAD_VERSION="\K[^"]+' "$NEW/mythstead.conf"). Your settings and data are kept."
     bash "$NEW/install.sh"; rm -rf "$T" ;;
+  uninstall) exec bash "$DEST/tools/uninstall.sh" "${@:2}" ;;
   logs) journalctl -u "${2:-olympus}" -n 40 --no-pager 2>/dev/null || sudo docker logs --tail 40 "${2:-}" ;;
   help|*)
     cat <<EOF
@@ -123,6 +124,7 @@ ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
   mythstead add             add photos, books, ad blocking, documents, your own Drive or smart home
   mythstead hestia-connect  show your lights and plugs in ${HOME_NAME} (after: mythstead add hestia)
   mythstead aegis-switch    let Aegis switch itself on and off for your phone (after: mythstead add aegis)
+  mythstead uninstall     remove Mythstead (keeps your media, backups and app data; add --everything to delete app data)
   mythstead update-apps     what app updates are ready  (also: update-apps all); ${HOME_NAME} › Settings does this too
   mythstead add-workspace   show your own AI workspace (like Odysseus) in ${HOME_NAME}
   mythstead cerberus-lock   close ${PASSWORDS_NAME} sign-ups once your account exists
