@@ -24,6 +24,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import threading
 import time
@@ -408,6 +409,7 @@ def watcher():
     disk_warned = 0
     reminded = {}
     health_state = {"seen": {}, "sent": {}}
+    iris_watch = {}
     while True:
         try:
             chrysos_reminder(reminded)
@@ -429,6 +431,10 @@ def watcher():
                 notify("Storage nearly full", f"Only {du.free / 1e9:.0f} GB left for your media.", "floppy_disk", "high")
         except Exception:
             pass
+        try:
+            iris_check(iris_watch)
+        except Exception as e:
+            print("iris check:", e, flush=True)
         try:
             health_check(health_state)
         except Exception as e:
@@ -925,6 +931,202 @@ def updater(*args, timeout=600):
     return r
 
 
+# ---------- Iris: your home network (iris-scan checks it every 5 minutes as root; speed tests run here) ----------
+IRIS_DIR = os.environ.get("IRIS_DIR", "/var/lib/iris")
+IRIS_STATE = os.path.expanduser(os.environ.get("IRIS_STATE", "~/.mytheon/iris.json"))
+SPEED_EVERY = int(os.environ.get("IRIS_SPEED_HOURS", "6")) * 3600
+SPEED_URL = os.environ.get("IRIS_SPEED_URL", "https://speed.cloudflare.com").rstrip("/")
+_iris_lock = threading.Lock()
+_speed = {"running": False}
+
+
+def iris_state():
+    try:
+        with open(IRIS_STATE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {"devices": {}, "speed": []}
+
+
+def iris_save(st):
+    os.makedirs(os.path.dirname(IRIS_STATE), exist_ok=True)
+    with open(IRIS_STATE + ".tmp", "w") as f:
+        json.dump(st, f)
+    os.replace(IRIS_STATE + ".tmp", IRIS_STATE)
+
+
+def iris_now():
+    try:
+        with open(os.path.join(IRIS_DIR, "now.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def iris_history(hours=24):
+    since, out = time.time() - hours * 3600, []
+    for f in sorted(glob.glob(os.path.join(IRIS_DIR, "history", "*.jsonl")))[-2:]:
+        try:
+            for line in open(f):
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                if d.get("at", 0) >= since:
+                    out.append(d)
+        except OSError:
+            pass
+    return out
+
+
+def speed_test():
+    """Download and upload speed in Mb/s, measured against Cloudflare's speed test (about 120 MB)."""
+    def down(_):
+        req = urllib.request.Request(SPEED_URL + "/__down?bytes=25000000", headers={"User-Agent": "Olympus-Iris"})
+        n = 0
+        with urllib.request.urlopen(req, timeout=60) as r:
+            while True:
+                b = r.read(262144)
+                if not b:
+                    return n
+                n += len(b)
+
+    def up(_):
+        data = os.urandom(10_000_000)
+        req = urllib.request.Request(SPEED_URL + "/__up", data=data, method="POST", headers={"User-Agent": "Olympus-Iris", "Content-Type": "application/octet-stream"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            r.read()
+        return len(data)
+
+    from concurrent.futures import ThreadPoolExecutor
+    res = {"at": time.time()}
+    for kind, fn, streams in (("down", down, 4), ("up", up, 2)):
+        t = time.time()
+        try:
+            with ThreadPoolExecutor(streams) as ex:
+                total = sum(ex.map(fn, range(streams)))
+            res[kind] = round(total * 8 / (time.time() - t) / 1e6, 1)
+        except Exception as e:
+            res[kind] = None
+            res["error"] = str(e)[:120]
+    return res
+
+
+def run_speed_test():
+    if _speed["running"]:
+        return
+    _speed["running"] = True
+    try:
+        r = speed_test()
+        with _iris_lock:
+            st = iris_state()
+            st["speed"] = (st.get("speed", []) + [r])[-120:]
+            iris_save(st)
+    finally:
+        _speed["running"] = False
+
+
+def speed_loop():
+    time.sleep(600)
+    while True:
+        last = (iris_state().get("speed") or [{}])[-1].get("at", 0)
+        if time.time() - last >= SPEED_EVERY:
+            run_speed_test()
+        time.sleep(300)
+
+
+def _median(vals):
+    v = sorted(x for x in vals if x is not None)
+    return v[len(v) // 2] if v else None
+
+
+def iris_verdict(now, hist, speeds):
+    """Where any slowness is coming from, in plain words."""
+    if not now:
+        return {"level": "unknown", "title": "Not checked yet", "detail": "Iris checks your network every 5 minutes. The first check is on its way."}
+    wifi = (now.get("link") or {}).get("wifi")
+    r, p, i, d = now.get("router") or {}, now.get("provider") or {}, now.get("internet") or {}, now.get("dns")
+    med = lambda key: _median([(h.get(key) or {}).get("ms") for h in hist])
+    if r.get("loss", 0) >= 100:
+        return {"level": "bad", "where": "router", "title": "This PC can't reach your router",
+                "detail": "Check the cable or Wi-Fi on this PC, and that the router is switched on."}
+    if i.get("loss", 0) >= 100:
+        where = "provider" if p and p.get("loss", 0) >= 100 else "internet"
+        return {"level": "bad", "where": where, "title": "The internet is down",
+                "detail": "Your router answers, but nothing past it does. It's your provider's side: check their status page, or restart the router."}
+    if r.get("loss", 0) >= 5 or (r.get("ms") or 0) > (40 if wifi else 15):
+        return {"level": "warn", "where": "router", "title": "The slowdown is inside your home",
+                "detail": "Between this PC and your router" + (" (it's on Wi-Fi: try moving closer, or a cable)." if wifi else ". Try another cable or router port, or restart the router.")}
+    pm, im = med("provider"), med("internet")
+    if p and (p.get("loss", 0) >= 5 or (p.get("ms") and pm and p["ms"] > max(3 * pm, pm + 30))):
+        return {"level": "warn", "where": "provider", "title": "The slowdown is at your provider",
+                "detail": f"Your home network is fine. The link from your router to your provider is {'losing packets' if p.get('loss', 0) >= 5 else 'much slower than usual'}. If it lasts, contact your provider."}
+    if i.get("loss", 0) >= 5 or (i.get("ms") and im and i["ms"] > max(3 * im, im + 40)):
+        return {"level": "warn", "where": "internet", "title": "The slowdown is out on the internet",
+                "detail": "Your home and your provider look fine. It's further out, so it often clears by itself."}
+    if d is not None and d > 500:
+        return {"level": "warn", "where": "dns", "title": "Looking up websites is slow",
+                "detail": f"Finding a website's address took {d} ms (normally under 100). If Aegis is on, check it's running; otherwise it's your provider's lookups."}
+    sp = [s for s in speeds if s.get("down")]
+    if len(sp) >= 4 and sp[-1]["down"] < 0.5 * _median([s["down"] for s in sp[-28:]]):
+        return {"level": "warn", "where": "internet", "title": "Speed is lower than usual",
+                "detail": f"The last test got {sp[-1]['down']:.0f} Mb/s, about half your usual. Something on your network may be using it, or your provider is busy."}
+    return {"level": "good", "title": "Everything looks normal", "detail": "Your home network, your provider and the internet are all responding as usual."}
+
+
+def iris_summary():
+    now, hist = iris_now(), iris_history(24)
+    st = iris_state()
+    names = st.get("devices", {})
+    me = None
+    try:
+        me = socket.gethostbyname(socket.gethostname())
+    except Exception:
+        pass
+    devs = []
+    for d in (now or {}).get("devices", []):
+        known = names.get(d["mac"], {})
+        devs.append({**d, "label": known.get("name") or "", "new": known.get("known") is False, "first": known.get("first")})
+    return {"now": now, "history": hist, "speed": st.get("speed", [])[-60:], "speedRunning": _speed["running"],
+            "devices": devs, "verdict": iris_verdict(now, hist, st.get("speed", [])), "speedEveryHours": SPEED_EVERY // 3600}
+
+
+def iris_check(state):
+    """Run from the watcher: new devices, outages and packet loss, each time iris-scan has written a fresh check."""
+    now = iris_now()
+    if not now or now.get("at") == state.get("last"):
+        return
+    state["last"] = now["at"]
+    # new devices (the first time Iris runs, everything already there is taken as known)
+    with _iris_lock:
+        st = iris_state(); devs = st.setdefault("devices", {})
+        first_run = not st.get("baseline")
+        for d in now.get("devices", []):
+            if d["mac"] not in devs:
+                devs[d["mac"]] = {"first": now["at"], "known": True if first_run else False, "name": ""}
+                if not first_run:
+                    who = d.get("name") or d.get("vendor") or "Unknown maker"
+                    notify("New device on your network", f"{who} at {d['ip']}. If it's yours, name it in Olympus › Iris.", "satellite", "high")
+        st["baseline"] = True
+        iris_save(st)
+    # internet down: told when it's back (while it's down, your phone can't hear the PC)
+    i = now.get("internet") or {}
+    if i.get("loss", 0) >= 100:
+        state["down"] = state.get("down") or now["at"]
+    elif state.get("down"):
+        mins = max(1, round((now["at"] - state["down"]) / 60))
+        notify("Your internet was down", f"It was out for about {mins} minute{'s' if mins != 1 else ''}, from {time.strftime('%H:%M', time.localtime(state['down']))}. It's back now.", "warning")
+        state["down"] = None
+    # dropping packets for 15 minutes
+    if 10 <= i.get("loss", 0) < 100:
+        state["lossy"] = state.get("lossy", 0) + 1
+        if state["lossy"] == 3:
+            v = iris_verdict(now, iris_history(24), [])
+            notify("Your internet is dropping packets", v.get("detail", "") or "Olympus › Iris shows where.", "warning")
+    else:
+        state["lossy"] = 0
+
+
 # ---------- web server ----------
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
@@ -967,6 +1169,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     return self._json(json.load(f))
             except (OSError, ValueError):
                 return self._json({})
+        if self.path == "/api/iris":
+            return self._json(iris_summary())
         if self.path == "/api/health":
             return self._json({"problems": [{"key": k, "title": t, "message": m} for k, t, m in health_problems()], "limits": HEALTH_LIMITS})
         if self.path == "/api/setup":
@@ -1081,6 +1285,25 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 os.makedirs(os.path.dirname(LAYOUT_FILE), exist_ok=True)
                 with open(LAYOUT_FILE, "w") as f:
                     json.dump({"tiles": tiles}, f)
+                return self._json({"ok": True})
+            except Exception as e:
+                return self._json({"ok": False, "error": str(e)[:200]})
+        if self.path in ("/api/iris/speedtest", "/api/iris/name"):
+            if not self._drop_allowed():
+                return
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                if self.path == "/api/iris/speedtest":
+                    threading.Thread(target=run_speed_test, daemon=True).start()
+                    return self._json({"ok": True})
+                mac = str(body.get("mac", "")).lower()
+                if not re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", mac):
+                    raise ValueError("That isn't a device")
+                name = str(body.get("name", "")).strip()[:40]
+                with _iris_lock:
+                    st = iris_state(); d = st.setdefault("devices", {}).setdefault(mac, {"first": time.time()})
+                    d["name"], d["known"] = name, True
+                    iris_save(st)
                 return self._json({"ok": True})
             except Exception as e:
                 return self._json({"ok": False, "error": str(e)[:200]})
@@ -1244,6 +1467,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 def main():
     threading.Thread(target=folder_sizes_loop, daemon=True).start()
     threading.Thread(target=watcher, daemon=True).start()
+    threading.Thread(target=speed_loop, daemon=True).start()
     server = http.server.ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     server.daemon_threads = True
     print(f"Olympus is up on http://localhost:{PORT}", flush=True)

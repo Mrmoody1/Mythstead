@@ -358,6 +358,29 @@ WantedBy=timers.target
 UNIT
 sudo systemctl daemon-reload && sudo systemctl enable --now argus-health.timer >>"$LOG" 2>&1 && sudo systemctl start argus-health.service >>"$LOG" 2>&1 || true
 
+# ---------- Iris: checks your home network every 5 minutes ----------
+sudo apt-get install -y -qq arp-scan iputils-tracepath iputils-ping iw >>"$LOG" 2>&1 || sudo apt-get install -y -qq arp-scan iputils-ping iw >>"$LOG" 2>&1 || true
+sudo install -m 755 "$DEST/tools/iris-scan.py" /usr/local/bin/iris-scan
+sudo tee /etc/systemd/system/iris-scan.service >/dev/null <<'UNIT'
+[Unit]
+Description=Iris: check the home network (router, provider, internet, devices)
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/iris-scan
+UNIT
+sudo tee /etc/systemd/system/iris-scan.timer >/dev/null <<'UNIT'
+[Unit]
+Description=Check the home network every 5 minutes
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target
+UNIT
+sudo systemctl daemon-reload && sudo systemctl enable --now iris-scan.timer >>"$LOG" 2>&1
+sudo systemctl start iris-scan.service >>"$LOG" 2>&1 || true
+
 # ---------- 8a. the extras you picked ----------
 for a in "${EXTRA[@]}"; do
   MYTHEON_USER="${MYTHEON_USER:-}" MYTHEON_PASS="${MYTHEON_PASS:-}" /usr/local/bin/mytheon add "$a" 2>&1 | tee -a "$LOG" \
