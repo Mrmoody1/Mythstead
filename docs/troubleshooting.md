@@ -1,0 +1,100 @@
+# Troubleshooting
+
+The quick checks first, then the common problems. Each one says what you'll see, why, and the fix.
+
+## Quick checks
+
+```bash
+mythstead status          # what's running (● running  ○ stopped), with addresses
+mythstead logs olympus    # the last 40 lines from one app: olympus, apollo, phantasos, navidrome, jellyfin…
+```
+
+In Olympus, a red dot in the sidebar means that app isn't answering. Argus, Iris and Talos explain their own problems in plain words, with the fix.
+
+---
+
+## Phones can't load any websites while Tailscale is on
+
+**Why:** Aegis (ad blocking) answers your phone's web lookups. If it can't, nothing loads.
+
+1. **Is the PC off, asleep or in Windows?** Then Aegis can't answer. Run `mythstead aegis-switch` once: from then on, Aegis steps aside by itself whenever the PC is off, and comes back when it's on.
+2. **Quick fix right now:** in the Tailscale app on your phone, turn off **Use Tailscale DNS**. Websites load again (without ad blocking).
+3. **PC is on but it still happens:** the firewall may be blocking it. Run:
+   ```bash
+   sudo ufw allow in on tailscale0 to any port 53
+   ```
+
+## YouTube still shows adverts
+
+Aegis blocks adverts by name, and YouTube serves its adverts from the same addresses as the videos, so no DNS blocker can stop them. Use Firefox with the free **uBlock Origin** add-on on your phone and computer instead. Everything else (adverts in apps and websites, trackers) Aegis still blocks.
+
+## My phone can't open the apps
+
+1. Is **Tailscale on** on the phone, signed in to the **same account** as the PC?
+2. Is the PC on? Run `tailscale status` on the PC; it should list your phone.
+3. The very first time you open each address, it can take up to a minute while Tailscale gets its security certificate. Try again.
+4. Still nothing: `sudo tailscale up` on the PC, then check https is on in the Tailscale admin page under **DNS › HTTPS Certificates**.
+
+## A film or song didn't get filed
+
+Anything Mythstead can't work out stays in the inbox, untouched.
+
+1. See what it would do: `mythstead tidy --dry-run` (films) or `mythstead music --dry-run` (music).
+2. Rename it plainly and it's picked up within 5 minutes:
+   - Films: `Film Name (2014).mkv`
+   - Shows: `Show Name S01E02.mkv`
+3. Songs with no details: run `mythstead music --connect` once to recognise them by sound.
+4. A song filed wrongly: `mythstead music --fix "path/to/song.mp3"`.
+
+## New films don't appear in Phantasos
+
+Click **Scan for new media** in Olympus. To make it happen by itself from now on, run `mythstead tidy --connect` once.
+
+## I forgot a password
+
+- **Your Mythstead account** (music, films, budget, extras): it's on your emergency kit.
+- **Cerberus master password:** it can't be reset by anyone, by design. It's on your emergency kit. Without it the vault can't be opened; restoring a backup doesn't help either.
+- **Olympus keeps asking me to sign in:** it remembers you per device and browser. Sign in again with your Mythstead account.
+- Still locked out of an app: email support (below) and we'll walk you through it.
+
+## An app says "not running"
+
+1. Restart it from its own service:
+   ```bash
+   sudo systemctl restart olympus      # or apollo, phantasos, navidrome, jellyfin
+   ```
+2. Apps that run in Docker (Cerberus, Chrysos and the extras):
+   ```bash
+   cd /opt/cerberus && sudo docker compose restart    # use the app's folder: chrysos, clio, mnemosyne…
+   ```
+3. Still stopped: `mythstead logs <app>` shows why. Send that to support.
+
+## "permission denied" from Docker just after installing
+
+Your user was added to the Docker group during the install, which only counts after you log out and back in. Log out and in (or restart the PC) and run the command again.
+
+## Backups say there's a problem
+
+```bash
+mythstead backup check    # checks the backups can be read
+mythstead backup          # runs a backup now and shows any error
+```
+
+The usual causes: the backup drive was unplugged, or it's full. Kronos (in Olympus) shows the last good backup and where it went.
+
+## The PC is slow, hot or nearly full
+
+Open **Argus** (drive health and temperatures) and **Performance** (what's using the PC, history, clean-up) in Olympus. Clean-up only clears leftovers it can rebuild, never your files, and asks first.
+
+## I'd like to start again
+
+```bash
+mythstead uninstall        # removes Mythstead; keeps your media, backups and app data
+bash install.sh            # from the unzipped download: a fresh install picks your data back up
+```
+
+---
+
+## Still stuck?
+
+Run `mythstead status` and `mythstead logs <the app>`, and send both to support. The address is in the README and in **Olympus › Settings › Account › Help and support**. Never send passwords, keys or your emergency kit: support will never ask for them.
