@@ -16,11 +16,21 @@ The heavy lifting is done by these excellent free and open-source projects. **Th
 | [restic](https://restic.net) | Encrypted backups | BSD-2-Clause | github.com/restic/restic |
 | [rclone](https://rclone.org) | Sends backups to Koofr | MIT | downloads.rclone.org |
 | [Tailscale](https://tailscale.com) | Reaching your PC from your phone | BSD-3-Clause (client) | tailscale.com |
-| [Docker](https://www.docker.com) | Runs the password and money apps | Apache-2.0 | your system's packages |
+| [Docker](https://www.docker.com) | Runs the password, money and optional apps | Apache-2.0 | your system's packages |
+| [Immich](https://immich.app) | Photos, behind Mnemosyne (optional) | AGPL-3.0 | ghcr.io/immich-app |
+| [Audiobookshelf](https://www.audiobookshelf.org) | Audiobooks, e-books and podcasts, behind Clio (optional) | GPL-3.0 | ghcr.io/advplyr/audiobookshelf |
+| [AdGuard Home](https://adguard.com/adguard-home/overview.html) | Ad and tracker blocking, behind Aegis (optional) | GPL-3.0 | github.com/AdguardTeam/AdGuardHome |
+| [Paperless-ngx](https://docs.paperless-ngx.com) | Searchable documents, behind Athena (optional) | GPL-3.0 | ghcr.io/paperless-ngx |
+| [Nextcloud](https://nextcloud.com) | Your own Drive, behind Hermes (optional) | AGPL-3.0 | Docker Hub: nextcloud |
+| [Home Assistant](https://www.home-assistant.io) | Smart home, behind Hestia (optional) | Apache-2.0 | ghcr.io/home-assistant |
+| [Valkey](https://valkey.io) | Cache used by Athena and Hermes | BSD-3-Clause | Docker Hub official image |
+| [Chromaprint](https://acoustid.org/chromaprint) (fpcalc) | Listens to songs with no details so they can be recognised | LGPL-2.1+ | your system's packages |
+| [AcoustID](https://acoustid.org) and [MusicBrainz](https://musicbrainz.org) | Song recognition and album details, with the buyer's own free key (optional) | web services, see their terms | acoustid.org, musicbrainz.org |
+| [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | QR codes in Olympus's settings (included) | MIT | see docs/THIRD_PARTY_NOTICES.md |
 | [hls.js](https://github.com/video-dev/hls.js) | Video playback inside Phantasos (included) | Apache-2.0 | see docs/THIRD_PARTY_NOTICES.md |
 
 **Recommended, not included:** **Odysseus**, an AI workspace. If it's installed on your PC, Olympus shows it and links to it. Mytheon never installs or sells it.
 
 **Trademarks:** Bitwarden, Jellyfin, Trading 212, Moneybox and other names belong to their owners. They're mentioned only to say what Mytheon works with.
 
-*Before launch: check each licence on its official page; they can change.*
+*Before launch: check each licence on its official page; they can change. AcoustID's web service is free for non-commercial applications only, so confirm with AcoustID that a paid product may offer song recognition with each buyer's own key, or leave that feature off.*

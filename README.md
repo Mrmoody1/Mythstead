@@ -57,13 +57,30 @@ Subtitles with the same name go with them. Nothing is ever deleted or overwritte
 
 **Make new films appear by themselves (once):** run `mytheon tidy --connect`. It shows you how to make a Jellyfin API key and saves it on this PC only. After that the inbox tells Jellyfin straight away, so new things appear in a minute or two. Without it, click **Scan for new media** in Olympus; the phone alert reminds you.
 
-**Music:** copy albums into `/srv/media/music`, ideally as `Artist/Album/01 Song.mp3`. Apollo reads the song details from the files themselves, so the names matter less.
+**Music:** drop songs or whole albums in the same `/srv/media/inbox`. Every 5 minutes they're filed as `music/Artist/Album/01 Song.mp3` from the songs' own details. Songs with no details (from a download site, say) can be recognised by sound: run `mytheon music --connect` once, which shows you how to get a free AcoustID key. A song filed wrongly? `mytheon music --fix "path/to/song.mp3"`. You can still copy albums straight into `/srv/media/music` too.
+
+**From Olympus or your phone:** drag files onto the **Drop films, music or books here** box in Olympus, or use **Share → Olympus** on an Android phone. They go to the inbox and are filed straight away.
 
 New things appear within a few minutes. To check straight away, click **Scan for new media** in Olympus.
 
+## Add more apps
+
+Add any of these whenever you like. Each shows up in Olympus, works on your phone through Tailscale and is included in the backups:
+
+| Command | Adds | Built on |
+| --- | --- | --- |
+| `mytheon add mnemosyne` | Photos: your phone's photos back up to your PC | Immich |
+| `mytheon add clio` | Audiobooks, e-books and podcasts (Calliope); books dropped in the inbox are filed for you | Audiobookshelf |
+| `mytheon add aegis` | Blocks ads and trackers on every device using Tailscale | AdGuard Home |
+| `mytheon add athena` | Letters, bills and scans, searchable by any word | Paperless-ngx |
+| `mytheon add hermes` | Your own Drive, with phone sync | Nextcloud |
+| `mytheon add hestia` | Smart home; then `mytheon hestia-connect` puts your lights and plugs on Olympus | Home Assistant |
+
 ## Updates
 
-Download the new zip from Gumroad or Patreon, then run `mytheon update ~/Downloads/mytheon-x.y.z.zip`.
+**The apps:** new versions download by themselves each night. When some are ready, the Settings gear in Olympus gets a dot: open **Settings › Apps** and tap **Update all**. (Or `mytheon update-apps`.)
+
+**Mytheon itself:** download the new zip from Gumroad or Patreon, then run `mytheon update ~/Downloads/mytheon-x.y.z.zip`.
 
 ## Licence and credits
 

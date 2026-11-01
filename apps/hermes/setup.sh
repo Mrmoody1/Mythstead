@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# Hermes: your own Drive (Nextcloud). Files and folders on all your devices, synced, with share links.
+# Files are kept in $MEDIA_DIR/drive. Reached over Tailscale (https), on this PC and your phone.
+#   mytheon add hermes          install, or update to the latest Nextcloud
+set -euo pipefail
+# Mytheon: use the media folder chosen when Mytheon was installed
+MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mytheon/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
+DIR=/opt/hermes
+DATA=$MEDIA_DIR/drive
+PORT=8081      # on this PC only (it opens through the Tailscale address below)
+TS_PORT=7843   # https over Tailscale
+say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
+[ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
+command -v docker >/dev/null || { echo "Docker isn't installed."; exit 1; }
+sudo docker compose version >/dev/null 2>&1 || { echo "Needs 'docker compose' (the Compose plugin)."; exit 1; }
+HOST=$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true)
+[ -n "$HOST" ] || { echo "Couldn't get this PC's Tailscale name. Is Tailscale running? (tailscale status)"; exit 1; }
+URL="https://$HOST:$TS_PORT"
+
+sudo -v
+say "Setting up Hermes in $DIR (files are kept in $DATA)"
+sudo mkdir -p "$DIR/html" "$DIR/pgdata" "$DIR/redis" "$DIR/backup" "$DIR/secrets" "$DATA"
+sudo chown 33:33 "$DATA" && sudo chmod 770 "$DATA"        # Nextcloud runs as www-data (33)
+sudo chmod 700 "$DIR/secrets"
+
+if ! sudo test -f "$DIR/.env"; then
+  DBPASS=$(python3 -c 'import secrets,string;print("".join(secrets.choice(string.ascii_letters+string.digits) for _ in range(32)))')
+  echo "COMPOSE_PROJECT_NAME=hermes" | sudo tee "$DIR/.env" >/dev/null
+  echo "DB_PASSWORD=$DBPASS" | sudo tee -a "$DIR/.env" >/dev/null
+  sudo chmod 600 "$DIR/.env"
+fi
+# First time = Nextcloud hasn't been installed yet (also covers a run that stopped part way)
+FIRST=0
+if ! sudo test -f "$DIR/html/config/config.php" || ! sudo grep -q "'installed' => true" "$DIR/html/config/config.php"; then
+  FIRST=1
+  say "Create your Hermes account"
+  echo "Choose a username and password. Put them on your emergency kit."
+  read -rp "Username [$USER]: " AUSER </dev/tty; AUSER=${AUSER:-$USER}
+  while :; do
+    read -rsp "Password (at least 10 characters, hidden): " P1 </dev/tty; echo
+    read -rsp "Same password again: " P2 </dev/tty; echo
+    [ "$P1" = "$P2" ] && [ ${#P1} -ge 10 ] && break
+    echo "They didn't match, or it was shorter than 10 characters. Try again."
+  done
+  # Handed to Nextcloud once, as files, and deleted as soon as it's installed
+  printf '%s' "$AUSER" | sudo tee "$DIR/secrets/admin_user" >/dev/null
+  printf '%s' "$P1" | sudo tee "$DIR/secrets/admin_password" >/dev/null
+  sudo chmod 600 "$DIR/secrets/admin_user" "$DIR/secrets/admin_password"   # named: the folder is root-only, so * can't be seen
+  unset P1 P2
+fi
+
+write_compose(){ # $1 = 1 to include the one-time admin secrets
+  local admin=""
+  if [ "$1" = 1 ]; then admin="      NEXTCLOUD_ADMIN_USER_FILE: /run/secrets/admin_user
+      NEXTCLOUD_ADMIN_PASSWORD_FILE: /run/secrets/admin_password"; fi
+  sudo tee "$DIR/docker-compose.yml" >/dev/null <<EOF
+services:
+  db:
+    image: docker.io/library/postgres:18
+    container_name: hermes-db
+    restart: unless-stopped
+    volumes:
+      - $DIR/pgdata:/var/lib/postgresql
+    environment:
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: nextcloud
+      POSTGRES_PASSWORD: \${DB_PASSWORD}
+  redis:
+    image: docker.io/valkey/valkey:9-alpine
+    container_name: hermes-redis
+    restart: unless-stopped
+    volumes:
+      - $DIR/redis:/data
+  app:
+    image: docker.io/library/nextcloud:stable
+    container_name: hermes
+    restart: unless-stopped
+    depends_on: [db, redis]
+    ports:
+      - "127.0.0.1:$PORT:80"
+    volumes:
+      - $DIR/html:/var/www/html
+      - $DATA:/var/www/html/data
+$( [ "$1" = 1 ] && printf '      - %s/secrets:/run/secrets:ro\n' "$DIR" )
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: nextcloud
+      POSTGRES_PASSWORD: \${DB_PASSWORD}
+      REDIS_HOST: redis
+      NEXTCLOUD_TRUSTED_DOMAINS: "$HOST localhost 127.0.0.1"
+      OVERWRITEPROTOCOL: https
+      OVERWRITEHOST: "$HOST:$TS_PORT"
+      OVERWRITECLIURL: "$URL"
+      TRUSTED_PROXIES: "127.0.0.1 172.16.0.0/12"
+      PHP_UPLOAD_LIMIT: 16G
+      PHP_MEMORY_LIMIT: 1G
+$admin
+  cron:
+    image: docker.io/library/nextcloud:stable
+    container_name: hermes-cron
+    restart: unless-stopped
+    depends_on: [app]
+    entrypoint: /cron.sh
+    volumes:
+      - $DIR/html:/var/www/html
+      - $DATA:/var/www/html/data
+EOF
+}
+write_compose $FIRST
+
+say "Downloading and starting (the first time takes a few minutes)"
+(cd "$DIR" && sudo docker compose pull -q && sudo docker compose up -d 2>&1 | tail -n 4)
+printf 'Waiting for Hermes to finish setting itself up'
+for _ in $(seq 1 120); do
+  sudo docker exec -u www-data hermes php occ status --output=json 2>/dev/null | grep -q '"installed":true' && { echo " ✓"; break; }
+  printf '.'; sleep 5
+done
+sudo docker exec -u www-data hermes php occ status --output=json 2>/dev/null | grep -q '"installed":true' || {
+  echo; echo "✗ It didn't finish. See why with:  cd $DIR && sudo docker compose logs --tail 40 app"; exit 1; }
+
+if [ $FIRST = 1 ]; then          # forget the one-time secrets
+  sudo rm -f "$DIR/secrets/admin_user" "$DIR/secrets/admin_password"
+  write_compose 0
+  (cd "$DIR" && sudo docker compose up -d 2>&1 | tail -n 1)
+  sudo docker exec -u www-data hermes php occ background:cron >/dev/null       # background jobs via the cron container
+  sudo docker exec -u www-data hermes php occ maintenance:repair --include-expensive >/dev/null 2>&1 || true
+  sudo docker exec -u www-data hermes php occ config:system:set default_phone_region --value=GB >/dev/null || true
+fi
+
+say "Making it reachable over Tailscale (https, port $TS_PORT)"
+sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null && echo "✓ $URL"
+
+say "Copying the database every night before the backup"
+sudo tee /etc/systemd/system/hermes-dump.service >/dev/null <<EOF
+[Unit]
+Description=Hermes: copy the Drive database for the nightly backup
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'docker exec hermes-db pg_dump -U nextcloud -d nextcloud --clean --if-exists > $DIR/backup/hermes.sql.tmp && mv $DIR/backup/hermes.sql.tmp $DIR/backup/hermes.sql'
+EOF
+sudo tee /etc/systemd/system/hermes-dump.timer >/dev/null <<'EOF'
+[Unit]
+Description=Copy Hermes's database at 2:45 every night (backups run at 3)
+[Timer]
+OnCalendar=*-*-* 02:45
+Persistent=true
+[Install]
+WantedBy=timers.target
+EOF
+sudo systemctl daemon-reload && sudo systemctl enable --now hermes-dump.timer >/dev/null 2>&1
+sudo systemctl start hermes-dump.service && echo "✓ First copy made"
+
+say "Done"
+echo "  Open:  $URL   (on this PC too, with Tailscale on)"
+echo
+echo "  On your phone: install 'Nextcloud' (Play Store), server address $URL, then log in."
+echo "  On a Windows or Mac computer: the Nextcloud desktop app (nextcloud.com/install) syncs a folder."
+echo "  Your photos already back up to Mnemosyne, so you don't need Nextcloud's photo upload."

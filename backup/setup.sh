@@ -126,13 +126,26 @@ paths(){
   for p in "${MEDIA_DIR:-/srv/media}" "$SNAP" /etc/jellyfin /etc/navidrome ${ODYSSEUS_DIR:+"$ODYSSEUS_DIR"} \
            "$HOME_DIR/mytheon" "$HOME_DIR/.mytheon" \
            /etc/systemd/system/apollo.service /etc/systemd/system/phantasos.service \
-           /etc/systemd/system/olympus.service /etc/fstab; do
+           /etc/systemd/system/olympus.service /etc/fstab \
+           /opt/mnemosyne/.env /opt/mnemosyne/docker-compose.yml \
+           /opt/clio/config /opt/clio/metadata /opt/clio/docker-compose.yml \
+           /opt/AdGuardHome/AdGuardHome.yaml \
+           /opt/athena/backup /opt/athena/data /opt/athena/.env /opt/athena/paperless.env /opt/athena/docker-compose.yml \
+           /opt/hermes/backup /opt/hermes/html/config /opt/hermes/.env /opt/hermes/docker-compose.yml \
+           /opt/hestia/config /opt/hestia/docker-compose.yml; do
     [ -e "$p" ] && echo "$p"
   done; }
 excludes(){
   if [ -n "$ODYSSEUS_DIR" ]; then echo "--exclude=$ODYSSEUS_DIR/data"; echo "--exclude=$ODYSSEUS_DIR/logs"; fi
   echo "--exclude=**/transcodes"
-  if [ "$1" = koofr ]; then M="${MEDIA_DIR:-/srv/media}"; echo "--exclude=$M/movies"; echo "--exclude=$M/shows"; echo "--exclude=$M/inbox"; fi; }
+  M="${MEDIA_DIR:-/srv/media}"
+  echo "--exclude=$M/photos/thumbs"; echo "--exclude=$M/photos/encoded-video"   # Mnemosyne remakes these itself
+  echo "--exclude=/opt/clio/metadata/cache"; echo "--exclude=/opt/clio/metadata/logs"   # Clio remakes these
+  echo "--exclude=/opt/athena/data/log"
+  echo "--exclude=$M/drive/appdata_*/preview"   # Hermes remakes its previews
+  echo "--exclude=/opt/hestia/config/home-assistant_v2.db*"; echo "--exclude=/opt/hestia/config/*.log*"
+  echo "--exclude=$M/.cleared"                  # cleared-out films: on their way to being deleted
+  if [ "$1" = koofr ]; then for x in movies shows inbox books/audiobooks books/podcasts; do echo "--exclude=$M/$x"; done; fi; }
 
 human(){ numfmt --to=iec --suffix=B "${1:-0}" 2>/dev/null || echo "${1}B"; }
 
@@ -191,6 +204,11 @@ check(){
   return $bad
 }
 
+# ---- for Olympus's Restore sheet: browse and restore, limited to your media and home folders ----
+allowed(){ local p; p=$(realpath -m -- "$1"); M="${MEDIA_DIR:-/srv/media}"; case "$p" in "$M"|"$M"/*|"$HOME_DIR"|"$HOME_DIR"/*) return 0 ;; *) return 1 ;; esac; }
+repo_of(){ case "$1" in hdd) echo "$HDD_REPO" ;; koofr) [ "$KOOFR_ENABLED" = 1 ] && echo "$KOOFR_REPO" ;; esac; }
+valid_snap(){ [[ "$1" =~ ^[0-9a-f]{8,64}$ || "$1" = latest ]]; }
+
 testrestore(){
   local bad=0
   while read -r name repo; do
@@ -217,10 +235,36 @@ case "${1:-backup}" in
     "$R" -r "$repo" restore "$snap" --host mytheon --target /tmp/restore --include "$what"
     chown -R "$(stat -c %U "$HOME_DIR")": /tmp/restore
     echo "Restored into /tmp/restore$what — copy back what you need." ;;
+  snapshots-json)
+    while read -r name repo; do
+      printf '{"place":"%s","snapshots":%s}\n' "$name" "$("$R" -r "$repo" snapshots --json --host mytheon 2>/dev/null || echo '[]')"
+    done < <(repos) | python3 -c 'import sys,json; print(json.dumps([json.loads(l) for l in sys.stdin if l.strip()]))' ;;
+  ls-json)
+    repo=$(repo_of "${2:-}"); snap=${3:-}; what=$(realpath -m -- "${4:-/}")
+    [ -n "$repo" ] && valid_snap "$snap" && allowed "$what" || { echo '{"error":"not allowed"}'; exit 2; }
+    "$R" -r "$repo" ls --json "$snap" "$what" ;;
+  restore-to)
+    repo=$(repo_of "${2:-}"); snap=${3:-}; what=$(realpath -m -- "${4:-/}")
+    [ -n "$repo" ] && valid_snap "$snap" && allowed "$what" || { echo '{"error":"not allowed"}'; exit 2; }
+    me=$(stat -c %U "$HOME_DIR"); dest="$HOME_DIR/Restored/$(date +%Y-%m-%d)"
+    tmp=$(mktemp -d /var/tmp/mytheon-restore.XXXXXX)
+    if ! "$R" -r "$repo" restore "$snap" --host mytheon --target "$tmp" --include "$what" >/dev/null 2>&1 || [ ! -e "$tmp$what" ]; then
+      rm -rf "$tmp"; echo '{"error":"restore failed"}'; exit 1
+    fi
+    mkdir -p "$dest"; name=$(basename "$what"); out="$dest/$name"; n=2
+    while [ -e "$out" ]; do out="$dest/$name ($n)"; n=$((n + 1)); done     # never overwrite
+    mv "$tmp$what" "$out"; rm -rf "$tmp"
+    chown -R "$me": "$HOME_DIR/Restored"
+    python3 -c 'import json,sys; print(json.dumps({"to": sys.argv[1]}))' "$out" ;;
   *) sed -n '2,7p' "$0" ;;
 esac
 RUNNER
 sudo chmod 755 /usr/local/bin/mytheon-backup
+# Olympus's Restore sheet may browse and restore (into ~/Restored, never overwriting) without a password
+RUN=/usr/local/bin/mytheon-backup
+echo "$USER ALL=(root) NOPASSWD: $RUN snapshots-json, $RUN ls-json *, $RUN restore-to *" | sudo tee /tmp/mytheon-restore.sudoers >/dev/null
+sudo visudo -cf /tmp/mytheon-restore.sudoers >/dev/null && sudo install -m 440 /tmp/mytheon-restore.sudoers /etc/sudoers.d/mytheon-restore
+sudo rm -f /tmp/mytheon-restore.sudoers
 
 # ---------------------------------------------------------------- 4. HDD repository
 say "Setting up the HDD backup"

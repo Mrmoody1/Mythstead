@@ -144,6 +144,10 @@ P_BUD=$(setting PORT_BUDGET "$(free_port $PORT_BUDGET)")
 P_INV=$(setting PORT_INVESTMENTS "$(free_port $PORT_INVESTMENTS)")
 TOPIC=$(setting NTFY_TOPIC "mytheon-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')")   # private: only you know it
 APPS_LIST=$(IFS=,; echo "${WANT[*]}")$( [ $HAVE_ODYSSEUS = 1 ] && echo ",odysseus" || true )
+# keep the extra apps added later with  mytheon add  (photos, books, …)
+for a in mnemosyne clio aegis athena hermes hestia; do
+  [[ ",$(setting MYTHEON_APPS ""),"  == *",$a,"* ]] && APPS_LIST="$APPS_LIST,$a"
+done
 
 write_settings(){
 cat > "$SETTINGS" <<EOF
@@ -246,6 +250,34 @@ fi
 # ---------- 8. the mytheon command ----------
 sudo install -m 755 "$DEST/tools/mytheon" /usr/local/bin/mytheon
 
+# ---------- 8b. app updates: downloaded each night, applied from Olympus › Settings › Apps ----------
+say "Setting up app updates"
+sed "s/^ME=@ME@;/ME=$USER;/" "$DEST/tools/mytheon-update.sh" | sudo tee /usr/local/bin/mytheon-update >/dev/null
+sudo chmod 755 /usr/local/bin/mytheon-update
+UPD=/usr/local/bin/mytheon-update
+echo "$USER ALL=(root) NOPASSWD: $UPD check, $UPD apply *" | sudo tee /tmp/mytheon-update.sudoers >/dev/null
+sudo visudo -cf /tmp/mytheon-update.sudoers >/dev/null && sudo install -m 440 /tmp/mytheon-update.sudoers /etc/sudoers.d/mytheon-update
+sudo rm -f /tmp/mytheon-update.sudoers
+sudo tee /etc/systemd/system/mytheon-update.service >/dev/null <<UNIT
+[Unit]
+Description=Mytheon: download new versions of the apps, ready to update
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=$UPD fetch
+UNIT
+sudo tee /etc/systemd/system/mytheon-update.timer >/dev/null <<'UNIT'
+[Unit]
+Description=Check for app updates at 4:30 every night (after the backup)
+[Timer]
+OnCalendar=*-*-* 04:30
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+sudo systemctl daemon-reload && sudo systemctl enable --now mytheon-update.timer >>"$LOG" 2>&1
+sudo "$UPD" check >>"$LOG" 2>&1 && ok "Checks every night; update from ${HOME_NAME} › Settings › Apps" || warn "Couldn't check for updates yet (it tries again tonight)."
+
 # ---------- 9. welcome ----------
 U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
 {
@@ -277,6 +309,7 @@ U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
   [[ " ${WANT[*]} " =~ " cerberus " ]]  && echo "  - Passwords: create your account, then run:  mytheon cerberus-lock"
   [[ " ${WANT[*]} " =~ " chrysos " ]]   && echo "  - Money: set a Budget password; in Investments click Get started and SAVE THE TOKEN"
   echo "  - Write your passwords on the emergency kit (docs/emergency-kit.md). Never only on this PC."
+  echo "  - Add more any time: photos, books, ad blocking, documents, your own Drive, smart home:  mytheon add"
   echo
   echo "Help any time:  mytheon help"
 } > "$DEST/WELCOME.txt"

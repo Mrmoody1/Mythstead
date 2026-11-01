@@ -14,6 +14,18 @@ up_ctr(){ local r; r=$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null |
 row(){ printf '  %s %-21s %-24s %s\n' "$1" "$2" "$3" "$4"; }  # dot, name, on this PC, anywhere
 l(){ echo "http://localhost:$1"; }
 
+# Optional apps: name | port on this PC | Tailscale https port | health check path
+OPTIONAL="mnemosyne clio aegis athena hermes hestia"
+opt_info(){ case "$1" in
+  mnemosyne) echo "Mnemosyne (photos)|2283|6443|/api/server/ping" ;;
+  clio)      echo "Clio (books)|13378|4443|/ping" ;;
+  aegis)     echo "Aegis (ad blocking)|3080|4553|/" ;;
+  athena)    echo "Athena (documents)|8010|8843|/" ;;
+  hermes)    echo "Hermes (your Drive)|8081|7843|/status.php" ;;
+  hestia)    echo "Hestia (smart home)|8123|9123|/manifest.json" ;;
+esac; }
+set_s(){ grep -q "^$1=" "$SETTINGS" && sed -i "s|^$1=.*|$1=$2|" "$SETTINGS" || echo "$1=$2" >> "$SETTINGS"; }
+
 case "${1:-help}" in
   status)
     echo "${C}${PRODUCT_NAME} ${MYTHEON_VERSION}${R}  (● running  ○ stopped)"
@@ -26,6 +38,10 @@ case "${1:-help}" in
     has chrysos   && row "$(dot up_ctr chrysos-actual)" "$MONEY_NAME budget" "$(l "$PORT_BUDGET")" "$(u "$TS_BUDGET")" \
                   && row "$(dot up_ctr chrysos-ghostfolio)" "$MONEY_NAME investments" "$(l "$PORT_INVESTMENTS")" "$(u "$TS_INVESTMENTS")"
     has odysseus  && row "$(dot curl -fs -m 3 -o /dev/null "$ODYSSEUS_URL")" "Odysseus" "$ODYSSEUS_URL" "(recommended, yours)"
+    for a in $OPTIONAL; do has "$a" || continue
+      IFS='|' read -r nm port ts chk <<<"$(opt_info "$a")"
+      row "$(dot curl -fs -m 3 -o /dev/null "http://127.0.0.1:$port$chk")" "$nm" "$(l "$port")" "$(u "$ts")"
+    done
     row "$(dot curl -fs -m 3 -o /dev/null "$NTFY_URL/v1/health")" "Phone alerts" "$(l "$PORT_NTFY")" "${NTFY_PHONE:-}"
     printf '    %-21s %s\n' "" "topic: $NTFY_TOPIC"
     if has apollo || has phantasos; then
@@ -51,7 +67,6 @@ case "${1:-help}" in
     URL="${2:-${ODYSSEUS_URL:-http://127.0.0.1:7011}}"; URL=${URL%/}; URL=${URL/localhost/127.0.0.1}
     [[ "$URL" =~ ^http://127\.0\.0\.1:[0-9]+$ ]] || { echo "Give the address it runs at on this PC, for example:  mytheon add-workspace http://localhost:7011"; exit 1; }
     curl -fs -m 5 -o /dev/null "$URL" || { echo "Nothing is answering at $URL. Start your AI workspace first, or give its address:  mytheon add-workspace http://localhost:PORT"; exit 1; }
-    set_s(){ grep -q "^$1=" "$SETTINGS" && sed -i "s|^$1=.*|$1=$2|" "$SETTINGS" || echo "$1=$2" >> "$SETTINGS"; }
     has odysseus || set_s MYTHEON_APPS "${MYTHEON_APPS:+$MYTHEON_APPS,}odysseus"
     set_s ODYSSEUS_URL "$URL"; set_s TS_ODYSSEUS "${TS_ODYSSEUS:-10000}"
     sudo tailscale serve --bg --https="${TS_ODYSSEUS:-10000}" "${URL##*:}" >/dev/null 2>&1 || echo "(Couldn't set up the phone address; it still works on this PC.)"
@@ -63,6 +78,25 @@ case "${1:-help}" in
     sed -i "s|^MYTHEON_APPS=.*|MYTHEON_APPS=$(echo ",$MYTHEON_APPS," | sed 's/,odysseus,/,/; s/^,//; s/,$//')|" "$SETTINGS"
     sudo tailscale serve --https="${TS_ODYSSEUS:-10000}" off >/dev/null 2>&1 || true
     sudo systemctl restart olympus; echo "✓ Removed the AI workspace tile. (Your workspace itself is untouched.)" ;;
+  add)
+    a="${2:-}"
+    if [ -z "$a" ] || [[ " $OPTIONAL " != *" $a "* ]]; then
+      echo "Add one of these to ${PRODUCT_NAME} (any time, as many as you like):"
+      for x in $OPTIONAL; do printf '  mytheon add %-10s %s%s\n' "$x" "$(opt_info "$x" | cut -d'|' -f1)" "$(has "$x" && echo '   ✓ installed')"; done
+      exit 0
+    fi
+    bash "$DEST/apps/$a/setup.sh" || { echo "✗ $(opt_info "$a" | cut -d'|' -f1) didn't finish. Run  mytheon add $a  again to carry on."; exit 1; }
+    has "$a" || set_s MYTHEON_APPS "${MYTHEON_APPS:+$MYTHEON_APPS,}$a"
+    sudo systemctl restart olympus
+    echo "✓ $(opt_info "$a" | cut -d'|' -f1) is in ${HOME_NAME} now. Backups include it from tonight." ;;
+  hestia-connect) bash "$DEST/apps/hestia/setup.sh" connect ;;
+  music) python3 "$DEST/apps/apollo/tidy-music.py" --media "${MEDIA_DIR:-/srv/media}" "${@:2}" ;;
+  books) python3 "$DEST/apps/clio/tidy-books.py" --media "${MEDIA_DIR:-/srv/media}" "${@:2}" ;;
+  update-apps)
+    case "${2:-}" in
+      "") sudo mytheon-update check >/dev/null && python3 -c 'import json; d=json.load(open("/var/lib/mytheon-update/status.json")); r=[i for i in d["items"] if i["ready"]]; print("\n".join("  " + i["name"] + ((": " + i["current"] + " -> " + i["available"]) if i["available"] else "") for i in r) or "  Everything is up to date."); print("  Update them with:  mytheon update-apps all" if r else "")' ;;
+      *) sudo mytheon-update apply "$2" && echo "Updating in the background. Each app restarts for a moment." ;;
+    esac ;;
   alert-test)
     curl -fsS -H "Title: ${PRODUCT_NAME} test" -d "Phone alerts are working." "$NTFY_URL/$NTFY_TOPIC" >/dev/null && echo "Sent. Check your phone." || echo "Couldn't reach ntfy at $NTFY_URL" ;;
   update)
@@ -83,6 +117,11 @@ ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
   mytheon backup          back up now   (also: backup list | test | check)
   mytheon backup-setup    add or change the backup drive or Koofr cloud
   mytheon tidy            file what's in the films inbox now  (also: tidy --dry-run | tidy --connect)
+  mytheon music           file what's in the music inbox now  (also: music --connect for song recognition)
+  mytheon books           file what's in the books inbox now (after: mytheon add clio)
+  mytheon add             add photos, books, ad blocking, documents, your own Drive or smart home
+  mytheon hestia-connect  show your lights and plugs in ${HOME_NAME} (after: mytheon add hestia)
+  mytheon update-apps     what app updates are ready  (also: update-apps all); ${HOME_NAME} › Settings does this too
   mytheon add-workspace   show your own AI workspace (like Odysseus) in ${HOME_NAME}
   mytheon cerberus-lock   close ${PASSWORDS_NAME} sign-ups once your account exists
   mytheon trading212      connect Trading 212 to ${MONEY_NAME} investments
