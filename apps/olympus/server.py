@@ -1033,6 +1033,62 @@ def run_speed_test():
         _speed["running"] = False
 
 
+# ---------- Phone (https) addresses: spot any that are missing and set them up from Olympus ----------
+SERVE_TOOL = os.environ.get("SERVE_TOOL", "/usr/local/bin/mythstead-serve")
+_phone = {"at": 0, "data": None}
+
+
+def serve_tool(*args, timeout=60):
+    cmd = [SERVE_TOOL, *args] if os.environ.get("SERVE_TOOL_NO_SUDO") else ["sudo", "-n", SERVE_TOOL, *args]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    try:
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"error": (r.stderr or r.stdout).strip()[:200] or "no answer"}
+
+
+def expected_addresses():
+    """Each installed app's https port on Tailscale and the port it runs on here."""
+    port = lambda u: int(u.rsplit(":", 1)[1]) if u.rsplit(":", 1)[-1].isdigit() else None
+    keys = ["olympus"] + [k for k in APPS if k in TS_PORTS and k != "odysseus"]
+    if "chrysos" in APPS:
+        keys += ["budget", "investments"]
+    out = []
+    for k in dict.fromkeys(keys):
+        local = PORT if k == "olympus" else port(URLS.get(k, ""))
+        if local and k in TS_PORTS:
+            out.append({"key": k, "ts": TS_PORTS[k], "local": local})
+    nt = port(NTFY_URL)
+    if nt and os.environ.get("TS_NTFY"):
+        out.append({"key": "ntfy", "ts": int(os.environ["TS_NTFY"]), "local": nt})
+    return out
+
+
+def phone_addresses(fresh=False):
+    if not fresh and _phone["data"] and time.time() - _phone["at"] < 60:
+        return _phone["data"]
+    if not os.path.exists(SERVE_TOOL):
+        return {"setup": False}
+    st = serve_tool("status", timeout=15)
+    if st.get("error"):
+        return {"setup": True, "error": st["error"]}
+    want = expected_addresses()
+    # only apps that are actually running here count (one that's stopped shows up in its own tile instead)
+    def up(p):
+        try:
+            with socket.create_connection(("127.0.0.1", p), timeout=1):
+                return True
+        except OSError:
+            return False
+    missing = [w for w in want if w["ts"] not in st.get("served", []) and up(w["local"])]
+    names = {"olympus": "Olympus", "budget": "Chrysos budget", "investments": "Chrysos investments", "ntfy": "Phone alerts"}
+    for m in missing:
+        m["name"] = names.get(m["key"]) or NICE.get(m["key"], m["key"]).split(" (")[0]
+    data = {"setup": True, "https": st.get("https"), "running": st.get("running"), "missing": missing}
+    _phone.update(at=time.time(), data=data)
+    return data
+
+
 # ---------- New Mythstead versions: a small public JSON file, checked once a day ----------
 VERSION = os.environ.get("MYTHSTEAD_VERSION", "")
 LATEST_URL = os.environ.get("LATEST_URL", "")
@@ -1714,6 +1770,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(aegis_summary())
         if self.path == "/api/hestia":
             return self._json(hestia_devices())
+        if self.path == "/api/phone":
+            return self._json(phone_addresses())
         if self.path == "/api/version":
             return self._json(version_info())
         if self.path == "/api/updates":
@@ -1790,6 +1848,22 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return
             threading.Thread(target=run_benchmark, daemon=True).start()
             return self._json({"ok": True})
+        if self.path in ("/api/phone/fix", "/api/phone/fix-local"):
+            if self.path == "/api/phone/fix-local":
+                # the "mythstead fix" command on this PC: only straight from this PC, never through Tailscale's proxy
+                proxied = any(h.lower().startswith("tailscale-") or h.lower() == "x-forwarded-for" for h in self.headers.keys())
+                if self.client_address[0] != "127.0.0.1" or proxied or self.headers.get("X-Local-Fix") != "1":
+                    return self._json({"error": "Only from this PC"})
+            elif not self._drop_allowed():
+                return
+            now = phone_addresses(fresh=True)
+            if not now.get("setup"):
+                return self._json({"error": "This install can't fix phone addresses by itself yet. Run:  bash install.sh  again."})
+            if not now.get("https"):
+                return self._json({**now, "error": "https"})
+            pairs = [f"{m['ts']}:{m['local']}" for m in now.get("missing", [])]
+            r = serve_tool("add", *pairs) if pairs else {"ok": [], "failed": []}
+            return self._json({"ok": True, **phone_addresses(fresh=True), "result": r})
         if self.path in ("/api/perf/power", "/api/perf/cleanup-preview", "/api/perf/cleanup"):
             if not self._drop_allowed():
                 return

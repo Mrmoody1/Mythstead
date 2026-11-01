@@ -403,6 +403,12 @@ UNIT
 sudo systemctl daemon-reload && sudo systemctl enable --now iris-scan.timer >>"$LOG" 2>&1
 sudo systemctl start iris-scan.service >>"$LOG" 2>&1 || true
 
+# ---------- 8f. phone addresses can be fixed from Olympus (a "Fix it" button) and with: mythstead fix ----------
+sudo install -m 755 "$DEST/tools/mythstead-serve.sh" /usr/local/bin/mythstead-serve
+echo "$USER ALL=(root) NOPASSWD: /usr/local/bin/mythstead-serve status, /usr/local/bin/mythstead-serve add *" | sudo tee /tmp/mythstead-serve.sudoers >/dev/null
+sudo visudo -cf /tmp/mythstead-serve.sudoers >/dev/null && sudo install -m 440 /tmp/mythstead-serve.sudoers /etc/sudoers.d/mythstead-serve
+sudo rm -f /tmp/mythstead-serve.sudoers
+
 # ---------- 8d. Performance: power mode and clean-up from Olympus ----------
 dpkg -s tlp >/dev/null 2>&1 || sudo apt-get install -y -qq power-profiles-daemon >>"$LOG" 2>&1 || true   # not if TLP runs power here: they'd clash
 sudo install -m 755 "$DEST/tools/mythstead-perf.sh" /usr/local/bin/mythstead-perf

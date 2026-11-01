@@ -650,6 +650,9 @@ footer button{color:var(--muted);text-decoration:underline}
 a.mini{display:inline-flex;align-items:center;text-decoration:none}
 #verRow.ready{border-color:var(--accent)}
 #verRow.ready b::after{content:" · new version";color:var(--accent);font-weight:400}
+.pfix{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 16px;padding:12px 16px;border-radius:14px;background:rgba(224,178,95,.08);border:1px solid rgba(224,178,95,.5);font-size:13px}
+.pfix .t{flex:1;min-width:220px}.pfix .t small{display:block;color:var(--soft);margin-top:3px;line-height:1.5}
+.pfix .go{border-color:var(--accent);color:var(--text)}
 </style>
 </head>
 <body>
@@ -685,6 +688,7 @@ a.mini{display:inline-flex;align-items:center;text-decoration:none}
     </header>
 
     <div class="searchbox">
+      <div class="pfix hidden" id="phoneFix" role="status"></div>
       <label class="search"><span data-icon="search"></span><span class="sr">Search music, films and shows</span>
         <input id="q" type="search" placeholder="Search music, films and shows…" autocomplete="off" aria-controls="results"></label>
       <div class="results hidden" id="results" role="listbox" aria-label="Search results"></div>
@@ -2577,6 +2581,39 @@ $('#talosRun').addEventListener('click', async () => {
 loadTalos(); setInterval(() => { if (!document.hidden) loadTalos(); }, 120000);
 
 { const M = window.MYTHSTEAD || {}; $('#ver').textContent = (M.product || 'Mythstead') + (M.version ? ' ' + M.version : ''); }
+/* ---------- phone addresses: spot apps your phone can't open yet, and fix them in one click ---------- */
+let phone = null;
+const onThisPc = ['localhost', '127.0.0.1'].includes(location.hostname);
+async function loadPhone(){ try { phone = await (await fetch('/api/phone')).json(); } catch { return; } paintPhone(); }
+function paintPhone(){
+  const box = $('#phoneFix'), m = (phone && phone.missing) || [];
+  // On this PC, an app with no secure address yet still opens on its address here, so nothing looks broken.
+  const miss = new Set(m.map(x => x.key));
+  if (onThisPc) for (const k of ['cerberus', 'budget', 'investments']) {
+    if (miss.has(k) && CFG.local[k]) { APPS[k] = `http://${location.hostname}:${CFG.local[k]}`; const el = $('#t-' + k); if (el) el.href = APPS[k] + '/'; }
+  }
+  if (!phone || !phone.setup || !m.length) { box.classList.add('hidden'); return; }
+  const n = m.length, names = m.map(x => x.name).join(', ');
+  box.classList.remove('hidden');
+  box.innerHTML = phone.https
+    ? `<span class="t"><b>Your phone can't open ${n === 1 ? names : n + ' apps'} yet</b><small>${n > 1 ? esc(names) + '. ' : ''}Their secure phone addresses weren't ready during setup. One click sets them up.</small></span><button type="button" class="mini go" id="pfGo">Fix it</button>`
+    : `<span class="t"><b>Your phone can't open ${n === 1 ? names : n + ' apps'} yet</b><small>One switch in Tailscale is still off. Open Tailscale's DNS page, scroll to <b>HTTPS Certificates</b> and click <b>Enable</b>. Then come back and press <b>Check again</b>.</small></span><a class="mini" href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener">Open Tailscale</a><button type="button" class="mini go" id="pfGo">Check again</button>`;
+  $('#pfGo').onclick = fixPhone;
+}
+async function fixPhone(){
+  const b = $('#pfGo'); b.disabled = true; b.textContent = 'Fixing… (up to a minute)';
+  try {
+    phone = await adminPost('/api/phone/fix', {});
+    if (!(phone.missing || []).length) toast('All set: every app opens on your phone now.');
+    else toast('Some still aren\u2019t ready. Tailscale can take a few minutes after switching https on: try again shortly.');
+  } catch (e) {
+    if (e.message === 'https') { await loadPhone(); toast('Not switched on in Tailscale yet. It can take a minute after you click Enable.'); return; }
+    toast(e.message);
+  }
+  paintPhone();
+}
+loadPhone(); setInterval(() => { if (!document.hidden) loadPhone(); }, 300000);
+
 /* ---------- search across everything ---------- */
 let searchT, searchSeq = 0;
 $('#q').addEventListener('input', (e) => { clearTimeout(searchT); searchT = setTimeout(() => runSearch(e.target.value.trim()), 250); });

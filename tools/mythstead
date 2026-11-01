@@ -119,6 +119,17 @@ case "${1:-help}" in
     echo "Updating to $(grep -oP '^MYTHSTEAD_VERSION="\K[^"]+' "$NEW/mythstead.conf"). Your settings and data are kept."
     bash "$NEW/install.sh"; rm -rf "$T" ;;
   move) exec bash "$DEST/tools/move.sh" "${@:2}" ;;
+  fix)
+    # Phone addresses that weren't ready during setup (Tailscale's https takes a few minutes to switch on)
+    echo "Checking which apps your phone can open…"
+    r=$(curl -fsS -m 30 -X POST -H 'Content-Type: application/json' -H 'X-Local-Fix: 1' "http://127.0.0.1:${OLYMPUS_PORT:-8097}/api/phone/fix-local" 2>/dev/null) \
+      || { echo "Olympus isn't answering. Start it with:  sudo systemctl restart olympus"; exit 1; }
+    python3 -c '
+import json,sys; d=json.loads(sys.argv[1])
+if d.get("error")=="https": print("✗ Tailscale https is still off. Open https://login.tailscale.com/admin/dns, under HTTPS Certificates click Enable, wait a minute, then run:  mythstead fix")
+elif d.get("error"): print("✗", d["error"])
+elif d.get("missing"): print("⚠ Still not ready:", ", ".join(m["name"] for m in d["missing"]), "- Tailscale can take a few minutes. Try again shortly.")
+else: print("✓ Every app opens on your phone now.")' "$r" ;;
   uninstall) exec bash "$DEST/tools/uninstall.sh" "${@:2}" ;;
   logs) journalctl -u "${2:-olympus}" -n 40 --no-pager 2>/dev/null || sudo docker logs --tail 40 "${2:-}" ;;
   help|*)
@@ -138,6 +149,7 @@ ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
   mythstead aegis-switch    let Aegis switch itself on and off for your phone (after: mythstead add aegis)
   mythstead aegis-home    ad blocking for every device at home too, via your router (always-on PCs only)
   mythstead move          move everything to another PC:  move pack  (old PC), then  move from you@old-pc  (new PC)
+  mythstead fix           set up phone addresses that weren't ready during setup
   mythstead uninstall     remove Mythstead (keeps your media, backups and app data; add --everything to delete app data)
   mythstead update-apps     what app updates are ready  (also: update-apps all); ${HOME_NAME} › Settings does this too
   mythstead add-workspace   show your own AI workspace (like Odysseus) in ${HOME_NAME}

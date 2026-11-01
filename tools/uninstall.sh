@@ -84,8 +84,8 @@ done; done_
 
 # 6. Commands and permissions
 step "Removing Mythstead's commands"
-sudo rm -f /usr/local/bin/{mythstead,mythstead-perf,mythstead-update,argus-health,iris-scan,talos-check,aegis-switch,chrysos-sync}
-sudo rm -f /etc/sudoers.d/{mythstead-perf,mythstead-update,mythstead-talos,mythstead-restore}
+sudo rm -f /usr/local/bin/{mythstead,mythstead-serve,mythstead-perf,mythstead-update,argus-health,iris-scan,talos-check,aegis-switch,chrysos-sync}
+sudo rm -f /etc/sudoers.d/{mythstead-serve,mythstead-perf,mythstead-update,mythstead-talos,mythstead-restore}
 done_
 echo "  ${G}Kept${R} your backups and the tool that reads them. See what's there:  sudo mythstead-backup list"
 

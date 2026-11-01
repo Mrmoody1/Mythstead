@@ -30,6 +30,10 @@ Aegis blocks adverts by name, and YouTube serves its adverts from the same addre
 
 ## My phone can't open the apps
 
+**First, look at Olympus.** If an app's phone address wasn't ready during setup, Olympus shows a yellow box at the top saying which ones. Press **Fix it** (or **Check again**, if it asks you to switch something on in Tailscale first). From a terminal, `mythstead fix` does the same.
+
+If that doesn't help:
+
 1. Is **Tailscale on** on the phone, signed in to the **same account** as the PC?
 2. Is the PC on? Run `tailscale status` on the PC; it should list your phone.
 3. The very first time you open each address, it can take up to a minute while Tailscale gets its security certificate. Try again.
