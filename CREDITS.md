@@ -30,7 +30,7 @@ The heavy lifting is done by these excellent free and open-source projects. **Th
 
 **Recommended, not included:**
 
-- **Odysseus**, an AI workspace. If it's installed on your PC, Olympus shows it and links to it. Mythstead never installs or sells it.
+- **[Odysseus](https://odysseus-dev.github.io/odysseus)**, an AI workspace by PewDiePie and contributors ([source](https://github.com/odysseus-dev/odysseus), AGPL-3.0-or-later). If you install it yourself, Olympus shows it and links to it. Mythstead never installs, changes or sells it.
 - **[AcoustID](https://acoustid.org)**, a free service that recognises songs by sound, with album details from **[MusicBrainz](https://musicbrainz.org)**. It's off until you turn it on with `mythstead music --connect`, which walks you through registering your own free AcoustID application for your personal use. Mythstead doesn't include a key, doesn't use the service unless you turn it on, and isn't affiliated with either project. Their own terms apply.
 
 **Trademarks:** Bitwarden, Jellyfin, Trading 212, Moneybox and other names belong to their owners. They're mentioned only to say what Mythstead works with.
