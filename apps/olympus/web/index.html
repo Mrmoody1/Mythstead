@@ -652,7 +652,7 @@ footer button{color:var(--muted);text-decoration:underline}
 <div id="login" class="login hidden">
   <form id="loginForm">
     <div class="brand"><span data-icon="temple"></span>Olympus</div>
-    <p>Sign in with your Mytheon account: the username and password you chose when installing. Olympus remembers them on this device.</p>
+    <p>Sign in with your Mythstead account: the username and password you chose when installing. Olympus remembers them on this device.</p>
     <fieldset><legend>Your account</legend>
       <label class="field">Username<input id="nu" autocomplete="username"></label>
       <label class="field">Password<input id="np" type="password" autocomplete="current-password"></label>
@@ -662,7 +662,7 @@ footer button{color:var(--muted);text-decoration:underline}
     <fieldset id="jfSet" class="hidden"><legend>Films account (Jellyfin)</legend>
       <label class="field">Username<input id="ju" autocomplete="off"></label>
       <label class="field">Password<input id="jp" type="password" autocomplete="off"></label>
-      <p class="hint">Only if you set up films separately, at <b>http://localhost:8096</b> on the Mytheon PC.</p>
+      <p class="hint">Only if you set up films separately, at <b>http://localhost:8096</b> on the Mythstead PC.</p>
     </fieldset>
     <button class="primary" id="lbtn" type="submit">Enter Olympus</button>
     <div class="err" id="lerr" role="alert"></div>
@@ -800,7 +800,7 @@ footer button{color:var(--muted);text-decoration:underline}
       </aside>
     </div>
 
-    <footer><span><span id="ver">Mytheon</span> · Olympus · <span id="where"></span></span><button id="logout">Sign out of Olympus</button></footer>
+    <footer><span><span id="ver">Mythstead</span> · Olympus · <span id="where"></span></span><button id="logout">Sign out of Olympus</button></footer>
   </div>
 </div>
 
@@ -950,10 +950,10 @@ footer button{color:var(--muted);text-decoration:underline}
 <div class="toast" id="toast" role="status"></div>
 <dialog class="ws" id="wsDlg" aria-labelledby="wsTitle">
   <h3 id="wsTitle">Add your AI workspace</h3>
-  <p>If you run your own AI workspace on this PC, such as Odysseus, Olympus can show it here, on this PC and on your phone. Mytheon doesn't install it for you.</p>
-  <p>Once it's running, open a terminal on the Mytheon PC and run:</p>
-  <code>mytheon add-workspace</code>
-  <p>That looks for it at localhost:7011. If yours uses another address, add it to the end, for example <b>mytheon add-workspace http://localhost:3000</b>.</p>
+  <p>If you run your own AI workspace on this PC, such as Odysseus, Olympus can show it here, on this PC and on your phone. Mythstead doesn't install it for you.</p>
+  <p>Once it's running, open a terminal on the Mythstead PC and run:</p>
+  <code>mythstead add-workspace</code>
+  <p>That looks for it at localhost:7011. If yours uses another address, add it to the end, for example <b>mythstead add-workspace http://localhost:3000</b>.</p>
   <p id="wsMore" class="hidden"><a class="more" target="_blank" rel="noopener">Learn about Odysseus</a></p>
   <div class="row"><button class="primary" id="wsClose" type="button">Got it</button></div>
 </dialog>
@@ -1045,7 +1045,7 @@ const TICKS = 10000000;
 const host = location.hostname;
 const viaTailscale = host.endsWith('.ts.net');
 // Which apps this install has, and their ports, come from /config.js (written by the server from the installer's settings).
-const CFG = window.MYTHEON || { apps: ['apollo', 'phantasos', 'chrysos', 'cerberus', 'odysseus'],
+const CFG = window.MYTHSTEAD || { apps: ['apollo', 'phantasos', 'chrysos', 'cerberus', 'odysseus'],
   local: { odysseus: 7011, apollo: 8090, phantasos: 8095, cerberus: 8222, budget: 5006, investments: 3333,
            mnemosyne: 2283, clio: 13378, aegis: 3080, athena: 8010, hermes: 8081, hestia: 8123 },
   ts: { odysseus: 10000, apollo: 443, phantasos: 8443, cerberus: 7443, budget: 5443, investments: 3443,
@@ -1062,7 +1062,7 @@ const APPS = { odysseus: appUrl('odysseus'), apollo: appUrl('apollo'), phantasos
 APPS.calliope = APPS.clio;
 $('#where').textContent = viaTailscale ? 'via Tailscale' : 'on this PC';
 for (const k of Object.keys(APPS)) { const el = $('#t-' + k); if (el) el.href = APPS[k] + '/'; }
-// Hide what isn't installed. Odysseus is recommended, never installed by Mytheon: show a link to it instead.
+// Hide what isn't installed. Odysseus is recommended, never installed by Mythstead: show a link to it instead.
 const hide = (el) => el && el.classList.add('hidden');
 if (!has('apollo')) hide($('#t-apollo'));
 if (!has('phantasos')) hide($('#t-phantasos'));
@@ -1112,7 +1112,7 @@ async function openBalances(){
   $('#balScrim').classList.remove('hidden');
   $('#balRows').innerHTML = '<div class="note">Loading…</div>';
   const d = await loadBalances();
-  if (!d || !d.setup) { $('#balRows').innerHTML = '<div class="note">Not set up yet. Run <code>mytheon balances</code> on the PC.</div>'; $('#balSave').disabled = true; return; }
+  if (!d || !d.setup) { $('#balRows').innerHTML = '<div class="note">Not set up yet. Run <code>mythstead balances</code> on the PC.</div>'; $('#balSave').disabled = true; return; }
   if (d.error) { $('#balRows').innerHTML = `<div class="note">Couldn't reach Ghostfolio: ${esc(d.error)}</div>`; $('#balSave').disabled = true; return; }
   $('#balSave').disabled = false;
   $('#balRows').innerHTML = d.accounts.map(a => `<label class="balrow"><span class="hd"><b>${esc(a.name)}</b><small class="${(daysAgo(a.updated) ?? 99) > 35 ? 'old' : ''}">${ago(a.updated)}</small></span>
@@ -1188,7 +1188,7 @@ $('#loginForm').addEventListener('submit', async (e) => {
     const j = await r.json(); jfa = { token: j.AccessToken, userId: j.User.Id, name: j.User.Name }; store.set('jf', jfa);
   } catch { problems.push('your films account (Jellyfin)'); }
   b.disabled = false;
-  if (problems.length === (has('apollo') ? 1 : 0) + (has('phantasos') ? 1 : 0)) { $('#lerr').textContent = "That didn't work. Use your Mytheon account (on your emergency kit), not your PC's login."; return; }
+  if (problems.length === (has('apollo') ? 1 : 0) + (has('phantasos') ? 1 : 0)) { $('#lerr').textContent = "That didn't work. Use your Mythstead account (on your emergency kit), not your PC's login."; return; }
   if (problems.length) toast(`Signed in, but ${problems[0]} didn't accept those details, so its panels stay empty. Sign out and in again to retry.`);
   $('#np').value = ''; $('#jp').value = '';
   start();
@@ -1378,7 +1378,7 @@ async function loadBackup(){
     const days = Math.floor((new Date().setHours(0,0,0,0) - new Date(d).setHours(0,0,0,0)) / 864e5);
     return days === 0 ? `today ${t}` : days === 1 ? `yesterday ${t}` : `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${t}`;
   };
-  const msg = b.nowhere ? 'Not set up: run  mytheon backup-setup  on the PC' : b.ok === false ? 'Last backup had a problem' : stale ? 'No backup for a while' : 'All backed up';
+  const msg = b.nowhere ? 'Not set up: run  mythstead backup-setup  on the PC' : b.ok === false ? 'Last backup had a problem' : stale ? 'No backup for a while' : 'All backed up';
   { const k = $('#x-kronos'); if (k) { k.querySelector('.dot').className = 'dot ' + (b.nowhere ? 'warn' : b.ok === false ? 'down' : stale ? 'warn' : 'up'); k.querySelector('.st').textContent = 'Backups · ' + (b.nowhere ? 'not set up' : msg.toLowerCase()); } }
   const place = (label, r, extra) => {
     if (!r) return `<div><span>${label}</span><b style="color:var(--muted)">Not set up</b></div>`;
@@ -1943,7 +1943,7 @@ const STEPS = {
   },
   backups: async () => `<h3>Backups</h3>
       <p>Everything is backed up every night at 3am, encrypted, to your backup drive and/or free Koofr cloud. If anything goes wrong, your phone hears about it.</p>
-      <p>Not set up yet? In a terminal on the PC: <code>mytheon backup-setup</code>. It walks you through adding a drive or Koofr.</p>
+      <p>Not set up yet? In a terminal on the PC: <code>mythstead backup-setup</code>. It walks you through adding a drive or Koofr.</p>
       <div class="bksum" id="tourBk">Checking…</div>
       <p>Lost something? <b>Settings › Backups › Restore files</b> gets any file or folder back, from any night, without touching anything else.</p>
       ${check(setupNow.backups, 'Done: your backups are working.', 'No successful backup yet. The first one runs tonight.')}`,
@@ -1960,19 +1960,19 @@ const STEPS = {
   passwords: async () => `<h3>Your password vault</h3>
       <p><b>Cerberus</b> keeps your passwords, on this PC, and fills them in on your phone and browser with the free <b>Bitwarden</b> apps.</p>
       <ol><li>Open <a class="more" href="${APPS.cerberus}/" target="_blank" rel="noopener">Cerberus</a> and click <b>Create account</b>. Pick a <b>master password</b> different from everything else. <span class="wd">✎ Write down</span>It can't be reset.</li>
-      <li>Then close sign-ups, so nobody else can make an account. In a terminal on the PC: <code>mytheon cerberus-lock</code></li>
+      <li>Then close sign-ups, so nobody else can make an account. In a terminal on the PC: <code>mythstead cerberus-lock</code></li>
       <li>On your phone: install <b>Bitwarden</b>, tap the region menu → <b>Self-hosted</b>, and enter <code>${esc(APPS.cerberus)}</code></li></ol>
-      ${check(setupNow.passwords, 'Done: your vault is made and locked.', 'Waiting for the account and  mytheon cerberus-lock…')}`,
+      ${check(setupNow.passwords, 'Done: your vault is made and locked.', 'Waiting for the account and  mythstead cerberus-lock…')}`,
   kit: async () => `<h3>Your emergency kit</h3>
       <p>Some passwords can't be reset, so they need to live on paper, not only on this PC. <b>No printer needed:</b> copy this list into a notebook or onto any sheet, in pen, and fill it in.</p>
       <ul class="wdlist">
-        ${CFG.account ? `<li><span class="wd">✎ Write down</span>Your Mytheon account: <b>${esc(CFG.account)}</b> and its password</li>` : ''}
+        ${CFG.account ? `<li><span class="wd">✎ Write down</span>Your Mythstead account: <b>${esc(CFG.account)}</b> and its password</li>` : ''}
         ${has('chrysos') ? '<li><span class="wd">✎ Write down</span>Chrysos Investments security token (shown while installing)</li>' : ''}
         ${has('cerberus') ? '<li><span class="wd">✎ Write down</span>Cerberus master password</li>' : ''}
         ${CFG.backups ? '<li><span class="wd">✎ Write down</span>Backup password, and your Koofr login if you use Koofr</li>' : ''}
         <li><span class="wd">✎ Write down</span>This PC's login password</li>
       </ul>
-      <p>Keep it somewhere safe, away from the PC. Not as a photo on your phone or a file on this PC. What to do if the PC ever dies is in <code>~/mytheon/docs/emergency-kit.md</code>.</p>
+      <p>Keep it somewhere safe, away from the PC. Not as a photo on your phone or a file on this PC. What to do if the PC ever dies is in <code>~/mythstead/docs/emergency-kit.md</code>.</p>
       ${setupNow.kit ? check(true, 'Done.', '') : '<button type="button" class="primary" id="tourKit">I’ve filled it in</button>'}`,
 };
 async function paintTour(){
@@ -2236,7 +2236,7 @@ const tilesUI = (() => {
     const have = current(); const opts = candidates().filter(k => !have.includes(k));
     const pk = $('#tilePick');
     pk.innerHTML = opts.length ? opts.map(k => `<button type="button" data-k="${esc(k)}"><span class="ic" style="--fam:${esc(famOf(k))}">${(railEl(k) || $('#t-' + k)).querySelector('.ic').innerHTML}</span><span>${esc(nameOf(k))}<small>${esc(WHAT[k] || $('#t-' + k + ' .tag')?.textContent || '')}</small></span></button>`).join('')
-                             : '<p class="note">Every app you have is already a tile. Add more apps with  mytheon add.</p>';
+                             : '<p class="note">Every app you have is already a tile. Add more apps with  mythstead add.</p>';
     pk.classList.remove('hidden');
     pk.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { layout = [...current(), b.dataset.k]; pk.classList.add('hidden'); apply(); });
   }
@@ -2555,7 +2555,7 @@ $('#talosRun').addEventListener('click', async () => {
 });
 loadTalos(); setInterval(() => { if (!document.hidden) loadTalos(); }, 120000);
 
-{ const M = window.MYTHEON || {}; $('#ver').textContent = (M.product || 'Mytheon') + (M.version ? ' ' + M.version : ''); }
+{ const M = window.MYTHSTEAD || {}; $('#ver').textContent = (M.product || 'Mythstead') + (M.version ? ' ' + M.version : ''); }
 /* ---------- search across everything ---------- */
 let searchT, searchSeq = 0;
 $('#q').addEventListener('input', (e) => { clearTimeout(searchT); searchT = setTimeout(() => runSearch(e.target.value.trim()), 250); });

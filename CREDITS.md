@@ -1,10 +1,10 @@
 # Credits
 
-Mytheon is the layer on top: the home screen (Olympus), the music and film apps (Apollo and Phantasos), the money sync, the password setup, the backups and the installer that ties them together.
+Mythstead is the layer on top: the home screen (Olympus), the music and film apps (Apollo and Phantasos), the money sync, the password setup, the backups and the installer that ties them together.
 
-The heavy lifting is done by these excellent free and open-source projects. **They aren't part of Mytheon and aren't sold with it.** The installer downloads each one from its official source on your computer, and each is used under its own licence. Mytheon is not affiliated with, or endorsed by, any of them.
+The heavy lifting is done by these excellent free and open-source projects. **They aren't part of Mythstead and aren't sold with it.** The installer downloads each one from its official source on your computer, and each is used under its own licence. Mythstead is not affiliated with, or endorsed by, any of them.
 
-| Project | What it does in Mytheon | Licence | Official source |
+| Project | What it does in Mythstead | Licence | Official source |
 | --- | --- | --- | --- |
 | [Navidrome](https://www.navidrome.org) | The music server behind Apollo | GPL-3.0 | github.com/navidrome/navidrome |
 | [Jellyfin](https://jellyfin.org) | The film server behind Phantasos | GPL-2.0 | repo.jellyfin.org |
@@ -30,9 +30,9 @@ The heavy lifting is done by these excellent free and open-source projects. **Th
 
 **Recommended, not included:**
 
-- **Odysseus**, an AI workspace. If it's installed on your PC, Olympus shows it and links to it. Mytheon never installs or sells it.
-- **[AcoustID](https://acoustid.org)**, a free service that recognises songs by sound, with album details from **[MusicBrainz](https://musicbrainz.org)**. It's off until you turn it on with `mytheon music --connect`, which walks you through registering your own free AcoustID application for your personal use. Mytheon doesn't include a key, doesn't use the service unless you turn it on, and isn't affiliated with either project. Their own terms apply.
+- **Odysseus**, an AI workspace. If it's installed on your PC, Olympus shows it and links to it. Mythstead never installs or sells it.
+- **[AcoustID](https://acoustid.org)**, a free service that recognises songs by sound, with album details from **[MusicBrainz](https://musicbrainz.org)**. It's off until you turn it on with `mythstead music --connect`, which walks you through registering your own free AcoustID application for your personal use. Mythstead doesn't include a key, doesn't use the service unless you turn it on, and isn't affiliated with either project. Their own terms apply.
 
-**Trademarks:** Bitwarden, Jellyfin, Trading 212, Moneybox and other names belong to their owners. They're mentioned only to say what Mytheon works with.
+**Trademarks:** Bitwarden, Jellyfin, Trading 212, Moneybox and other names belong to their owners. They're mentioned only to say what Mythstead works with.
 
 *Before launch: check each licence on its official page; they can change. AcoustID is free for non-commercial applications: each buyer registers their own for personal use, but email AcoustID once to confirm they're happy with that.*

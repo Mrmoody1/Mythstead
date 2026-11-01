@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# mytheon: everyday commands for your Mytheon install.  Run  mytheon help
+# mythstead: everyday commands for your Mythstead install.  Run  mythstead help
 set -uo pipefail
-DEST="$HOME/mytheon"; SETTINGS="$HOME/.mytheon/settings.env"
-[ -f "$SETTINGS" ] || { echo "Mytheon isn't installed for this user (no $SETTINGS)."; exit 1; }
-. "$DEST/mytheon.conf"
+DEST="$HOME/mythstead"; SETTINGS="$HOME/.mythstead/settings.env"
+[ -f "$SETTINGS" ] || { echo "Mythstead isn't installed for this user (no $SETTINGS)."; exit 1; }
+. "$DEST/mythstead.conf"
 set -a; . "$SETTINGS"; set +a
 C=$'\033[38;2;224;128;95m'; R=$'\033[0m'
-has(){ [[ ",$MYTHEON_APPS," == *",$1,"* ]]; }
+has(){ [[ ",$MYTHSTEAD_APPS," == *",$1,"* ]]; }
 u(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
 dot(){ if "$@" >/dev/null 2>&1; then printf '%s●%s' "$C" "$R"; else printf '○'; fi; }
 up_svc(){ systemctl is-active --quiet "$1"; }
@@ -28,7 +28,7 @@ set_s(){ grep -q "^$1=" "$SETTINGS" && sed -i "s|^$1=.*|$1=$2|" "$SETTINGS" || e
 
 case "${1:-help}" in
   status)
-    echo "${C}${PRODUCT_NAME} ${MYTHEON_VERSION}${R}  (● running  ○ stopped)"
+    echo "${C}${PRODUCT_NAME} ${MYTHSTEAD_VERSION}${R}  (● running  ○ stopped)"
     echo
     printf '    %-21s %-24s %s\n' "" "On this PC" "Anywhere (Tailscale on)"
     has apollo || has phantasos && row "$(dot up_svc olympus)" "$HOME_NAME" "$(l "$PORT_OLYMPUS")" "$(u "$TS_OLYMPUS")"
@@ -51,23 +51,23 @@ case "${1:-help}" in
       has phantasos && row "$(dot up_svc jellyfin)" "Jellyfin (films)" "$(l "$PORT_JELLYFIN")" ""
     fi
     echo
-    if [ -f /var/lib/mytheon-backup/status.json ]; then
-      echo "  Last backup: $(python3 -c 'import json;d=json.load(open("/var/lib/mytheon-backup/status.json"));print("not set up yet. Run:  mytheon backup-setup" if d.get("nowhere") else d.get("finished","?")[:16].replace("T"," ") + (" OK" if d.get("ok") else " PROBLEM (see: mytheon backup)"))')"
+    if [ -f /var/lib/mythstead-backup/status.json ]; then
+      echo "  Last backup: $(python3 -c 'import json;d=json.load(open("/var/lib/mythstead-backup/status.json"));print("not set up yet. Run:  mythstead backup-setup" if d.get("nowhere") else d.get("finished","?")[:16].replace("T"," ") + (" OK" if d.get("ok") else " PROBLEM (see: mythstead backup)"))')"
     fi ;;
   addresses|welcome) cat "$DEST/WELCOME.txt" ;;
   cerberus-lock) bash "$DEST/apps/cerberus/setup.sh" lock ;;
   trading212) bash "$DEST/apps/chrysos/sync-setup.sh" "${@:2}" ;;
   balances) bash "$DEST/apps/chrysos/sync-setup.sh" --olympus ;;
   sync) sudo chrysos-sync "${@:2}" ;;
-  backup) sudo mytheon-backup "${@:2}" ;;
+  backup) sudo mythstead-backup "${@:2}" ;;
   backup-setup|koofr) bash "$DEST/backup/setup.sh" ;;
   tidy) python3 "$DEST/apps/phantasos/tidy.py" --media "${MEDIA_DIR:-/srv/media}" "${@:2}" ;;
   add-workspace)
-    # Show an AI workspace you run yourself (like Odysseus) as a tile in Olympus. Mytheon never installs it.
+    # Show an AI workspace you run yourself (like Odysseus) as a tile in Olympus. Mythstead never installs it.
     URL="${2:-${ODYSSEUS_URL:-http://127.0.0.1:7011}}"; URL=${URL%/}; URL=${URL/localhost/127.0.0.1}
-    [[ "$URL" =~ ^http://127\.0\.0\.1:[0-9]+$ ]] || { echo "Give the address it runs at on this PC, for example:  mytheon add-workspace http://localhost:7011"; exit 1; }
-    curl -fs -m 5 -o /dev/null "$URL" || { echo "Nothing is answering at $URL. Start your AI workspace first, or give its address:  mytheon add-workspace http://localhost:PORT"; exit 1; }
-    has odysseus || set_s MYTHEON_APPS "${MYTHEON_APPS:+$MYTHEON_APPS,}odysseus"
+    [[ "$URL" =~ ^http://127\.0\.0\.1:[0-9]+$ ]] || { echo "Give the address it runs at on this PC, for example:  mythstead add-workspace http://localhost:7011"; exit 1; }
+    curl -fs -m 5 -o /dev/null "$URL" || { echo "Nothing is answering at $URL. Start your AI workspace first, or give its address:  mythstead add-workspace http://localhost:PORT"; exit 1; }
+    has odysseus || set_s MYTHSTEAD_APPS "${MYTHSTEAD_APPS:+$MYTHSTEAD_APPS,}odysseus"
     set_s ODYSSEUS_URL "$URL"; set_s TS_ODYSSEUS "${TS_ODYSSEUS:-10000}"
     timeout 30 sudo tailscale serve --bg --https="${TS_ODYSSEUS:-10000}" "${URL##*:}" >/dev/null 2>&1 || echo "(Couldn't set up the phone address; it still works on this PC.)"
     sudo systemctl restart olympus
@@ -75,18 +75,18 @@ case "${1:-help}" in
     echo "    On this PC:  ${URL/127.0.0.1/localhost}"
     echo "    Anywhere:    $(u "${TS_ODYSSEUS:-10000}")" ;;
   remove-workspace)
-    sed -i "s|^MYTHEON_APPS=.*|MYTHEON_APPS=$(echo ",$MYTHEON_APPS," | sed 's/,odysseus,/,/; s/^,//; s/,$//')|" "$SETTINGS"
+    sed -i "s|^MYTHSTEAD_APPS=.*|MYTHSTEAD_APPS=$(echo ",$MYTHSTEAD_APPS," | sed 's/,odysseus,/,/; s/^,//; s/,$//')|" "$SETTINGS"
     sudo tailscale serve --https="${TS_ODYSSEUS:-10000}" off >/dev/null 2>&1 || true
     sudo systemctl restart olympus; echo "✓ Removed the AI workspace tile. (Your workspace itself is untouched.)" ;;
   add)
     a="${2:-}"
     if [ -z "$a" ] || [[ " $OPTIONAL " != *" $a "* ]]; then
       echo "Add one of these to ${PRODUCT_NAME} (any time, as many as you like):"
-      for x in $OPTIONAL; do printf '  mytheon add %-10s %s%s\n' "$x" "$(opt_info "$x" | cut -d'|' -f1)" "$(has "$x" && echo '   ✓ installed')"; done
+      for x in $OPTIONAL; do printf '  mythstead add %-10s %s%s\n' "$x" "$(opt_info "$x" | cut -d'|' -f1)" "$(has "$x" && echo '   ✓ installed')"; done
       exit 0
     fi
-    bash "$DEST/apps/$a/setup.sh" || { echo "✗ $(opt_info "$a" | cut -d'|' -f1) didn't finish. Run  mytheon add $a  again to carry on."; exit 1; }
-    has "$a" || set_s MYTHEON_APPS "${MYTHEON_APPS:+$MYTHEON_APPS,}$a"
+    bash "$DEST/apps/$a/setup.sh" || { echo "✗ $(opt_info "$a" | cut -d'|' -f1) didn't finish. Run  mythstead add $a  again to carry on."; exit 1; }
+    has "$a" || set_s MYTHSTEAD_APPS "${MYTHSTEAD_APPS:+$MYTHSTEAD_APPS,}$a"
     sudo systemctl restart olympus
     echo "✓ $(opt_info "$a" | cut -d'|' -f1) is in ${HOME_NAME} now. Backups include it from tonight." ;;
   hestia-connect) bash "$DEST/apps/hestia/setup.sh" connect ;;
@@ -95,42 +95,42 @@ case "${1:-help}" in
   books) python3 "$DEST/apps/clio/tidy-books.py" --media "${MEDIA_DIR:-/srv/media}" "${@:2}" ;;
   update-apps)
     case "${2:-}" in
-      "") sudo mytheon-update check >/dev/null && python3 -c 'import json; d=json.load(open("/var/lib/mytheon-update/status.json")); r=[i for i in d["items"] if i["ready"]]; print("\n".join("  " + i["name"] + ((": " + i["current"] + " -> " + i["available"]) if i["available"] else "") for i in r) or "  Everything is up to date."); print("  Update them with:  mytheon update-apps all" if r else "")' ;;
-      *) sudo mytheon-update apply "$2" && echo "Updating in the background. Each app restarts for a moment." ;;
+      "") sudo mythstead-update check >/dev/null && python3 -c 'import json; d=json.load(open("/var/lib/mythstead-update/status.json")); r=[i for i in d["items"] if i["ready"]]; print("\n".join("  " + i["name"] + ((": " + i["current"] + " -> " + i["available"]) if i["available"] else "") for i in r) or "  Everything is up to date."); print("  Update them with:  mythstead update-apps all" if r else "")' ;;
+      *) sudo mythstead-update apply "$2" && echo "Updating in the background. Each app restarts for a moment." ;;
     esac ;;
   alert-test)
     curl -fsS -H "Title: ${PRODUCT_NAME} test" -d "Phone alerts are working." "$NTFY_URL/$NTFY_TOPIC" >/dev/null && echo "Sent. Check your phone." || echo "Couldn't reach ntfy at $NTFY_URL" ;;
   update)
-    ZIP="${2:-}"; [ -n "$ZIP" ] && [ -f "$ZIP" ] || { echo "Usage: mytheon update ~/Downloads/mytheon-x.y.z.zip"; exit 1; }
+    ZIP="${2:-}"; [ -n "$ZIP" ] && [ -f "$ZIP" ] || { echo "Usage: mythstead update ~/Downloads/mythstead-x.y.z.zip"; exit 1; }
     T=$(mktemp -d); unzip -q "$ZIP" -d "$T" || exit 1
     NEW=$(dirname "$(find "$T" -maxdepth 2 -name install.sh | head -1)")
-    [ -f "$NEW/install.sh" ] || { echo "That zip doesn't look like a Mytheon download."; exit 1; }
-    echo "Updating to $(grep -oP '^MYTHEON_VERSION="\K[^"]+' "$NEW/mytheon.conf"). Your settings and data are kept."
+    [ -f "$NEW/install.sh" ] || { echo "That zip doesn't look like a Mythstead download."; exit 1; }
+    echo "Updating to $(grep -oP '^MYTHSTEAD_VERSION="\K[^"]+' "$NEW/mythstead.conf"). Your settings and data are kept."
     bash "$NEW/install.sh"; rm -rf "$T" ;;
   logs) journalctl -u "${2:-olympus}" -n 40 --no-pager 2>/dev/null || sudo docker logs --tail 40 "${2:-}" ;;
   help|*)
     cat <<EOF
 ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
 
-  mytheon status          what's running, and the addresses
-  mytheon addresses       the welcome sheet: addresses and first steps
-  mytheon alert-test      send a test alert to your phone
-  mytheon backup          back up now   (also: backup list | test | check)
-  mytheon backup-setup    add or change the backup drive or Koofr cloud
-  mytheon tidy            file what's in the films inbox now  (also: tidy --dry-run | tidy --connect)
-  mytheon music           file what's in the music inbox now  (also: music --connect for song recognition)
-  mytheon books           file what's in the books inbox now (after: mytheon add clio)
-  mytheon add             add photos, books, ad blocking, documents, your own Drive or smart home
-  mytheon hestia-connect  show your lights and plugs in ${HOME_NAME} (after: mytheon add hestia)
-  mytheon aegis-switch    let Aegis switch itself on and off for your phone (after: mytheon add aegis)
-  mytheon update-apps     what app updates are ready  (also: update-apps all); ${HOME_NAME} › Settings does this too
-  mytheon add-workspace   show your own AI workspace (like Odysseus) in ${HOME_NAME}
-  mytheon cerberus-lock   close ${PASSWORDS_NAME} sign-ups once your account exists
-  mytheon trading212      connect Trading 212 to ${MONEY_NAME} investments
-  mytheon balances        turn on "Update balances" in ${HOME_NAME}
-  mytheon sync            sync Trading 212 now  (also: sync --dry-run | --repair)
-  mytheon update FILE     install a new version from its zip
-  mytheon logs [app]      recent log lines (olympus, apollo, phantasos, cerberus…)
+  mythstead status          what's running, and the addresses
+  mythstead addresses       the welcome sheet: addresses and first steps
+  mythstead alert-test      send a test alert to your phone
+  mythstead backup          back up now   (also: backup list | test | check)
+  mythstead backup-setup    add or change the backup drive or Koofr cloud
+  mythstead tidy            file what's in the films inbox now  (also: tidy --dry-run | tidy --connect)
+  mythstead music           file what's in the music inbox now  (also: music --connect for song recognition)
+  mythstead books           file what's in the books inbox now (after: mythstead add clio)
+  mythstead add             add photos, books, ad blocking, documents, your own Drive or smart home
+  mythstead hestia-connect  show your lights and plugs in ${HOME_NAME} (after: mythstead add hestia)
+  mythstead aegis-switch    let Aegis switch itself on and off for your phone (after: mythstead add aegis)
+  mythstead update-apps     what app updates are ready  (also: update-apps all); ${HOME_NAME} › Settings does this too
+  mythstead add-workspace   show your own AI workspace (like Odysseus) in ${HOME_NAME}
+  mythstead cerberus-lock   close ${PASSWORDS_NAME} sign-ups once your account exists
+  mythstead trading212      connect Trading 212 to ${MONEY_NAME} investments
+  mythstead balances        turn on "Update balances" in ${HOME_NAME}
+  mythstead sync            sync Trading 212 now  (also: sync --dry-run | --repair)
+  mythstead update FILE     install a new version from its zip
+  mythstead logs [app]      recent log lines (olympus, apollo, phantasos, cerberus…)
 EOF
     ;;
 esac

@@ -9,8 +9,8 @@ automatic updates, Secure Boot and disk encryption.
 import glob, json, os, pwd, re, subprocess, sys, time
 
 OUT = os.environ.get("TALOS_OUT", "/var/lib/talos")
-OURS = re.compile(r"^(olympus|apollo|theia|phantasos|argus-health|iris-scan|olympus-update|mytheon-update|homelab-backup|mytheon-backup|aegis-switch|"
-                  r"theia-tidy|phantasos-tidy|apollo-tidy|clio-tidy|athena-dump|hermes-dump|talos-check|AdGuardHome|chrysos-sync|plutus-sync|mytheon-ntfy)")
+OURS = re.compile(r"^(olympus|apollo|theia|phantasos|argus-health|iris-scan|olympus-update|mythstead-update|homelab-backup|mythstead-backup|aegis-switch|"
+                  r"theia-tidy|phantasos-tidy|apollo-tidy|clio-tidy|athena-dump|hermes-dump|talos-check|AdGuardHome|chrysos-sync|plutus-sync|mythstead-ntfy)")
 KNOWN_PORTS = {"jellyfin": "Jellyfin, the film library behind Phantasos", "navidrome": "Navidrome, the music library behind Apollo",
                "sshd": "SSH: logging in to this PC from another computer", "avahi-daemon": "Device discovery on your home network (normal)",
                "cupsd": "Printing", "AdGuardHome": "Aegis (ad blocking)", "tailscaled": "Tailscale", "dnsmasq": "Virtual machines' network (libvirt)",

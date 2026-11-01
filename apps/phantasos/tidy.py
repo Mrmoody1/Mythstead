@@ -107,7 +107,7 @@ def notify(message):
         pass
 
 
-KEY_FILE = os.path.expanduser("~/.mytheon/jellyfin-key")
+KEY_FILE = os.path.expanduser("~/.mythstead/jellyfin-key")
 APP_NAME = "Phantasos"
 JELLYFIN = os.environ.get("JELLYFIN_URL", "http://127.0.0.1:8096").rstrip("/")
 
@@ -232,7 +232,7 @@ def main():
     if moved and not a.dry_run:
         stamp = time.strftime("%Y-%m-%d %H:%M")
         try:
-            with open(os.path.expanduser("~/.mytheon/tidy.log"), "a") as log:
+            with open(os.path.expanduser("~/.mythstead/tidy.log"), "a") as log:
                 log.writelines(f"{stamp}  {m}\n" for m in moved)
         except OSError:
             pass
@@ -243,7 +243,7 @@ def main():
             notify(f"Added: {listed}. Showing in {APP_NAME} in a minute or two.")
         else:
             print(f"→ To see them in {APP_NAME} now, click 'Scan for new media' in Olympus.")
-            print("  To make this automatic, run once:  mytheon tidy --connect")
+            print("  To make this automatic, run once:  mythstead tidy --connect")
             notify(f"Added: {listed}. Tap 'Scan for new media' in Olympus to see them.")
     return 0
 

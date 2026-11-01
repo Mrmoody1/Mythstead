@@ -7,15 +7,15 @@
     python3 first-accounts.py ghostfolio URL           (prints the security token as  TOKEN <token>)
     python3 first-accounts.py clio       URL MEDIA_DIR
 
-The username and password come from the environment (MYTHEON_USER, MYTHEON_PASS), never the command line,
+The username and password come from the environment (MYTHSTEAD_USER, MYTHSTEAD_PASS), never the command line,
 and are never written to disk. Each step only acts on an app that has no account yet, so it's safe to run
 again: an app that's already set up is left alone (exit code 3).
 Exit codes: 0 done, 3 already set up, 1 failed.
 """
 import json, os, sys, time, urllib.error, urllib.parse, urllib.request
 
-USER = os.environ.get("MYTHEON_USER", "")
-PASS = os.environ.get("MYTHEON_PASS", "")
+USER = os.environ.get("MYTHSTEAD_USER", "")
+PASS = os.environ.get("MYTHSTEAD_PASS", "")
 ALREADY = 3
 
 
@@ -60,7 +60,7 @@ def navidrome(url):
         print(f"Navidrome said no ({e.code})"); return 1
 
 
-JF_AUTH = 'MediaBrowser Client="Mytheon", Device="installer", DeviceId="mytheon-installer", Version="1"'
+JF_AUTH = 'MediaBrowser Client="Mythstead", Device="installer", DeviceId="mythstead-installer", Version="1"'
 
 
 def jellyfin(url, media, keyfile):
@@ -92,11 +92,11 @@ def jellyfin(url, media, keyfile):
             call("POST", url + "/Library/VirtualFolders?" + q, {"LibraryOptions": {}}, headers=h)
     # A key so the films inbox can tell Jellyfin about new films straight away
     if not os.path.exists(keyfile):
-        k = call("POST", url + "/Auth/Keys?app=" + urllib.parse.quote("Mytheon inbox"), headers=h)
+        k = call("POST", url + "/Auth/Keys?app=" + urllib.parse.quote("Mythstead inbox"), headers=h)
         key = k.get("AccessToken")
         if not key:
             items = call("GET", url + "/Auth/Keys", headers=h).get("Items", [])
-            key = next((i["AccessToken"] for i in items if i.get("AppName") == "Mytheon inbox"), None)
+            key = next((i["AccessToken"] for i in items if i.get("AppName") == "Mythstead inbox"), None)
         if key:
             os.makedirs(os.path.dirname(keyfile), exist_ok=True)
             fd = os.open(keyfile, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

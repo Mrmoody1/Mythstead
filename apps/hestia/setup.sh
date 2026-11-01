@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Hestia: your smart home (Home Assistant). Plugs, lights, heating and sensors from any brand, in one place,
 # with your most-used switches right on the Olympus home screen.
-#   mytheon add hestia            install, or update to the latest Home Assistant
-#   mytheon hestia-connect    let Olympus show your lights and plugs (once, after setting up)
+#   mythstead add hestia            install, or update to the latest Home Assistant
+#   mythstead hestia-connect    let Olympus show your lights and plugs (once, after setting up)
 set -euo pipefail
-# Mytheon: use the media folder chosen when Mytheon was installed
-MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mytheon/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
+# Mythstead: use the media folder chosen when Mythstead was installed
+MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mythstead/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
 DIR=/opt/hestia
 PORT=8123      # Home Assistant's own port (it uses the home network to find your devices)
 TS_PORT=9123   # https over Tailscale, for your phone
-CONF="$HOME/.mytheon/hestia.json"
+CONF="$HOME/.mythstead/hestia.json"
 say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
 wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
@@ -84,4 +84,4 @@ echo "  1. Open it and follow its welcome steps: create your account,"
 echo "     set your home's location, and it lists the smart devices it has already found."
 echo "  2. On your phone: install 'Home Assistant' (Play Store), server address $URL"
 wd "Your Hestia (Home Assistant) username and password."
-echo "  3. Then put your lights and plugs on the Olympus home screen:  mytheon hestia-connect"
+echo "  3. Then put your lights and plugs on the Olympus home screen:  mythstead hestia-connect"

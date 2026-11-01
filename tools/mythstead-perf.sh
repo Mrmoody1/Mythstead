@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# mytheon-perf: power mode and clean-up for Olympus's Performance page. Runs as root (through sudo).
-#   mytheon-perf  power-get                   the current power mode and the ones this PC offers (JSON)
-#   mytheon-perf  power-set <mode>            power-saver | balanced | performance
-#   mytheon-perf  cleanup-preview             what clean-up would free, without touching anything (JSON)
-#   mytheon-perf  cleanup                     clear it: unused Docker leftovers, old logs, the package cache, unused packages
+# mythstead-perf: power mode and clean-up for Olympus's Performance page. Runs as root (through sudo).
+#   mythstead-perf  power-get                   the current power mode and the ones this PC offers (JSON)
+#   mythstead-perf  power-set <mode>            power-saver | balanced | performance
+#   mythstead-perf  cleanup-preview             what clean-up would free, without touching anything (JSON)
+#   mythstead-perf  cleanup                     clear it: unused Docker leftovers, old logs, the package cache, unused packages
 # Clean-up never touches your files, your media, running apps or their data.
 set -uo pipefail
 need_root(){ [ "$(id -u)" = 0 ] || exec sudo -n "$0" "$@"; }

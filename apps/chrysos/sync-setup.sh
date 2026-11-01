@@ -16,7 +16,7 @@ if [ "${1:-}" = --olympus ]; then
   sudo test -s "$CONF_DIR/config.json" || { echo "Run this script once without --olympus first."; exit 1; }
   [ -d "$HOME/olympus" ] || { echo "Olympus isn't in ~/olympus."; exit 1; }
   say "Which Ghostfolio accounts do you update by hand?"
-  CFG="$(sudo cat "$CONF_DIR/config.json")" OUT="${OLYMPUS_DIR:-$HOME/mytheon/apps/olympus}/chrysos.json" python3 - <<'PY'
+  CFG="$(sudo cat "$CONF_DIR/config.json")" OUT="${OLYMPUS_DIR:-$HOME/mythstead/apps/olympus}/chrysos.json" python3 - <<'PY'
 import json, os, re, urllib.request
 c = json.loads(os.environ["CFG"])
 def call(m, path, h={}, b=None):
@@ -117,7 +117,7 @@ PY
   ACC_NAME=$(sed -n "${N}p" <<< "$ACCOUNTS" | cut -f2)
   [ -n "$ACC_ID" ] || { echo "Not a valid choice."; exit 1; }
   export ACC_ID
-  python3 -c 'import json,os; print(json.dumps({"t212_key":os.environ["T_KEY"],"t212_secret":os.environ["T_SECRET"],"ghostfolio_token":os.environ["G_TOKEN"],"ghostfolio_url":"http://127.0.0.1:"+os.environ.get("PORT_INVESTMENTS","3333"),"account_id":os.environ["ACC_ID"],"ntfy_url":os.environ.get("NTFY_URL","http://127.0.0.1:8091").rstrip("/")+"/"+os.environ.get("NTFY_TOPIC","mytheon")},indent=1))' \
+  python3 -c 'import json,os; print(json.dumps({"t212_key":os.environ["T_KEY"],"t212_secret":os.environ["T_SECRET"],"ghostfolio_token":os.environ["G_TOKEN"],"ghostfolio_url":"http://127.0.0.1:"+os.environ.get("PORT_INVESTMENTS","3333"),"account_id":os.environ["ACC_ID"],"ntfy_url":os.environ.get("NTFY_URL","http://127.0.0.1:8091").rstrip("/")+"/"+os.environ.get("NTFY_TOPIC","mythstead")},indent=1))' \
     | sudo tee "$CONF_DIR/config.json" >/dev/null
   sudo chmod 600 "$CONF_DIR/config.json"
   unset T_KEY T_SECRET G_TOKEN

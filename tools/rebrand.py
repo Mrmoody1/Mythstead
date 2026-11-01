@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Rename one of Mytheon's names everywhere: inside files and in file/folder names.
+Rename one of Mythstead's names everywhere: inside files and in file/folder names.
 
     python3 tools/rebrand.py Theia Phantasos          # do it
     python3 tools/rebrand.py Theia Phantasos --dry    # just show what would change

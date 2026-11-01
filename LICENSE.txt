@@ -1,27 +1,27 @@
-MYTHEON BUYER LICENCE (DRAFT, to be checked before sale)
+MYTHSTEAD BUYER LICENCE (DRAFT, to be checked before sale)
 
 Copyright (c) 2026 Mrmoody1. All rights reserved.
 
 1. What you get
-   When you buy Mytheon (a one-off purchase) or are a paying member (Patreon), you may install and use
-   Mytheon on computers you own or control, for yourself and the people in your household.
+   When you buy Mythstead (a one-off purchase) or are a paying member (Patreon), you may install and use
+   Mythstead on computers you own or control, for yourself and the people in your household.
 
 2. What you may not do
-   You may not share, resell, sublicense, publish, rebrand, or give away Mytheon or any part of it,
+   You may not share, resell, sublicense, publish, rebrand, or give away Mythstead or any part of it,
    in original or changed form, or offer it as a service to others, without written permission.
 
 3. Updates
-   One-off purchase: updates for 12 months from the date of purchase.
-   Membership: updates while your membership is active.
-   Versions you already downloaded keep working after that.
+   One-off purchase: the version you bought, plus its bug-fix updates (for example 1.0.1, 1.0.2).
+   Membership (monthly, optional): every new version and support, while your membership is active.
+   Versions you already downloaded keep working for good, whether or not you stay a member.
 
 4. Other people's software
-   Mytheon downloads and sets up separate open-source programs from their official sources
-   (see CREDITS.md). They are not part of Mytheon, are not sold with it, and are used under
+   Mythstead downloads and sets up separate open-source programs from their official sources
+   (see CREDITS.md). They are not part of Mythstead, are not sold with it, and are used under
    their own licences.
 
 5. No warranty
-   Mytheon is provided "as is", without warranty of any kind. You are responsible for keeping
+   Mythstead is provided "as is", without warranty of any kind. You are responsible for keeping
    your own backups. The money features are for tracking only and are not financial advice.
    To the extent the law allows, the author is not liable for any loss of data or other damage.
 

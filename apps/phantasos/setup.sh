@@ -53,7 +53,7 @@ Description=Phantasos: rename and file new films and episodes from the inbox
 [Service]
 Type=oneshot
 User=$USER
-EnvironmentFile=-$HOME/.mytheon/settings.env
+EnvironmentFile=-$HOME/.mythstead/settings.env
 Environment=MEDIA_DIR=$MEDIA_DIR
 ExecStart=/usr/bin/python3 $DIR/tidy.py --quiet
 EOF
@@ -115,7 +115,7 @@ if systemctl is-active --quiet phantasos; then
   echo "  New films and episodes: drop them in $MEDIA_DIR/inbox with any name."
   echo "  Within 5 minutes they're renamed and filed into movies/ or shows/."
   echo
-  [ -n "$MYTHEON" ] && echo "PHANTASOS_PORT=$PORT" > "${MYTHEON_RESULT:-/dev/null}"
+  [ -n "$MYTHSTEAD" ] && echo "PHANTASOS_PORT=$PORT" > "${MYTHSTEAD_RESULT:-/dev/null}"
   true
 else
   echo "Phantasos didn't start. See what went wrong with:  journalctl -u phantasos -n 30"

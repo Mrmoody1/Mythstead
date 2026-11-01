@@ -30,7 +30,7 @@ fi
 # ---------- Navidrome ----------
 if [ "${SKIP_NAVIDROME:-0}" != "1" ] && ! dpkg -s navidrome >/dev/null 2>&1 && ! curl -fs "$NAVIDROME_URL/ping" >/dev/null 2>&1; then
   bold "Navidrome (the music server Apollo uses) isn't installed."
-  if [ -n "$MYTHEON" ]; then yn=y; else read -r -p "Install it now? [Y/n] " yn; fi
+  if [ -n "$MYTHSTEAD" ]; then yn=y; else read -r -p "Install it now? [Y/n] " yn; fi
   if [[ ! "$yn" =~ ^[Nn] ]]; then
     ARCH=$(dpkg --print-architecture)
     URL=$(curl -fsSL https://api.github.com/repos/navidrome/navidrome/releases/latest \
@@ -57,7 +57,7 @@ fi
 mkdir -p "$MUSIC_DIR" 2>/dev/null || sudo mkdir -p "$MUSIC_DIR"
 
 # ---------- Music inbox: songs dropped in <media>/inbox are filed every 5 minutes ----------
-# fpcalc listens to songs with no details so they can be recognised (turned on with: mytheon music --connect)
+# fpcalc listens to songs with no details so they can be recognised (turned on with: mythstead music --connect)
 command -v fpcalc >/dev/null || sudo apt-get install -y -q libchromaprint-tools >/dev/null 2>&1 || true
 MEDIA_DIR="$(dirname "$MUSIC_DIR")"
 sudo mkdir -p "$MEDIA_DIR/inbox" && sudo chown "$USER:$USER" "$MEDIA_DIR/inbox"
@@ -68,7 +68,7 @@ Description=Apollo: file new music from the inbox into the library
 [Service]
 Type=oneshot
 User=$USER
-EnvironmentFile=-$HOME/.mytheon/settings.env
+EnvironmentFile=-$HOME/.mythstead/settings.env
 ExecStart=/usr/bin/python3 $DIR/tidy-music.py --media $MEDIA_DIR --music $MUSIC_DIR --quiet
 EOF
 sudo tee /etc/systemd/system/apollo-tidy.timer >/dev/null <<EOF
@@ -125,5 +125,5 @@ else
   echo "  Sign in with your Navidrome username and password."
 fi
 echo
-[ -n "$MYTHEON" ] && echo "APOLLO_PORT=$PORT" > "${MYTHEON_RESULT:-/dev/null}"
+[ -n "$MYTHSTEAD" ] && echo "APOLLO_PORT=$PORT" > "${MYTHSTEAD_RESULT:-/dev/null}"
 true

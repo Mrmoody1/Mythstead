@@ -16,9 +16,9 @@ AcoustID finds the song, the artist, album, track number and year are written in
 the file, and the album cover comes from the Cover Art Archive. Turn it on once with
 --connect (needs a free AcoustID key and fpcalc: sudo apt install libchromaprint-tools).
 
-    mytheon music [--media /srv/media] [--music /srv/media/music] [--dry-run] [--quiet]
+    mythstead music [--media /srv/media] [--music /srv/media/music] [--dry-run] [--quiet]
     python3 tidy-music.py --connect
-    mytheon music --fix "/srv/media/music/Artist/Album/03 Song.mp3"   (a song that was named wrongly)
+    mythstead music --fix "/srv/media/music/Artist/Album/03 Song.mp3"   (a song that was named wrongly)
 """
 import argparse, fcntl, json, os, re, shutil, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 
@@ -107,7 +107,7 @@ def notify(message):
 
 
 # ---------- recognising songs with no details (AcoustID + MusicBrainz + Cover Art Archive) ----------
-KEY_FILE = os.path.expanduser("~/.mytheon/acoustid-key")
+KEY_FILE = os.path.expanduser("~/.mythstead/acoustid-key")
 ACOUSTID = os.environ.get("ACOUSTID_URL", "https://api.acoustid.org/v2/lookup")
 COVER_ART = os.environ.get("COVER_ART_URL", "https://coverartarchive.org")
 UA = {"User-Agent": "Apollo-home-music/1.0 (personal home server)"}
@@ -192,7 +192,7 @@ def recognise(path, key):
         return None, "couldn't reach the song-recognition service, will try again later"
     if data.get("status") != "ok":
         if (data.get("error") or {}).get("code") == 4:
-            return None, "the song-recognition key isn't working. Run: mytheon music --connect"
+            return None, "the song-recognition key isn't working. Run: mythstead music --connect"
         return None, "couldn't recognise it. Put it in a folder like 'Artist - Album' and it'll be picked up"
     time.sleep(0.4)                                               # AcoustID asks for at most 3 lookups a second
     m = best_match(data)
@@ -272,7 +272,7 @@ def fix(paths, music):
     """Recognise songs already in the library again (ignoring what's written in them) and move them if needed."""
     key = acoustid_key()
     if not key or not shutil.which("fpcalc"):
-        print("Song recognition isn't on yet. Run:  mytheon music --connect"); return 1
+        print("Song recognition isn't on yet. Run:  mythstead music --connect"); return 1
     for path in paths:
         path = os.path.abspath(os.path.expanduser(path))
         if not os.path.isfile(path) or os.path.splitext(path)[1].lower() not in AUDIO:
@@ -356,7 +356,7 @@ def main():
             info = (safe(m["album_artist"]), safe(m["album"]), m.get("disc"), m.get("discs"), m.get("track"), safe(m["title"]))
         if not info:
             hint = "Put it in a folder like 'Artist - Album'" if key else \
-                   "To have songs like this recognised automatically, run once: mytheon music --connect. Or put it in a folder like 'Artist - Album'"
+                   "To have songs like this recognised automatically, run once: mythstead music --connect. Or put it in a folder like 'Artist - Album'"
             left.append(f"{rel}: no artist/album in the song's details. {hint}")
             continue
         dst = destination(music, info, os.path.splitext(src)[1])
@@ -402,7 +402,7 @@ def main():
     if moved and not a.dry_run:
         stamp = time.strftime("%Y-%m-%d %H:%M")
         try:
-            with open(os.path.expanduser("~/.mytheon/music-tidy.log"), "a") as log:
+            with open(os.path.expanduser("~/.mythstead/music-tidy.log"), "a") as log:
                 log.writelines(f"{stamp}  {os.path.relpath(d, music)}\n" for _, d in moved)
         except OSError:
             pass

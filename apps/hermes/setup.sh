@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Hermes: your own Drive (Nextcloud). Files and folders on all your devices, synced, with share links.
 # Files are kept in $MEDIA_DIR/drive. Reached over Tailscale (https), on this PC and your phone.
-#   mytheon add hermes          install, or update to the latest Nextcloud
+#   mythstead add hermes          install, or update to the latest Nextcloud
 set -euo pipefail
-# Mytheon: use the media folder chosen when Mytheon was installed
-MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mytheon/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
+# Mythstead: use the media folder chosen when Mythstead was installed
+MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mythstead/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
 DIR=/opt/hermes
 DATA=$MEDIA_DIR/drive
 PORT=8081      # on this PC only (it opens through the Tailscale address below)
@@ -34,11 +34,11 @@ fi
 FIRST=0
 if ! sudo test -f "$DIR/html/config/config.php" || ! sudo grep -q "'installed' => true" "$DIR/html/config/config.php"; then
   FIRST=1
-  if [ -n "${MYTHEON_PASS:-}" ] && [ ${#MYTHEON_PASS} -ge 10 ]; then
-    AUSER=$MYTHEON_USER; P1=$MYTHEON_PASS; P2=$P1      # your Mytheon account
+  if [ -n "${MYTHSTEAD_PASS:-}" ] && [ ${#MYTHSTEAD_PASS} -ge 10 ]; then
+    AUSER=$MYTHSTEAD_USER; P1=$MYTHSTEAD_PASS; P2=$P1      # your Mythstead account
   else
   say "Create your Hermes account"
-  [ -n "${MYTHEON_PASS:-}" ] && echo "Hermes (Nextcloud) needs a password of at least 10 characters, so it gets its own."
+  [ -n "${MYTHSTEAD_PASS:-}" ] && echo "Hermes (Nextcloud) needs a password of at least 10 characters, so it gets its own."
   echo "Choose a username and password."
   wd "Your Hermes username and password."
   read -rp "Username [$USER]: " AUSER </dev/tty; AUSER=${AUSER:-$USER}

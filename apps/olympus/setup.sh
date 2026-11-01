@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Runs Olympus (the home screen) as a background service that starts with the PC.
-# Called by the Mytheon installer. Everything Olympus needs to know (which apps are installed,
-# their ports, phone alerts) is in ~/.mytheon/settings.env, which the service reads directly,
+# Called by the Mythstead installer. Everything Olympus needs to know (which apps are installed,
+# their ports, phone alerts) is in ~/.mythstead/settings.env, which the service reads directly,
 # so changing a setting only needs:  sudo systemctl restart olympus
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
-SETTINGS="${MYTHEON_SETTINGS:-$HOME/.mytheon/settings.env}"
-[ -f "$SETTINGS" ] || { echo "Missing $SETTINGS. Run the Mytheon installer."; exit 1; }
+SETTINGS="${MYTHSTEAD_SETTINGS:-$HOME/.mythstead/settings.env}"
+[ -f "$SETTINGS" ] || { echo "Missing $SETTINGS. Run the Mythstead installer."; exit 1; }
 command -v python3 >/dev/null || { echo "python3 is missing: sudo apt install python3"; exit 1; }
 
 sudo tee /etc/systemd/system/olympus.service >/dev/null <<EOF
 [Unit]
-Description=Olympus home screen (Mytheon)
+Description=Olympus home screen (Mythstead)
 After=network-online.target navidrome.service jellyfin.service docker.service
 Wants=network-online.target
 

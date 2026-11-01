@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Aegis: blocks ads and trackers on your devices (AdGuard Home), wherever they are, through Tailscale.
 # It answers only on this PC's Tailscale address, so it never changes how this PC itself gets online.
-#   mytheon add aegis          install, or check it's all set up
-#   mytheon aegis-switch   let this PC switch Aegis on and off for your devices by itself
+#   mythstead add aegis          install, or check it's all set up
+#   mythstead aegis-switch   let this PC switch Aegis on and off for your devices by itself
 #                                (on when it's running; off when the PC shuts down, sleeps or goes to Windows)
 set -euo pipefail
-# Mytheon: use the media folder chosen when Mytheon was installed
-MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mytheon/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
+# Mythstead: use the media folder chosen when Mythstead was installed
+MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mythstead/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
 DIR=/opt/AdGuardHome
 WEB_PORT=3080   # its admin page, on this PC only
 TS_PORT=4553    # the admin page over Tailscale (https)
-CONF="$HOME/.mytheon/aegis.json"
+CONF="$HOME/.mythstead/aegis.json"
 say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
 wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
@@ -41,7 +41,7 @@ switch_on(){
   unset CSEC
   if ! OUT=$(sudo aegis-switch status 2>&1) || ! grep -q '"listed"' <<<"$OUT"; then
     echo "✗ Tailscale didn't accept it: $OUT"
-    echo "  Check the scope is DNS: Write, copy both again, and rerun:  mytheon aegis-switch"
+    echo "  Check the scope is DNS: Write, copy both again, and rerun:  mythstead aegis-switch"
     sudo rm -f /etc/aegis-switch/oauth.json; return 1
   fi
   sudo tee /etc/systemd/system/aegis-switch.service >/dev/null <<'UNIT'
@@ -172,9 +172,9 @@ echo "  Switching it on takes 2 minutes in your Tailscale admin page, and your p
 echo "  working normally whenever this PC is off."
 read -rp "  Switch it on now? [Y/n] " yn </dev/tty || yn=n
 if [[ "${yn:-y}" =~ ^[Yy] ]]; then
-  switch_on || echo "  Not switched on. Try again any time:  mytheon aegis-switch"
+  switch_on || echo "  Not switched on. Try again any time:  mythstead aegis-switch"
 else
-  echo "  Skipped. Switch it on any time:  mytheon aegis-switch"
+  echo "  Skipped. Switch it on any time:  mythstead aegis-switch"
 fi
 echo
 echo "  On an Android phone: Settings → Network & internet → Private DNS → Off (or Automatic),"

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Clio: your own audiobooks, e-books and podcasts (Audiobookshelf), with apps for your phone.
 # Books live in $MEDIA_DIR/books/{audiobooks,ebooks,podcasts}.
-#   mytheon add clio          install, or update to the latest Audiobookshelf
+#   mythstead add clio          install, or update to the latest Audiobookshelf
 set -euo pipefail
-# Mytheon: use the media folder chosen when Mytheon was installed
-MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mytheon/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
+# Mythstead: use the media folder chosen when Mythstead was installed
+MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mythstead/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
 DIR=/opt/clio
 BOOKS=$MEDIA_DIR/books
 PORT=13378     # on this PC only
@@ -70,7 +70,7 @@ Description=Clio: file new e-books and audiobooks from the inbox
 [Service]
 Type=oneshot
 User=$USER
-EnvironmentFile=-$HOME/.mytheon/settings.env
+EnvironmentFile=-$HOME/.mythstead/settings.env
 ExecStart=/usr/bin/python3 $HERE/tidy-books.py --media $MEDIA_DIR --quiet
 EOF
 sudo tee /etc/systemd/system/clio-tidy.timer >/dev/null <<EOF
@@ -88,7 +88,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now clio-tidy.timer >/dev/null 2>&1 && echo "✓ On"
 
 MADE=0
-if [ -n "${MYTHEON_PASS:-}" ]; then
+if [ -n "${MYTHSTEAD_PASS:-}" ]; then
   OUT=$(python3 "$(cd "$(dirname "$0")/../.." && pwd)/tools/first-accounts.py" clio "http://127.0.0.1:$PORT" "$MEDIA_DIR" 2>&1) && MADE=1
   echo "✓ $OUT"
 fi
@@ -104,7 +104,7 @@ echo "       Audiobooks  → folder /audiobooks   (type: Books)"
 echo "       E-books     → folder /ebooks       (type: Books)"
 echo "       Podcasts    → folder /podcasts     (type: Podcasts)"
 else
-echo "  Sign in with your Mytheon account. Your Audiobooks, E-books and Podcasts libraries are ready."
+echo "  Sign in with your Mythstead account. Your Audiobooks, E-books and Podcasts libraries are ready."
 fi
 echo "  On your phone: install 'Audiobookshelf' from the Play Store. Server address:"
 echo "       $URL"

@@ -1,4 +1,4 @@
-# Mytheon emergency kit
+# Mythstead emergency kit
 
 Fill this in **by hand, in pen**, and keep it somewhere safe, away from the computer. Never type these into a chat, an email or a note on the PC, and don't keep them as a photo on your phone.
 
@@ -6,7 +6,7 @@ Fill this in **by hand, in pen**, and keep it somewhere safe, away from the comp
 
 | What | Written in by hand |
 | --- | --- |
-| Your Mytheon account: username and password (music, films, budget, Olympus and the extras) | |
+| Your Mythstead account: username and password (music, films, budget, Olympus and the extras) | |
 | Chrysos Investments security token (shown once while installing; the only way to log in) | |
 | Cerberus master password (make it different from everything else) | |
 | Backup password (shown once at the end of setting up backups) | |
@@ -20,9 +20,9 @@ Fill this in **by hand, in pen**, and keep it somewhere safe, away from the comp
 
 **The PC is dead or stolen.** On a new Linux Mint or Ubuntu PC:
 
-1. Install Mytheon again from your download (`bash install.sh`).
+1. Install Mythstead again from your download (`bash install.sh`).
 2. Install the backup tools: `sudo apt install restic rclone`
 3. Connect Koofr (make a new app password in Koofr first): `rclone config create koofr koofr provider=koofr user=YOUR-EMAIL password=APP-PASSWORD --obscure`
-4. List your backups (asks for the backup password): `restic -r rclone:koofr:mytheon-backup snapshots`
-5. Restore the latest one: `restic -r rclone:koofr:mytheon-backup restore latest --target ~/restore`
-6. Copy your data back from `~/restore`: music and films from the media folder, and each app's data from `var/lib/mytheon-backup/snap/…`. Each app's folder is named after where it lives (for example `opt/cerberus/data`).
+4. List your backups (asks for the backup password): `restic -r rclone:koofr:mythstead-backup snapshots`
+5. Restore the latest one: `restic -r rclone:koofr:mythstead-backup restore latest --target ~/restore`
+6. Copy your data back from `~/restore`: music and films from the media folder, and each app's data from `var/lib/mythstead-backup/snap/…`. Each app's folder is named after where it lives (for example `opt/cerberus/data`).

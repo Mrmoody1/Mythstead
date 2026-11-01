@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Mnemosyne: your own photos app (Immich), like Google Photos on your own PC.
 # Your phone's photos back up to $MEDIA_DIR/photos automatically with the Immich app.
-#   mytheon add mnemosyne          install, or update within the same Immich version
+#   mythstead add mnemosyne          install, or update within the same Immich version
 set -euo pipefail
-# Mytheon: use the media folder chosen when Mytheon was installed
-MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mytheon/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
+# Mythstead: use the media folder chosen when Mythstead was installed
+MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mythstead/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
 DIR=/opt/mnemosyne
 PHOTOS=$MEDIA_DIR/photos
 PORT=2283      # on this PC only

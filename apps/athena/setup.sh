@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Athena: your own documents app (Paperless-ngx). Letters, bills, payslips and scans become
 # searchable: it reads the text in every page, so you can find anything by a word in it.
-#   mytheon add athena          install, or update to the latest Paperless-ngx
+#   mythstead add athena          install, or update to the latest Paperless-ngx
 set -euo pipefail
-# Mytheon: use the media folder chosen when Mytheon was installed
-MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mytheon/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
+# Mythstead: use the media folder chosen when Mythstead was installed
+MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mythstead/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
 DIR=/opt/athena
 DOCS=$MEDIA_DIR/documents              # where Paperless keeps your documents
 DROP=$MEDIA_DIR/inbox/documents        # put things here (or use the Olympus drop box) to add them
@@ -99,11 +99,11 @@ done
 curl -s -m 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" | grep -qE '^(200|302)$' || {
   echo; echo "✗ It didn't start. See why with:  cd $DIR && sudo docker compose logs --tail 40 webserver"; exit 1; }
 
-if [ $NEW = 1 ] && [ -n "${MYTHEON_PASS:-}" ]; then
-  DJANGO_SUPERUSER_USERNAME="$MYTHEON_USER" DJANGO_SUPERUSER_PASSWORD="$MYTHEON_PASS" DJANGO_SUPERUSER_EMAIL="" \
+if [ $NEW = 1 ] && [ -n "${MYTHSTEAD_PASS:-}" ]; then
+  DJANGO_SUPERUSER_USERNAME="$MYTHSTEAD_USER" DJANGO_SUPERUSER_PASSWORD="$MYTHSTEAD_PASS" DJANGO_SUPERUSER_EMAIL="" \
     sudo --preserve-env=DJANGO_SUPERUSER_USERNAME,DJANGO_SUPERUSER_PASSWORD,DJANGO_SUPERUSER_EMAIL \
     sh -c "cd '$DIR' && docker compose exec -T -e DJANGO_SUPERUSER_USERNAME -e DJANGO_SUPERUSER_PASSWORD -e DJANGO_SUPERUSER_EMAIL webserver createsuperuser --noinput" >/dev/null 2>&1 \
-    && { echo "✓ Your account is ready (same as your Mytheon account)"; NEW=0; } \
+    && { echo "✓ Your account is ready (same as your Mythstead account)"; NEW=0; } \
     || echo "⚠ Couldn't make the account automatically, so let's do it by hand:"
 fi
 if [ $NEW = 1 ]; then

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Home lab backups: restic to the HDD (everything) + Koofr (everything except films & shows).
-# Called by the Mytheon installer (or run by hand:  bash ~/mytheon/backup/setup.sh).
-# Reads ~/.mytheon/settings.env: BACKUP_DIR (a folder on another drive; empty = no local copy),
+# Called by the Mythstead installer (or run by hand:  bash ~/mythstead/backup/setup.sh).
+# Reads ~/.mythstead/settings.env: BACKUP_DIR (a folder on another drive; empty = no local copy),
 # NTFY_URL / NTFY_TOPIC for phone alerts, ODYSSEUS_DIR if Odysseus is installed.
 # Safe to run again: it keeps your existing password, repos and Koofr login.
 set -euo pipefail
@@ -9,11 +9,11 @@ set -euo pipefail
 if [ "$(id -u)" = 0 ]; then echo "Run this as yourself, without sudo."; exit 1; fi
 [ "$(uname -m)" = x86_64 ] || { echo "This script expects a 64-bit Intel/AMD PC."; exit 1; }
 ME_HOME="$HOME"
-CONF=/etc/mytheon-backup
+CONF=/etc/mythstead-backup
 RESTIC_VER=0.17.3
 say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
 
-[ -f "$HOME/.mytheon/settings.env" ] && . "$HOME/.mytheon/settings.env"
+[ -f "$HOME/.mythstead/settings.env" ] && . "$HOME/.mythstead/settings.env"
 sudo -v
 
 # ---------------------------------------------------------------- 1. tools
@@ -36,7 +36,7 @@ fi
 # ---------------------------------------------------------------- 2. config + password
 say "Creating settings in $CONF"
 sudo install -d -m 700 "$CONF"
-sudo install -d -m 755 /var/lib/mytheon-backup
+sudo install -d -m 755 /var/lib/mythstead-backup
 if ! sudo test -s "$CONF/restic-pass"; then
   python3 -c "import secrets;a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';s=''.join(secrets.choice(a) for _ in range(25));print('-'.join(s[i:i+5] for i in range(0,25,5)))" \
     | sudo tee "$CONF/restic-pass" >/dev/null
@@ -49,10 +49,10 @@ write_env(){
 sudo tee "$CONF/env" >/dev/null <<EOF
 HOME_DIR=$ME_HOME
 HDD_MOUNT=${BACKUP_DIR:-}
-HDD_REPO=${BACKUP_DIR:+$BACKUP_DIR/mytheon-restic}
-KOOFR_REPO=rclone:koofr:mytheon-backup
+HDD_REPO=${BACKUP_DIR:+$BACKUP_DIR/mythstead-restic}
+KOOFR_REPO=rclone:koofr:mythstead-backup
 KOOFR_ENABLED=$KOOFR_ENABLED
-NTFY_URL=${NTFY_URL:-http://127.0.0.1:8091}/${NTFY_TOPIC:-mytheon}
+NTFY_URL=${NTFY_URL:-http://127.0.0.1:8091}/${NTFY_TOPIC:-mythstead}
 ODYSSEUS_DIR=${ODYSSEUS_DIR:-}
 MEDIA_DIR=${MEDIA_DIR:-/srv/media}
 EOF
@@ -61,21 +61,21 @@ sudo chmod 600 "$CONF/env"
 write_env
 
 # ---------------------------------------------------------------- 3. the backup command
-say "Installing the mytheon-backup command"
-sudo tee /usr/local/bin/mytheon-backup >/dev/null <<'RUNNER'
+say "Installing the mythstead-backup command"
+sudo tee /usr/local/bin/mythstead-backup >/dev/null <<'RUNNER'
 #!/usr/bin/env bash
-# mytheon-backup            run a backup now (HDD + Koofr)
-# mytheon-backup list       show snapshots
-# mytheon-backup test       restore a few files from each place and compare them
-# mytheon-backup check      verify the backups aren't damaged
-# mytheon-backup restore <hdd|koofr> <path> [snapshot]   restore a folder to /tmp/restore
+# mythstead-backup            run a backup now (HDD + Koofr)
+# mythstead-backup list       show snapshots
+# mythstead-backup test       restore a few files from each place and compare them
+# mythstead-backup check      verify the backups aren't damaged
+# mythstead-backup restore <hdd|koofr> <path> [snapshot]   restore a folder to /tmp/restore
 set -uo pipefail
 [ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
-CONF=/etc/mytheon-backup
+CONF=/etc/mythstead-backup
 . "$CONF/env"
 export RESTIC_PASSWORD_FILE="$CONF/restic-pass" RCLONE_CONFIG="$CONF/rclone.conf"
 export RESTIC_CACHE_DIR=/var/cache/restic
-STATE=/var/lib/mytheon-backup
+STATE=/var/lib/mythstead-backup
 SNAP="$STATE/snap"
 R=/usr/local/bin/restic
 mkdir -p "$STATE" "$SNAP"
@@ -124,7 +124,7 @@ stage(){
 
 paths(){
   for p in "${MEDIA_DIR:-/srv/media}" "$SNAP" /etc/jellyfin /etc/navidrome ${ODYSSEUS_DIR:+"$ODYSSEUS_DIR"} \
-           "$HOME_DIR/mytheon" "$HOME_DIR/.mytheon" \
+           "$HOME_DIR/mythstead" "$HOME_DIR/.mythstead" \
            /etc/systemd/system/apollo.service /etc/systemd/system/phantasos.service \
            /etc/systemd/system/olympus.service /etc/fstab \
            /opt/mnemosyne/.env /opt/mnemosyne/docker-compose.yml \
@@ -161,11 +161,11 @@ backup(){
   fi
   while read -r name repo; do
     mapfile -t X < <(excludes "$name")
-    local out; out=$("$R" -r "$repo" backup --host mytheon --tag nightly --json --quiet "${X[@]}" "${P[@]}" 2>&1 | tail -n 5)
+    local out; out=$("$R" -r "$repo" backup --host mythstead --tag nightly --json --quiet "${X[@]}" "${P[@]}" 2>&1 | tail -n 5)
     local summary; summary=$(echo "$out" | grep '"message_type":"summary"' | tail -n1)
     if [ -n "$summary" ]; then
       local added; added=$(echo "$summary" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("data_added",0))')
-      "$R" -r "$repo" forget --host mytheon --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune --quiet >/dev/null 2>&1 \
+      "$R" -r "$repo" forget --host mythstead --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune --quiet >/dev/null 2>&1 \
         || lines+=("⚠ $name: tidying old backups failed")
       local count; count=$("$R" -r "$repo" snapshots --json 2>/dev/null | python3 -c 'import json,sys;print(len(json.load(sys.stdin)))' 2>/dev/null || echo 0)
       local total; total=$("$R" -r "$repo" stats --mode raw-data --json 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin).get("total_size",0))' 2>/dev/null || echo 0)
@@ -178,7 +178,7 @@ backup(){
     fi
   done < <(repos)
   if [ -z "$(repos)" ]; then
-    fail=1; lines+=("✗ Nothing was backed up: there's no backup drive and Koofr isn't set up. Run: mytheon backup-setup")
+    fail=1; lines+=("✗ Nothing was backed up: there's no backup drive and Koofr isn't set up. Run: mythstead backup-setup")
     status+="\"nowhere\":true,"
   fi
   local free=0; hdd_ok && free=$(df -B1 --output=avail "$HDD_MOUNT" | tail -1 | tr -d ' ')
@@ -213,10 +213,10 @@ testrestore(){
   local bad=0
   while read -r name repo; do
     local t; t=$(mktemp -d)
-    local f="$HOME_DIR/.mytheon/settings.env"
-    "$R" -r "$repo" restore latest --host mytheon --target "$t" --include "$f" --quiet
+    local f="$HOME_DIR/.mythstead/settings.env"
+    "$R" -r "$repo" restore latest --host mythstead --target "$t" --include "$f" --quiet
     if cmp -s "$f" "$t$f"; then
-      echo "✓ ${name^^}: restored your Mytheon settings and they match"
+      echo "✓ ${name^^}: restored your Mythstead settings and they match"
     else echo "✗ ${name^^}: restore test failed"; bad=1; fi
     rm -rf "$t"
   done < <(repos)
@@ -232,12 +232,12 @@ case "${1:-backup}" in
     name=${2:?hdd or koofr}; what=${3:?path to restore, e.g. /srv/media/music}; snap=${4:-latest}
     repo=$HDD_REPO; [ "$name" = koofr ] && repo=$KOOFR_REPO
     mkdir -p /tmp/restore
-    "$R" -r "$repo" restore "$snap" --host mytheon --target /tmp/restore --include "$what"
+    "$R" -r "$repo" restore "$snap" --host mythstead --target /tmp/restore --include "$what"
     chown -R "$(stat -c %U "$HOME_DIR")": /tmp/restore
     echo "Restored into /tmp/restore$what — copy back what you need." ;;
   snapshots-json)
     while read -r name repo; do
-      printf '{"place":"%s","snapshots":%s}\n' "$name" "$("$R" -r "$repo" snapshots --json --host mytheon 2>/dev/null || echo '[]')"
+      printf '{"place":"%s","snapshots":%s}\n' "$name" "$("$R" -r "$repo" snapshots --json --host mythstead 2>/dev/null || echo '[]')"
     done < <(repos) | python3 -c 'import sys,json; print(json.dumps([json.loads(l) for l in sys.stdin if l.strip()]))' ;;
   ls-json)
     repo=$(repo_of "${2:-}"); snap=${3:-}; what=$(realpath -m -- "${4:-/}")
@@ -247,8 +247,8 @@ case "${1:-backup}" in
     repo=$(repo_of "${2:-}"); snap=${3:-}; what=$(realpath -m -- "${4:-/}")
     [ -n "$repo" ] && valid_snap "$snap" && allowed "$what" || { echo '{"error":"not allowed"}'; exit 2; }
     me=$(stat -c %U "$HOME_DIR"); dest="$HOME_DIR/Restored/$(date +%Y-%m-%d)"
-    tmp=$(mktemp -d /var/tmp/mytheon-restore.XXXXXX)
-    if ! "$R" -r "$repo" restore "$snap" --host mytheon --target "$tmp" --include "$what" >/dev/null 2>&1 || [ ! -e "$tmp$what" ]; then
+    tmp=$(mktemp -d /var/tmp/mythstead-restore.XXXXXX)
+    if ! "$R" -r "$repo" restore "$snap" --host mythstead --target "$tmp" --include "$what" >/dev/null 2>&1 || [ ! -e "$tmp$what" ]; then
       rm -rf "$tmp"; echo '{"error":"restore failed"}'; exit 1
     fi
     mkdir -p "$dest"; name=$(basename "$what"); out="$dest/$name"; n=2
@@ -259,20 +259,20 @@ case "${1:-backup}" in
   *) sed -n '2,7p' "$0" ;;
 esac
 RUNNER
-sudo chmod 755 /usr/local/bin/mytheon-backup
+sudo chmod 755 /usr/local/bin/mythstead-backup
 # Olympus's Restore sheet may browse and restore (into ~/Restored, never overwriting) without a password
-RUN=/usr/local/bin/mytheon-backup
-echo "$USER ALL=(root) NOPASSWD: $RUN snapshots-json, $RUN ls-json *, $RUN restore-to *" | sudo tee /tmp/mytheon-restore.sudoers >/dev/null
-sudo visudo -cf /tmp/mytheon-restore.sudoers >/dev/null && sudo install -m 440 /tmp/mytheon-restore.sudoers /etc/sudoers.d/mytheon-restore
-sudo rm -f /tmp/mytheon-restore.sudoers
+RUN=/usr/local/bin/mythstead-backup
+echo "$USER ALL=(root) NOPASSWD: $RUN snapshots-json, $RUN ls-json *, $RUN restore-to *" | sudo tee /tmp/mythstead-restore.sudoers >/dev/null
+sudo visudo -cf /tmp/mythstead-restore.sudoers >/dev/null && sudo install -m 440 /tmp/mythstead-restore.sudoers /etc/sudoers.d/mythstead-restore
+sudo rm -f /tmp/mythstead-restore.sudoers
 
 # ---------------------------------------------------------------- 4. HDD repository
 say "Setting up the HDD backup"
 if [ -z "${BACKUP_DIR:-}" ]; then
   echo "No backup drive chosen, so there's no local copy (Koofr only)."
 elif [ -d "$BACKUP_DIR" ] && { mountpoint -q "$BACKUP_DIR" || [ "$(stat -c %d "$BACKUP_DIR")" != "$(stat -c %d /)" ]; }; then
-  if ! sudo test -f "$BACKUP_DIR/mytheon-restic/config"; then
-    sudo RESTIC_PASSWORD_FILE="$CONF/restic-pass" /usr/local/bin/restic -r "$BACKUP_DIR/mytheon-restic" init
+  if ! sudo test -f "$BACKUP_DIR/mythstead-restic/config"; then
+    sudo RESTIC_PASSWORD_FILE="$CONF/restic-pass" /usr/local/bin/restic -r "$BACKUP_DIR/mythstead-restic" init
   else echo "Already set up."; fi
 else
   echo "⚠ $BACKUP_DIR isn't on a separate drive (or isn't plugged in). Plug it in and run this again."; exit 1
@@ -285,8 +285,8 @@ if [ "$KOOFR_ENABLED" = 1 ]; then
 else
   echo "Koofr is free cloud storage (10 GB) in the EU, used for an offsite copy of your backups."
   echo "  1. Make a free account at https://koofr.eu"
-  echo "  2. In Koofr: Preferences → Password → App passwords → generate one called mytheon-backup"
-  echo "  You can also do this later with:  mytheon backup-setup"
+  echo "  2. In Koofr: Preferences → Password → App passwords → generate one called mythstead-backup"
+  echo "  You can also do this later with:  mythstead backup-setup"
   read -rp "Set up Koofr now? [y/N] " yn </dev/tty
   if [[ "$yn" =~ ^[Yy] ]]; then
     printf '  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "Your Koofr email and password (your account's, not the app password)."
@@ -298,9 +298,9 @@ else
     sudo chmod 600 "$CONF/rclone.conf"
     if sudo RCLONE_CONFIG="$CONF/rclone.conf" rclone lsd koofr: >/dev/null 2>&1; then
       echo "✓ Logged in to Koofr"
-      if ! sudo RCLONE_CONFIG="$CONF/rclone.conf" rclone lsf koofr:mytheon-backup/config >/dev/null 2>&1; then
+      if ! sudo RCLONE_CONFIG="$CONF/rclone.conf" rclone lsf koofr:mythstead-backup/config >/dev/null 2>&1; then
         sudo RCLONE_CONFIG="$CONF/rclone.conf" RESTIC_PASSWORD_FILE="$CONF/restic-pass" \
-          /usr/local/bin/restic -r rclone:koofr:mytheon-backup init
+          /usr/local/bin/restic -r rclone:koofr:mythstead-backup init
       fi
       KOOFR_ENABLED=1; write_env
     else
@@ -309,13 +309,13 @@ else
       sudo rm -f "$CONF/rclone.conf"
     fi
   else
-    echo "Skipped. Add it any time with:  mytheon backup-setup"
+    echo "Skipped. Add it any time with:  mythstead backup-setup"
   fi
 fi
 
 # ---------------------------------------------------------------- 6. nightly timer
 say "Scheduling it for 3am every night (or at the next start-up if the PC was off)"
-sudo tee /etc/systemd/system/mytheon-backup.service >/dev/null <<'EOF'
+sudo tee /etc/systemd/system/mythstead-backup.service >/dev/null <<'EOF'
 [Unit]
 Description=Home lab backup (restic → HDD + Koofr)
 After=network-online.target docker.service mnt-backup.mount
@@ -323,11 +323,11 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/mytheon-backup backup
+ExecStart=/usr/local/bin/mythstead-backup backup
 Nice=10
 IOSchedulingClass=idle
 EOF
-sudo tee /etc/systemd/system/mytheon-backup.timer >/dev/null <<'EOF'
+sudo tee /etc/systemd/system/mythstead-backup.timer >/dev/null <<'EOF'
 [Unit]
 Description=Nightly home lab backup
 
@@ -340,19 +340,19 @@ RandomizedDelaySec=10m
 WantedBy=timers.target
 EOF
 sudo systemctl daemon-reload
-sudo systemctl enable --now mytheon-backup.timer >/dev/null
-systemctl list-timers mytheon-backup.timer --no-pager 2>/dev/null | head -2 || true
+sudo systemctl enable --now mythstead-backup.timer >/dev/null
+systemctl list-timers mythstead-backup.timer --no-pager 2>/dev/null | head -2 || true
 
 # ---------------------------------------------------------------- 7. first run + test
 if [ -z "${BACKUP_DIR:-}" ] && [ "$KOOFR_ENABLED" != 1 ]; then
-  echo "  ⚠ No backup drive or Koofr yet, so nothing is backed up. Add one any time:  mytheon backup-setup"
+  echo "  ⚠ No backup drive or Koofr yet, so nothing is backed up. Add one any time:  mythstead backup-setup"
 else
 say "Running the first backup now"
-sudo /usr/local/bin/mytheon-backup backup || true
+sudo /usr/local/bin/mythstead-backup backup || true
 fi
-if [ -n "$(sudo /usr/local/bin/mytheon-backup list 2>/dev/null)" ]; then
+if [ -n "$(sudo /usr/local/bin/mythstead-backup list 2>/dev/null)" ]; then
   say "Test restore"
-  sudo /usr/local/bin/mytheon-backup test || true
+  sudo /usr/local/bin/mythstead-backup test || true
 fi
 
 if [ $NEW_PASS = 1 ]; then
@@ -364,4 +364,4 @@ if [ $NEW_PASS = 1 ]; then
   echo
   read -rp "     Press Enter once it's written down. " _ </dev/tty || true
 fi
-say "Done. Handy commands: mytheon backup | mytheon backup list | mytheon backup test | mytheon backup-setup"
+say "Done. Handy commands: mythstead backup | mythstead backup list | mythstead backup test | mythstead backup-setup"

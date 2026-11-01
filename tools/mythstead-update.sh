@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# mytheon-update: keeps the apps Mytheon sets up up to date (the parts made by other projects).
-#   mytheon-update fetch           check and download new versions ahead of time (nightly, 4:30am)
-#   mytheon-update status         what's waiting (JSON); also in /var/lib/mytheon-update/status.json
-#   mytheon-update apply <name|all>   switch to the new version (runs in the background)
-# Installed as /usr/local/bin/mytheon-update by the Mytheon installer. Runs as root (it's called through sudo).
+# mythstead-update: keeps the apps Mythstead sets up up to date (the parts made by other projects).
+#   mythstead-update fetch           check and download new versions ahead of time (nightly, 4:30am)
+#   mythstead-update status         what's waiting (JSON); also in /var/lib/mythstead-update/status.json
+#   mythstead-update apply <name|all>   switch to the new version (runs in the background)
+# Installed as /usr/local/bin/mythstead-update by the Mythstead installer. Runs as root (it's called through sudo).
 set -uo pipefail
 [ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
-STATE=/var/lib/mytheon-update; mkdir -p "$STATE"; chmod 755 "$STATE"
+STATE=/var/lib/mythstead-update; mkdir -p "$STATE"; chmod 755 "$STATE"
 STATUS="$STATE/status.json"
 ME=@ME@; HOME_DIR=$(getent passwd "$ME" | cut -d: -f6)   # filled in by the installer
 DOCKER_APPS="cerberus:/opt/cerberus chrysos:/opt/chrysos mnemosyne:/opt/mnemosyne clio:/opt/clio athena:/opt/athena hermes:/opt/hermes hestia:/opt/hestia"
 
-ntfy(){ local u t k; u=$(grep -oP 'NTFY_URL=\K\S*' "$HOME_DIR/.mytheon/settings.env" 2>/dev/null | tr -d '"'); t=$(grep -oP 'NTFY_TOPIC=\K\S*' "$HOME_DIR/.mytheon/settings.env" 2>/dev/null | tr -d '"')
-  k=$(grep -oP 'NTFY_TOKEN=\K\S*' "$HOME_DIR/.mytheon/settings.env" 2>/dev/null | tr -d '"')
+ntfy(){ local u t k; u=$(grep -oP 'NTFY_URL=\K\S*' "$HOME_DIR/.mythstead/settings.env" 2>/dev/null | tr -d '"'); t=$(grep -oP 'NTFY_TOPIC=\K\S*' "$HOME_DIR/.mythstead/settings.env" 2>/dev/null | tr -d '"')
+  k=$(grep -oP 'NTFY_TOKEN=\K\S*' "$HOME_DIR/.mythstead/settings.env" 2>/dev/null | tr -d '"')
   [ -n "$u" ] && [ -n "$t" ] && curl -fsS -m 10 -H "Title: $1" -H "Tags: arrow_up" ${k:+-H "Authorization: Bearer $k"} -d "$2" "$u/$t" >/dev/null 2>&1 || true; }
 
 # ---- what's waiting: one line per app, "key|ready(0/1)|current|available"
@@ -27,7 +27,7 @@ docker_ready(){ # dir -> 0 if a newer image has been downloaded for any of its c
 }
 navidrome_latest(){ curl -fsS -m 20 https://api.github.com/repos/navidrome/navidrome/releases/latest 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"].lstrip("v"))' 2>/dev/null; }
 aegis_call(){ # path [json] -> AdGuard's answer, using Olympus's saved login for it
-  local conf="$HOME_DIR/.mytheon/aegis.json"; [ -f "$conf" ] || return 1
+  local conf="$HOME_DIR/.mythstead/aegis.json"; [ -f "$conf" ] || return 1
   python3 - "$conf" "$1" "${2:-}" <<'PY'
 import base64, json, sys, urllib.request
 c = json.load(open(sys.argv[1])); body = sys.argv[3].encode() if sys.argv[3] else None
@@ -105,7 +105,7 @@ case "${1:-status}" in
     what=${2:?which app, or all}
     [[ "$what" =~ ^[a-z]+$ ]] || { echo '{"error":"not allowed"}'; exit 2; }
     # In the background, so updating Tailscale (which Olympus may be reached through) doesn't cut it short
-    systemd-run --quiet --collect --unit "mytheon-update-$what-$(date +%s)" "$0" apply-now "$what" >/dev/null 2>&1 \
+    systemd-run --quiet --collect --unit "mythstead-update-$what-$(date +%s)" "$0" apply-now "$what" >/dev/null 2>&1 \
       && echo '{"started":true}' || { echo '{"error":"could not start"}'; exit 1; } ;;
   apply-now)
     what=$2; echo "{\"running\":\"$what\",\"since\":$(date +%s)}" > "$STATE/running.json"; chmod 644 "$STATE/running.json"

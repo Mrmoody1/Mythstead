@@ -75,7 +75,7 @@ if [ "$SIGNUPS" = true ]; then
   echo "  1. Click 'Create account'. Pick a long master password you can remember, different from your others."
   wd "Your Cerberus master password. It can't be reset: lose it and the vault is gone."
   echo "  2. Then close sign-ups so nobody else can make an account:"
-  if [ -n "${MYTHEON:-}" ]; then echo "       mytheon cerberus-lock"; else echo "       bash $(readlink -f "$0") lock"; fi
+  if [ -n "${MYTHSTEAD:-}" ]; then echo "       mythstead cerberus-lock"; else echo "       bash $(readlink -f "$0") lock"; fi
 else
   echo "  Sign-ups are closed."
 fi

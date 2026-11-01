@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ┌──────────────────────────────────────────────────────────────┐
-# │  Mytheon installer: your own Olympus at home                 │
+# │  Mythstead installer: your own Olympus at home                 │
 # │  Run from the unzipped download, as yourself (not sudo):     │
 # │      bash install.sh                                         │
 # │  Safe to run again: it keeps your settings and data.         │
@@ -8,11 +8,11 @@
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
-. "$SRC/mytheon.conf"
-DEST="$HOME/mytheon"                 # where Mytheon lives once installed
-SDIR="$HOME/.mytheon"; SETTINGS="$SDIR/settings.env"
+. "$SRC/mythstead.conf"
+DEST="$HOME/mythstead"                 # where Mythstead lives once installed
+SDIR="$HOME/.mythstead"; SETTINGS="$SDIR/settings.env"
 LOG="$SDIR/install.log"
-TTY="${MYTHEON_TTY:-/dev/tty}"      # where answers come from (a file, for automated tests)
+TTY="${MYTHSTEAD_TTY:-/dev/tty}"      # where answers come from (a file, for automated tests)
 
 # ---------- look ----------
 C=$'\033[38;2;224;128;95m'; B=$'\033[1m'; D=$'\033[2m'; R=$'\033[0m'
@@ -49,7 +49,7 @@ exec 3<"$TTY"
 clear || true
 cat <<EOF
 
-  ${C}${B}${PRODUCT_NAME}${R}  ${D}${PRODUCT_TAGLINE} · v${MYTHEON_VERSION}${R}
+  ${C}${B}${PRODUCT_NAME}${R}  ${D}${PRODUCT_TAGLINE} · v${MYTHSTEAD_VERSION}${R}
 
   This sets up your own music, films, money and password apps on this PC,
   with ${HOME_NAME} as the home screen, reachable from your phone anywhere.
@@ -65,12 +65,12 @@ ask_yn "Carry on?" Y || exit 0
 say "Checking this PC"
 [ "$(id -u)" != 0 ] || die "Run this as yourself, not with sudo. It will ask for your password when it needs it."
 OS_IDS=$(. /etc/os-release; echo " ${ID:-} ${ID_LIKE:-} "); OS_NAME=$(. /etc/os-release; echo "${PRETTY_NAME:-unknown}")
-[[ "$OS_IDS" =~ (ubuntu|debian) ]] || die "Mytheon needs Ubuntu, Linux Mint or Debian (this is $OS_NAME)."
-ARCH=$(dpkg --print-architecture); [[ "$ARCH" =~ ^(amd64|arm64)$ ]] || die "Mytheon needs a 64-bit PC (this is $ARCH)."
-command -v systemctl >/dev/null || die "Mytheon needs systemd."
+[[ "$OS_IDS" =~ (ubuntu|debian) ]] || die "Mythstead needs Ubuntu, Linux Mint or Debian (this is $OS_NAME)."
+ARCH=$(dpkg --print-architecture); [[ "$ARCH" =~ ^(amd64|arm64)$ ]] || die "Mythstead needs a 64-bit PC (this is $ARCH)."
+command -v systemctl >/dev/null || die "Mythstead needs systemd."
 FREE_GB=$(df -BG --output=avail "$HOME" | tail -1 | tr -dc 0-9); [ "${FREE_GB:-0}" -ge 10 ] || die "Needs at least 10 GB free (you have ${FREE_GB} GB)."
 ok "$OS_NAME, ${ARCH}, ${FREE_GB} GB free"
-sudo -v || die "Mytheon needs your password for installing."
+sudo -v || die "Mythstead needs your password for installing."
 mkdir -p "$SDIR"; touch "$LOG"; chmod 700 "$SDIR"
 
 say "Installing the basics (curl, python3, rsync, qrencode)"
@@ -111,14 +111,14 @@ if ! https_on; then
     https_on && break
     echo "  Not on yet (it can take a few seconds). Check the page, then press Enter again."
   done
-  https_on && ok "HTTPS is on" || warn "HTTPS still looks off. Mytheon works on this PC; phone addresses start working once it's on (then run: bash install.sh again)."
+  https_on && ok "HTTPS is on" || warn "HTTPS still looks off. Mythstead works on this PC; phone addresses start working once it's on (then run: bash install.sh again)."
 fi
 
 # ---------- 2. questions ----------
-say "Which apps do you want? (Y = yes, N = no. You can add any of them later with: mytheon add)"
+say "Which apps do you want? (Y = yes, N = no. You can add any of them later with: mythstead add)"
 WANT=(); EXTRA=()
 RAM_GB=$(awk '/MemTotal/ {printf "%d", $2/1024/1024 + 0.5}' /proc/meminfo)
-had(){ [[ ",$(setting MYTHEON_APPS ""),"  == *",$1,"* ]]; }
+had(){ [[ ",$(setting MYTHSTEAD_APPS ""),"  == *",$1,"* ]]; }
 echo "  ${D}The main apps:${R}"
 ask_yn "${MUSIC_NAME}: music, like Spotify, for the music you own" Y && WANT+=(apollo)
 ask_yn "${FILMS_NAME}: films and shows, like Netflix, for your own films" Y && WANT+=(phantasos)
@@ -160,21 +160,21 @@ if [ $NEED_ACCOUNT = 1 ]; then
   say "Your account"
   echo "  One username and password for your music, films, budget and the extras, and for signing in to"
   echo "  ${HOME_NAME}. (Your password manager, ${PASSWORDS_NAME}, gets its own master password later. Make that one different.)"
-  wd "The username and password you choose now: your Mytheon account."
-  MYTHEON_USER=$(ask "Username" "${ACCOUNT_USER:-${USER:-$(id -un)}}")
+  wd "The username and password you choose now: your Mythstead account."
+  MYTHSTEAD_USER=$(ask "Username" "${ACCOUNT_USER:-${USER:-$(id -un)}}")
   while :; do
-    read -rsp "  Password (at least 8 characters, hidden): " MYTHEON_PASS <&3; echo
+    read -rsp "  Password (at least 8 characters, hidden): " MYTHSTEAD_PASS <&3; echo
     read -rsp "  Same password again: " P2 <&3; echo
-    [ "$MYTHEON_PASS" = "$P2" ] && [ ${#MYTHEON_PASS} -ge 8 ] && break
+    [ "$MYTHSTEAD_PASS" = "$P2" ] && [ ${#MYTHSTEAD_PASS} -ge 8 ] && break
     echo "  They didn't match, or it was shorter than 8 characters. Try again."
   done
-  unset P2; ACCOUNT_USER=$MYTHEON_USER
+  unset P2; ACCOUNT_USER=$MYTHSTEAD_USER
 fi
 # first-accounts USERNAME/PASSWORD go to the helper through the environment only, never to disk
 acct(){
-  [ -n "${MYTHEON_PASS:-}" ] || return 0
+  [ -n "${MYTHSTEAD_PASS:-}" ] || return 0
   local out rc
-  out=$(MYTHEON_USER="$MYTHEON_USER" MYTHEON_PASS="$MYTHEON_PASS" python3 "$DEST/tools/first-accounts.py" "$@" 2>&1) && rc=0 || rc=$?
+  out=$(MYTHSTEAD_USER="$MYTHSTEAD_USER" MYTHSTEAD_PASS="$MYTHSTEAD_PASS" python3 "$DEST/tools/first-accounts.py" "$@" 2>&1) && rc=0 || rc=$?
   if [ $rc = 0 ] || [ $rc = 3 ]; then ok "$out"; else warn "$out"; fi
 }
 
@@ -184,8 +184,8 @@ if curl -fs -m 3 -o /dev/null "$ODYSSEUS_URL" 2>/dev/null; then
   HAVE_ODYSSEUS=1
   [ -n "$ODYSSEUS_DIR" ] || ODYSSEUS_DIR=$(docker inspect odysseus-odysseus-1 --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' 2>/dev/null || true)
   ok "Found Odysseus at $ODYSSEUS_URL. ${HOME_NAME} will link to it."
-elif [[ ",$(setting MYTHEON_APPS ""),"  == *",odysseus,"* ]]; then
-  HAVE_ODYSSEUS=1   # added before with  mytheon add-workspace; keep it even if it's off right now
+elif [[ ",$(setting MYTHSTEAD_APPS ""),"  == *",odysseus,"* ]]; then
+  HAVE_ODYSSEUS=1   # added before with  mythstead add-workspace; keep it even if it's off right now
   warn "Your AI workspace at $ODYSSEUS_URL isn't answering right now. ${HOME_NAME} keeps its tile."
 fi
 
@@ -206,19 +206,19 @@ P_PHA=$(setting PORT_PHANTASOS "$(free_port $PORT_PHANTASOS)")
 P_CER=$(setting PORT_CERBERUS "$(free_port $PORT_CERBERUS)")
 P_BUD=$(setting PORT_BUDGET "$(free_port $PORT_BUDGET)")
 P_INV=$(setting PORT_INVESTMENTS "$(free_port $PORT_INVESTMENTS)")
-TOPIC=$(setting NTFY_TOPIC "mytheon-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')")   # private: only you know it
+TOPIC=$(setting NTFY_TOPIC "mythstead-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')")   # private: only you know it
 APPS_LIST=$(IFS=,; echo "${WANT[*]}")$( [ $HAVE_ODYSSEUS = 1 ] && echo ",odysseus" || true )
-# keep the extra apps added later with  mytheon add  (photos, books, …)
+# keep the extra apps added later with  mythstead add  (photos, books, …)
 for a in mnemosyne clio aegis athena hermes hestia; do
-  [[ ",$(setting MYTHEON_APPS ""),"  == *",$a,"* ]] && APPS_LIST="$APPS_LIST,$a"
+  [[ ",$(setting MYTHSTEAD_APPS ""),"  == *",$a,"* ]] && APPS_LIST="$APPS_LIST,$a"
 done
 
 write_settings(){
 cat > "$SETTINGS" <<EOF
-# Mytheon settings, written by the installer. Safe to read; change with care, then:
+# Mythstead settings, written by the installer. Safe to read; change with care, then:
 #   sudo systemctl restart olympus
-MYTHEON_VERSION=$MYTHEON_VERSION
-MYTHEON_APPS=$APPS_LIST
+MYTHSTEAD_VERSION=$MYTHSTEAD_VERSION
+MYTHSTEAD_APPS=$APPS_LIST
 ACCOUNT_USER=$ACCOUNT_USER
 MEDIA_DIR=$MEDIA_DIR
 OLYMPUS_PORT=$P_OLY
@@ -252,7 +252,7 @@ NTFY_URL=${NTFY_URL_FINAL:-$(setting NTFY_URL http://127.0.0.1:$PORT_NTFY)}
 NTFY_TOPIC=$TOPIC
 NTFY_PHONE=${NTFY_PHONE_FINAL:-$(setting NTFY_PHONE "")}
 BACKUP_DIR=$BACKUP_DIR
-BACKUP_STATUS=/var/lib/mytheon-backup/status.json
+BACKUP_STATUS=/var/lib/mythstead-backup/status.json
 CHRYSOS_CONF=$DEST/apps/olympus/chrysos.json
 EOF
 chmod 600 "$SETTINGS"
@@ -268,17 +268,17 @@ fi
 find "$DEST" -name '*.sh' -exec chmod +x {} +
 ok "Done"
 
-export MYTHEON=1 MEDIA_DIR MYTHEON_SETTINGS="$SETTINGS"
+export MYTHSTEAD=1 MEDIA_DIR MYTHSTEAD_SETTINGS="$SETTINGS"
 set -a; . "$SETTINGS"; set +a
 RESULT=$(mktemp)
 run_app(){ # name, script
   say "Setting up $1"
   : > "$RESULT"
-  MYTHEON_RESULT="$RESULT" bash "$2" 2>&1 | tee -a "$LOG" || die "$1 didn't finish. See $LOG"
+  MYTHSTEAD_RESULT="$RESULT" bash "$2" 2>&1 | tee -a "$LOG" || die "$1 didn't finish. See $LOG"
 }
 
 # ---------- 4. phone alerts ----------
-MYTHEON_RESULT="$RESULT" bash "$DEST/apps/ntfy/setup.sh" 2>&1 | tee -a "$LOG"
+MYTHSTEAD_RESULT="$RESULT" bash "$DEST/apps/ntfy/setup.sh" 2>&1 | tee -a "$LOG"
 NTFY_URL_FINAL=$(grep -oP '^NTFY_URL=\K.*' "$RESULT" || true); NTFY_PHONE_FINAL=$(grep -oP '^NTFY_PHONE=\K.*' "$RESULT" || true)
 PORT_NTFY_FINAL=$(grep -oP '^PORT_NTFY=\K.*' "$RESULT" || true)
 write_settings; set -a; . "$SETTINGS"; set +a
@@ -299,12 +299,12 @@ fi
 if [[ " ${WANT[*]} " =~ " chrysos " ]]; then
   NEW_CHRYSOS=1; sudo test -d /opt/chrysos && NEW_CHRYSOS=0
   say "Setting up $MONEY_NAME (money)"
-  AUTO=""; [ $NEW_CHRYSOS = 1 ] && [ -n "${MYTHEON_PASS:-}" ] && AUTO=1
-  MYTHEON_AUTO=$AUTO sg docker -c "bash '$DEST/apps/chrysos/setup.sh'" 2>&1 | tee -a "$LOG" || warn "$MONEY_NAME didn't finish. See $LOG"
+  AUTO=""; [ $NEW_CHRYSOS = 1 ] && [ -n "${MYTHSTEAD_PASS:-}" ] && AUTO=1
+  MYTHSTEAD_AUTO=$AUTO sg docker -c "bash '$DEST/apps/chrysos/setup.sh'" 2>&1 | tee -a "$LOG" || warn "$MONEY_NAME didn't finish. See $LOG"
   acct actual "http://127.0.0.1:$P_BUD" || true
   if [ $NEW_CHRYSOS = 1 ]; then
     # Investments (Ghostfolio) logs in with a security token instead of a password: make it and show it once
-    TOK=$(MYTHEON_USER=x MYTHEON_PASS=x python3 "$DEST/tools/first-accounts.py" ghostfolio "http://127.0.0.1:$P_INV" 2>&1)
+    TOK=$(MYTHSTEAD_USER=x MYTHSTEAD_PASS=x python3 "$DEST/tools/first-accounts.py" ghostfolio "http://127.0.0.1:$P_INV" 2>&1)
     if grep -q '^TOKEN ' <<<"$TOK"; then
       wd "Your ${MONEY_NAME} Investments security token. It's how you sign in there, and it can't be shown again:"
       wdbox "$(grep -oP '^TOKEN \K.*' <<<"$TOK")"
@@ -334,8 +334,8 @@ if [ $DO_BACKUP = 1 ]; then
   sg docker -c "bash '$DEST/backup/setup.sh'" 2>&1 | tee -a "$LOG" || warn "Backups didn't finish. Run again later:  bash $DEST/backup/setup.sh"
 fi
 
-# ---------- 8. the mytheon command ----------
-sudo install -m 755 "$DEST/tools/mytheon" /usr/local/bin/mytheon
+# ---------- 8. the mythstead command ----------
+sudo install -m 755 "$DEST/tools/mythstead" /usr/local/bin/mythstead
 
 # ---------- 8c. Argus: drive health (each drive's own SMART report, every 30 minutes) ----------
 sudo apt-get install -y -qq smartmontools >>"$LOG" 2>&1 || true
@@ -383,18 +383,18 @@ sudo systemctl start iris-scan.service >>"$LOG" 2>&1 || true
 
 # ---------- 8d. Performance: power mode and clean-up from Olympus ----------
 dpkg -s tlp >/dev/null 2>&1 || sudo apt-get install -y -qq power-profiles-daemon >>"$LOG" 2>&1 || true   # not if TLP runs power here: they'd clash
-sudo install -m 755 "$DEST/tools/mytheon-perf.sh" /usr/local/bin/mytheon-perf
-PERF=/usr/local/bin/mytheon-perf
-echo "$USER ALL=(root) NOPASSWD: $PERF power-set *, $PERF cleanup-preview, $PERF cleanup" | sudo tee /tmp/mytheon-perf.sudoers >/dev/null
-sudo visudo -cf /tmp/mytheon-perf.sudoers >/dev/null && sudo install -m 440 /tmp/mytheon-perf.sudoers /etc/sudoers.d/mytheon-perf
-sudo rm -f /tmp/mytheon-perf.sudoers
+sudo install -m 755 "$DEST/tools/mythstead-perf.sh" /usr/local/bin/mythstead-perf
+PERF=/usr/local/bin/mythstead-perf
+echo "$USER ALL=(root) NOPASSWD: $PERF power-set *, $PERF cleanup-preview, $PERF cleanup" | sudo tee /tmp/mythstead-perf.sudoers >/dev/null
+sudo visudo -cf /tmp/mythstead-perf.sudoers >/dev/null && sudo install -m 440 /tmp/mythstead-perf.sudoers /etc/sudoers.d/mythstead-perf
+sudo rm -f /tmp/mythstead-perf.sudoers
 
 # ---------- Talos (security check every 6 hours) and Iris's "which apps use the network" ----------
 sudo apt-get install -y -qq nethogs >>"$LOG" 2>&1 || true
 sudo install -m 755 "$DEST/tools/talos-check.py" /usr/local/bin/talos-check
 sudo install -m 755 "$DEST/tools/iris-scan.py" /usr/local/bin/iris-scan
 echo "$USER ALL=(root) NOPASSWD: /usr/local/bin/talos-check, /usr/local/bin/iris-scan apps" | sudo tee /tmp/xtalos.sudoers >/dev/null
-sudo visudo -cf /tmp/xtalos.sudoers >/dev/null && sudo install -m 440 /tmp/xtalos.sudoers /etc/sudoers.d/mytheon-talos
+sudo visudo -cf /tmp/xtalos.sudoers >/dev/null && sudo install -m 440 /tmp/xtalos.sudoers /etc/sudoers.d/mythstead-talos
 sudo rm -f /tmp/xtalos.sudoers
 sudo tee /etc/systemd/system/talos-check.service >/dev/null <<'UNIT'
 [Unit]
@@ -419,28 +419,28 @@ sudo systemctl start talos-check.service >>"$LOG" 2>&1 || true
 
 # ---------- 8a. the extras you picked ----------
 for a in "${EXTRA[@]}"; do
-  MYTHEON_USER="${MYTHEON_USER:-}" MYTHEON_PASS="${MYTHEON_PASS:-}" /usr/local/bin/mytheon add "$a" 2>&1 | tee -a "$LOG" \
-    || warn "$a didn't finish. Carry on later with:  mytheon add $a"
+  MYTHSTEAD_USER="${MYTHSTEAD_USER:-}" MYTHSTEAD_PASS="${MYTHSTEAD_PASS:-}" /usr/local/bin/mythstead add "$a" 2>&1 | tee -a "$LOG" \
+    || warn "$a didn't finish. Carry on later with:  mythstead add $a"
 done
-unset MYTHEON_PASS
+unset MYTHSTEAD_PASS
 
 # ---------- 8b. app updates: downloaded each night, applied from Olympus › Settings › Apps ----------
 say "Setting up app updates"
-sed "s/^ME=@ME@;/ME=$USER;/" "$DEST/tools/mytheon-update.sh" | sudo tee /usr/local/bin/mytheon-update >/dev/null
-sudo chmod 755 /usr/local/bin/mytheon-update
-UPD=/usr/local/bin/mytheon-update
-echo "$USER ALL=(root) NOPASSWD: $UPD check, $UPD apply *" | sudo tee /tmp/mytheon-update.sudoers >/dev/null
-sudo visudo -cf /tmp/mytheon-update.sudoers >/dev/null && sudo install -m 440 /tmp/mytheon-update.sudoers /etc/sudoers.d/mytheon-update
-sudo rm -f /tmp/mytheon-update.sudoers
-sudo tee /etc/systemd/system/mytheon-update.service >/dev/null <<UNIT
+sed "s/^ME=@ME@;/ME=$USER;/" "$DEST/tools/mythstead-update.sh" | sudo tee /usr/local/bin/mythstead-update >/dev/null
+sudo chmod 755 /usr/local/bin/mythstead-update
+UPD=/usr/local/bin/mythstead-update
+echo "$USER ALL=(root) NOPASSWD: $UPD check, $UPD apply *" | sudo tee /tmp/mythstead-update.sudoers >/dev/null
+sudo visudo -cf /tmp/mythstead-update.sudoers >/dev/null && sudo install -m 440 /tmp/mythstead-update.sudoers /etc/sudoers.d/mythstead-update
+sudo rm -f /tmp/mythstead-update.sudoers
+sudo tee /etc/systemd/system/mythstead-update.service >/dev/null <<UNIT
 [Unit]
-Description=Mytheon: download new versions of the apps, ready to update
+Description=Mythstead: download new versions of the apps, ready to update
 After=network-online.target
 [Service]
 Type=oneshot
 ExecStart=$UPD fetch
 UNIT
-sudo tee /etc/systemd/system/mytheon-update.timer >/dev/null <<'UNIT'
+sudo tee /etc/systemd/system/mythstead-update.timer >/dev/null <<'UNIT'
 [Unit]
 Description=Check for app updates at 4:30 every night (after the backup)
 [Timer]
@@ -449,13 +449,13 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 UNIT
-sudo systemctl daemon-reload && sudo systemctl enable --now mytheon-update.timer >>"$LOG" 2>&1
+sudo systemctl daemon-reload && sudo systemctl enable --now mythstead-update.timer >>"$LOG" 2>&1
 sudo "$UPD" check >>"$LOG" 2>&1 && ok "Checks every night; update from ${HOME_NAME} › Settings › Apps" || warn "Couldn't check for updates yet (it tries again tonight)."
 
 # ---------- 9. welcome ----------
 U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
 {
-  echo "${PRODUCT_NAME} ${MYTHEON_VERSION}: ${PRODUCT_TAGLINE}"
+  echo "${PRODUCT_NAME} ${MYTHSTEAD_VERSION}: ${PRODUCT_TAGLINE}"
   echo "Installed $(date '+%d %b %Y')."
   echo
   W(){ printf '  %-22s %-24s %s\n' "$1" "$2" "$3"; }
@@ -466,7 +466,7 @@ U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
   has phantasos && W "${FILMS_NAME} (films)" "http://localhost:$P_PHA" "$(U "$TS_PHANTASOS")"
   has cerberus  && W "${PASSWORDS_NAME} (passwords)" "http://localhost:$P_CER" "$(U "$TS_CERBERUS")"
   has chrysos   && W "${MONEY_NAME} budget" "http://localhost:$P_BUD" "$(U "$TS_BUDGET")" && W "${MONEY_NAME} investments" "http://localhost:$P_INV" "$(U "$TS_INVESTMENTS")"
-  NOW_APPS=$(grep -oP '^MYTHEON_APPS=\K.*' "$SETTINGS" || true)
+  NOW_APPS=$(grep -oP '^MYTHSTEAD_APPS=\K.*' "$SETTINGS" || true)
   for x in "mnemosyne|Mnemosyne (photos)|2283|6443" "clio|Clio (books)|13378|4443" "aegis|Aegis (ad blocking)|3080|4553" \
            "athena|Athena (documents)|8010|8843" "hermes|Hermes (your Drive)|8081|7843" "hestia|Hestia (smart home)|8123|9123"; do
     IFS='|' read -r k n lp tp <<<"$x"
@@ -475,10 +475,10 @@ U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
   [ -n "${NTFY_PHONE:-}" ] && { echo; echo "  Phone alerts: install the ntfy app, add server ${NTFY_PHONE}, subscribe to topic: ${NTFY_TOPIC}"; }
   if [ "$DO_BACKUP" = 1 ]; then
     echo
-    KOOFR_ON=$(sudo sh -c '. /etc/mytheon-backup/env 2>/dev/null; echo ${KOOFR_ENABLED:-0}' 2>/dev/null || echo 0)
+    KOOFR_ON=$(sudo sh -c '. /etc/mythstead-backup/env 2>/dev/null; echo ${KOOFR_ENABLED:-0}' 2>/dev/null || echo 0)
     echo "  Backups, nightly at 3am:"
     [ -n "$BACKUP_DIR" ] && echo "    - Backup drive: $BACKUP_DIR" || echo "    - Backup drive: none chosen"
-    [ "$KOOFR_ON" = 1 ] && echo "    - Koofr cloud: on" || echo "    - Koofr cloud: not set up yet. Run:  mytheon backup-setup"
+    [ "$KOOFR_ON" = 1 ] && echo "    - Koofr cloud: on" || echo "    - Koofr cloud: not set up yet. Run:  mythstead backup-setup"
     [ -z "$BACKUP_DIR" ] && [ "$KOOFR_ON" != 1 ] && echo "    ⚠ Nothing is being backed up until you add a drive or Koofr."
   fi
   echo
@@ -487,11 +487,11 @@ U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
   [[ " ${WANT[*]} " =~ (apollo|phantasos) ]] && echo "  - Open ${HOME_NAME} and sign in. Its Getting started card walks you through the rest."
   [[ " ${WANT[*]} " =~ " apollo " ]]    && echo "  - Music: drop songs or albums in $MEDIA_DIR/inbox, or on the drop box in ${HOME_NAME}."
   [[ " ${WANT[*]} " =~ " phantasos " ]] && echo "  - Films and shows: the same inbox. They're renamed and filed for you."
-  [[ " ${WANT[*]} " =~ " cerberus " ]]  && echo "  - Passwords: open ${PASSWORDS_NAME}, create your account with its own master password, then run:  mytheon cerberus-lock"
+  [[ " ${WANT[*]} " =~ " cerberus " ]]  && echo "  - Passwords: open ${PASSWORDS_NAME}, create your account with its own master password, then run:  mythstead cerberus-lock"
   echo "  - Fill in your emergency kit (docs/emergency-kit.md) and keep it somewhere safe. Never only on this PC."
-  echo "  - Add more any time:  mytheon add"
+  echo "  - Add more any time:  mythstead add"
   echo
-  echo "Help any time:  mytheon help"
+  echo "Help any time:  mythstead help"
 } > "$DEST/WELCOME.txt"
 
 printf '\n  ────────────────────────────────────────────────────────────\n'
@@ -504,10 +504,10 @@ fi
 echo; echo "  (Saved in $DEST/WELCOME.txt)"
 
 # ---------- 10. the emergency kit: what to copy onto paper ----------
-KOOFR_ON=$(sudo sh -c '. /etc/mytheon-backup/env 2>/dev/null; echo ${KOOFR_ENABLED:-0}' 2>/dev/null || echo 0)
+KOOFR_ON=$(sudo sh -c '. /etc/mythstead-backup/env 2>/dev/null; echo ${KOOFR_ENABLED:-0}' 2>/dev/null || echo 0)
 printf '\n  %s ✎ YOUR EMERGENCY KIT %s %sCopy these onto paper, in pen. No printer needed: a notebook or any sheet will do.%s\n' "$WDL" "$R" "$Y" "$R"
 kit(){ printf '     %s☐ %s%s\n' "$Y" "$1" "$R"; }
-[ -n "$ACCOUNT_USER" ]               && kit "Your Mytheon account: username $ACCOUNT_USER, and its password"
+[ -n "$ACCOUNT_USER" ]               && kit "Your Mythstead account: username $ACCOUNT_USER, and its password"
 [[ " ${WANT[*]} " =~ " chrysos " ]]  && kit "${MONEY_NAME} Investments security token"
 [[ " ${WANT[*]} " =~ " cerberus " ]] && kit "${PASSWORDS_NAME} master password (when you make your vault)"
 [ "$DO_BACKUP" = 1 ]                 && kit "Backup password"

@@ -10,7 +10,7 @@ Drop books into  /srv/media/inbox  (the same inbox as films and music):
 
 It never deletes or overwrites anything; anything it can't work out stays in the inbox.
 
-    mytheon books [--media /srv/media] [--dry-run] [--quiet]
+    mythstead books [--media /srv/media] [--dry-run] [--quiet]
 """
 import argparse, fcntl, json, os, re, shutil, subprocess, sys, time, urllib.request, zipfile
 import xml.etree.ElementTree as ET
@@ -182,7 +182,7 @@ def main():
         print("No books in the inbox.")
     if added and not a.dry_run:
         try:
-            with open(os.path.expanduser("~/.mytheon/books-tidy.log"), "a") as log:
+            with open(os.path.expanduser("~/.mythstead/books-tidy.log"), "a") as log:
                 log.writelines(f"{time.strftime('%Y-%m-%d %H:%M')}  {x}\n" for x in added)
         except OSError:
             pass

@@ -116,7 +116,7 @@ timeout 30 sudo tailscale serve --bg --https=$TB $PB >/dev/null
 timeout 30 sudo tailscale serve --bg --https=$TI $PI >/dev/null
 
 say "Done"
-if [ -n "${MYTHEON_AUTO:-}" ]; then
+if [ -n "${MYTHSTEAD_AUTO:-}" ]; then
   echo "  Budget:       https://$HOST:$TB"
   echo "  Investments:  https://$HOST:$TI"
   echo "  Your budget password and investments account are made for you next."

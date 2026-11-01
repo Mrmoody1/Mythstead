@@ -15,8 +15,8 @@ Settings (environment variables):
   NTFY_URL        where ntfy runs (Odysseus's)      (default http://127.0.0.1:8091)
   NTFY_TOPIC      the topic your phone subscribes to (default olympus)
   NTFY_TOKEN      access token, only if your ntfy needs one
-  PHANTASOS_DIR       where Phantasos is installed (for the inbox)  (default ~/mytheon/apps/phantasos)
-  APOLLO_DIR      where Apollo is installed (for the inbox) (default ~/mytheon/apps/apollo)
+  PHANTASOS_DIR       where Phantasos is installed (for the inbox)  (default ~/mythstead/apps/phantasos)
+  APOLLO_DIR      where Apollo is installed (for the inbox) (default ~/mythstead/apps/apollo)
 """
 import glob
 import http.server
@@ -40,8 +40,8 @@ BACKENDS = {
     "/nav/": os.environ.get("NAVIDROME_URL", "http://127.0.0.1:4533").rstrip("/"),
     "/jf/": os.environ.get("JELLYFIN_URL", "http://127.0.0.1:8096").rstrip("/"),
 }
-# Which apps this install has (set by the Mytheon installer). Odysseus is only listed when it was found.
-APPS = [a for a in os.environ.get("MYTHEON_APPS", "apollo,phantasos,chrysos,cerberus,odysseus").split(",") if a]
+# Which apps this install has (set by the Mythstead installer). Odysseus is only listed when it was found.
+APPS = [a for a in os.environ.get("MYTHSTEAD_APPS", "apollo,phantasos,chrysos,cerberus,odysseus").split(",") if a]
 URLS = {
     "odysseus": os.environ.get("ODYSSEUS_URL", "http://127.0.0.1:7011").rstrip("/"),
     "apollo": os.environ.get("APOLLO_URL", "http://127.0.0.1:8090").rstrip("/"),
@@ -83,13 +83,13 @@ _needs = {"odysseus": "odysseus", "apollo": "apollo", "navidrome": "apollo", "ph
 SERVICES = {k: v for k, v in _all_services.items() if _needs[k] in APPS}   # only check what's installed
 ODYSSEUS_INFO = os.environ.get("ODYSSEUS_INFO", "")
 NTFY_URL = os.environ.get("NTFY_URL", "http://127.0.0.1:8091").rstrip("/")
-NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "mytheon")
-AEGIS_CONF = os.path.expanduser(os.environ.get("AEGIS_CONF", "~/.mytheon/aegis.json"))
-HESTIA_CONF = os.path.expanduser(os.environ.get("HESTIA_CONF", "~/.mytheon/hestia.json"))
+NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "mythstead")
+AEGIS_CONF = os.path.expanduser(os.environ.get("AEGIS_CONF", "~/.mythstead/aegis.json"))
+HESTIA_CONF = os.path.expanduser(os.environ.get("HESTIA_CONF", "~/.mythstead/hestia.json"))
 
 
 def installed_services():
-    """The apps this install has (SERVICES is already limited to MYTHEON_APPS)."""
+    """The apps this install has (SERVICES is already limited to MYTHSTEAD_APPS)."""
     return dict(SERVICES)
 _ts_host = {"name": None, "at": 0}
 
@@ -106,7 +106,7 @@ def ts_host():
     return _ts_host["name"]
 
 
-BACKUP_STATUS = os.environ.get("BACKUP_STATUS", "/var/lib/mytheon-backup/status.json")
+BACKUP_STATUS = os.environ.get("BACKUP_STATUS", "/var/lib/mythstead-backup/status.json")
 NTFY_TOKEN = os.environ.get("NTFY_TOKEN", "")
 NICE = {"odysseus": "Odysseus", "apollo": "Apollo", "phantasos": "Phantasos", "cerberus": "Cerberus (passwords)", "budget": "Chrysos budget", "investments": "Chrysos investments", "navidrome": "Navidrome (music library)", "jellyfin": "Jellyfin (film library)", "mnemosyne": "Mnemosyne (photos)", "clio": "Clio (books)", "aegis": "Aegis (ad blocking)", "athena": "Athena (documents)", "hermes": "Hermes (drive)", "hestia": "Hestia (smart home)"}
 HOP_BY_HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
@@ -451,9 +451,9 @@ def watcher():
 INBOX = os.path.join(MEDIA, "inbox")
 UPLOADING = os.path.join(INBOX, ".uploading")
 TIDY_SCRIPTS = [
-    os.path.join(os.path.expanduser(os.environ.get("PHANTASOS_DIR", "~/mytheon/apps/phantasos")), "tidy.py"),
-    os.path.join(os.path.expanduser(os.environ.get("APOLLO_DIR", "~/mytheon/apps/apollo")), "tidy-music.py"),
-    os.path.join(os.path.expanduser(os.environ.get("CLIO_DIR_HOME", "~/mytheon/apps/clio")), "tidy-books.py"),
+    os.path.join(os.path.expanduser(os.environ.get("PHANTASOS_DIR", "~/mythstead/apps/phantasos")), "tidy.py"),
+    os.path.join(os.path.expanduser(os.environ.get("APOLLO_DIR", "~/mythstead/apps/apollo")), "tidy-music.py"),
+    os.path.join(os.path.expanduser(os.environ.get("CLIO_DIR_HOME", "~/mythstead/apps/clio")), "tidy-books.py"),
 ]
 DROP_TYPES = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".wmv", ".ts", ".mpg", ".mpeg", ".flv",
               ".mp3", ".flac", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wav", ".wma", ".aiff", ".aif", ".ape", ".wv",
@@ -641,7 +641,7 @@ def purge_cleared():
 
 
 # ---------- your stats: monthly snapshots of song play counts (Navidrome only keeps all-time totals) ----------
-STATS_DIR = os.path.expanduser("~/.mytheon/stats")
+STATS_DIR = os.path.expanduser("~/.mythstead/stats")
 
 
 def stats_bases():
@@ -738,7 +738,7 @@ def addresses():
 
 
 # ---------- restore from backups (through the backup command's own browse/restore, never overwriting) ----------
-RUNNER = os.environ.get("BACKUP_RUNNER", "/usr/local/bin/mytheon-backup")
+RUNNER = os.environ.get("BACKUP_RUNNER", "/usr/local/bin/mythstead-backup")
 
 
 class RestoreNotSetUp(Exception):
@@ -830,8 +830,8 @@ def aegis_summary(fresh=False):
 
 
 # ---------- getting started: what's been set up so far (for the welcome tour) ----------
-LAYOUT_FILE = os.path.expanduser("~/.mytheon/layout.json")
-SETUP_FILE = os.path.expanduser("~/.mytheon/setup.json")
+LAYOUT_FILE = os.path.expanduser("~/.mythstead/layout.json")
+SETUP_FILE = os.path.expanduser("~/.mythstead/setup.json")
 
 
 def setup_seen(key):
@@ -859,11 +859,11 @@ def setup_status():
         backups = bool(b.get("ok"))
     except (OSError, ValueError):
         backups = False
-    logs = [os.path.expanduser(x) for x in ("~/.mytheon/tidy.log", "~/.mytheon/music-tidy.log", "~/.mytheon/books-tidy.log")]
+    logs = [os.path.expanduser(x) for x in ("~/.mythstead/tidy.log", "~/.mythstead/music-tidy.log", "~/.mythstead/books-tidy.log")]
     inbox = any(os.path.exists(x) and os.path.getsize(x) > 0 for x in logs)
     out = {"phone": bool(seen.get("phone")), "alerts": bool(_alerts.get("last") or seen.get("alerts")),
            "backups": backups, "inbox": inbox, "kit": bool(seen.get("kit"))}
-    if "cerberus" in APPS:   # done once the account is made and sign-ups are closed (mytheon cerberus-lock)
+    if "cerberus" in APPS:   # done once the account is made and sign-ups are closed (mythstead cerberus-lock)
         try:
             with open(os.environ.get("CERBERUS_COMPOSE", "/opt/cerberus/docker-compose.yml")) as f:
                 out["passwords"] = 'SIGNUPS_ALLOWED: "false"' in f.read()
@@ -909,8 +909,8 @@ def hestia_devices():
 
 
 # ---------- updates for the apps (through olympus-update, which runs as root via sudo) ----------
-UPDATER = os.environ.get("OLYMPUS_UPDATER", "/usr/local/bin/mytheon-update")
-UPDATE_STATE = os.environ.get("OLYMPUS_UPDATE_STATE", "/var/lib/mytheon-update")
+UPDATER = os.environ.get("OLYMPUS_UPDATER", "/usr/local/bin/mythstead-update")
+UPDATE_STATE = os.environ.get("OLYMPUS_UPDATE_STATE", "/var/lib/mythstead-update")
 
 
 def updates_status():
@@ -938,7 +938,7 @@ def updater(*args, timeout=600):
 
 # ---------- Iris: your home network (iris-scan checks it every 5 minutes as root; speed tests run here) ----------
 IRIS_DIR = os.environ.get("IRIS_DIR", "/var/lib/iris")
-IRIS_STATE = os.path.expanduser(os.environ.get("IRIS_STATE", "~/.mytheon/iris.json"))
+IRIS_STATE = os.path.expanduser(os.environ.get("IRIS_STATE", "~/.mythstead/iris.json"))
 SPEED_EVERY = int(os.environ.get("IRIS_SPEED_HOURS", "6")) * 3600
 SPEED_URL = os.environ.get("IRIS_SPEED_URL", "https://speed.cloudflare.com").rstrip("/")
 _iris_lock = threading.Lock()
@@ -1139,7 +1139,7 @@ def iris_check(state):
 
 
 # ---------- Performance: power mode, what's using the PC, clean-up ----------
-PERF_TOOL = os.environ.get("PERF_TOOL", "/usr/local/bin/mytheon-perf")
+PERF_TOOL = os.environ.get("PERF_TOOL", "/usr/local/bin/mythstead-perf")
 FRIENDLY = [("jellyfin", "Phantasos (Jellyfin)"), ("ffmpeg", "Video conversion (Jellyfin)"), ("navidrome", "Apollo (Navidrome)"),
             ("AdGuardHome", "Aegis (AdGuard)"), ("tailscaled", "Tailscale"), ("ollama", "AI models (Ollama)"),
             ("dockerd", "Docker"), ("containerd", "Docker"), ("restic", "Backup (running now)"), ("rclone", "Backup upload (Koofr)"),
@@ -1247,7 +1247,7 @@ def perf_tool(*args, timeout=120):
 
 
 # ---------- Performance history: the PC recorded every minute, bottlenecks, throttling, benchmark ----------
-PERF_HIST = os.path.expanduser(os.environ.get("PERF_HISTORY", "~/.mytheon/perf"))
+PERF_HIST = os.path.expanduser(os.environ.get("PERF_HISTORY", "~/.mythstead/perf"))
 BENCH_FILE = os.path.join(PERF_HIST, "benchmarks.json")
 _bench = {"running": False}
 
@@ -1646,8 +1646,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             cfg = {"apps": APPS, "local": {k: int(u.rsplit(":", 1)[1]) for k, u in URLS.items() if u.rsplit(":", 1)[-1].isdigit()},
                    "ts": TS_PORTS, "tsHost": ts_host(), "odysseusInfo": ODYSSEUS_INFO, "media": MEDIA,
                    "account": os.environ.get("ACCOUNT_USER", ""), "backups": os.path.exists(BACKUP_STATUS),
-                   "product": os.environ.get("PRODUCT_NAME", "Mytheon"), "version": os.environ.get("MYTHEON_VERSION", "")}
-            body = ("window.MYTHEON = " + json.dumps(cfg) + ";").encode()
+                   "product": os.environ.get("PRODUCT_NAME", "Mythstead"), "version": os.environ.get("MYTHSTEAD_VERSION", "")}
+            body = ("window.MYTHSTEAD = " + json.dumps(cfg) + ";").encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/javascript")
             self.send_header("Cache-Control", "no-store")
