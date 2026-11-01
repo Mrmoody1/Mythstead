@@ -7,6 +7,7 @@ set -euo pipefail
 DIR=/opt/chrysos
 PB=${PORT_BUDGET:-5006}; PI=${PORT_INVESTMENTS:-3333}; TB=${TS_BUDGET:-5443}; TI=${TS_INVESTMENTS:-3443}
 say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
+wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
 command -v docker >/dev/null || { echo "Docker isn't installed."; exit 1; }
 docker compose version >/dev/null 2>&1 || { echo "Needs 'docker compose' (the Compose plugin)."; exit 1; }
@@ -115,6 +116,11 @@ timeout 30 sudo tailscale serve --bg --https=$TB $PB >/dev/null
 timeout 30 sudo tailscale serve --bg --https=$TI $PI >/dev/null
 
 say "Done"
+if [ -n "${MYTHEON_AUTO:-}" ]; then
+  echo "  Budget:       https://$HOST:$TB"
+  echo "  Investments:  https://$HOST:$TI"
+  echo "  Your budget password and investments account are made for you next."
+else
 cat <<EOF
   Budget:       https://$HOST:$TB
   Investments:  https://$HOST:$TI
@@ -127,3 +133,5 @@ cat <<EOF
     Copy it and write it on your emergency kit. It's the only way to log in.
     Then: avatar → Admin Control → Settings → turn off "User sign up".
 EOF
+wd "Your Budget password, and the Investments security token."
+fi

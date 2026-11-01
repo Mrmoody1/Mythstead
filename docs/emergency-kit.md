@@ -1,6 +1,8 @@
 # Mytheon emergency kit
 
-Print this page and fill it in **by hand, in pen**. Keep it somewhere safe, away from the computer. Never type these into a chat, an email or a note on the PC.
+Fill this in **by hand, in pen**, and keep it somewhere safe, away from the computer. Never type these into a chat, an email or a note on the PC, and don't keep them as a photo on your phone.
+
+**No printer? You don't need one.** Copy the left-hand column into a notebook or onto any sheet of paper and write your answers next to it. That's all the kit is. The installer also shows the exact list for your setup at the end, and Olympus shows it in **Getting started › Emergency kit**.
 
 | What | Written in by hand |
 | --- | --- |

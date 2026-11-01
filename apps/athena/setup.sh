@@ -11,6 +11,7 @@ DROP=$MEDIA_DIR/inbox/documents        # put things here (or use the Olympus dro
 PORT=8010      # on this PC only
 TS_PORT=8843   # https over Tailscale, for your phone
 say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
+wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
 command -v docker >/dev/null || { echo "Docker isn't installed."; exit 1; }
 sudo docker compose version >/dev/null 2>&1 || { echo "Needs 'docker compose' (the Compose plugin)."; exit 1; }
@@ -107,7 +108,8 @@ if [ $NEW = 1 ] && [ -n "${MYTHEON_PASS:-}" ]; then
 fi
 if [ $NEW = 1 ]; then
   say "Create your Athena account"
-  echo "It asks for a username, an email (optional, press Enter) and a password. Put them on your emergency kit."
+  echo "It asks for a username, an email (optional, press Enter) and a password."
+  wd "Your Athena username and password."
   (cd "$DIR" && sudo docker compose exec webserver createsuperuser) </dev/tty || echo "⚠ Skipped. Make it later with:  cd $DIR && sudo docker compose exec webserver createsuperuser"
 fi
 

@@ -11,6 +11,7 @@ PORT=8123      # Home Assistant's own port (it uses the home network to find you
 TS_PORT=9123   # https over Tailscale, for your phone
 CONF="$HOME/.mytheon/hestia.json"
 say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
+wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
 
 if [ "${1:-}" = connect ]; then
@@ -79,7 +80,8 @@ timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null && echo "
 say "Done"
 echo "  On this PC:  http://localhost:$PORT      Anywhere:  $URL"
 echo
-echo "  1. Open it and follow its welcome steps: create your account (put it on your emergency kit),"
+echo "  1. Open it and follow its welcome steps: create your account,"
 echo "     set your home's location, and it lists the smart devices it has already found."
 echo "  2. On your phone: install 'Home Assistant' (Play Store), server address $URL"
+wd "Your Hestia (Home Assistant) username and password."
 echo "  3. Then put your lights and plugs on the Olympus home screen:  mytheon hestia-connect"

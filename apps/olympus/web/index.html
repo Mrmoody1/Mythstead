@@ -105,6 +105,9 @@ dialog.ws .row .primary{width:auto;min-width:110px;height:auto;padding:11px 24px
 button.ex{font-family:inherit;background:none;border:0;cursor:pointer}
 .exg{position:relative}
 .ex[aria-expanded="true"] .ic{border-color:var(--accent)}
+.wd{display:inline-block;margin-right:8px;padding:1px 7px;border-radius:5px;background:#e8c547;color:#1f1e1c;font-size:11px;font-weight:700;white-space:nowrap}
+.wdlist{list-style:none;padding:0;margin:10px 0;display:flex;flex-direction:column;gap:8px}
+.wdlist li{display:block;line-height:1.7;padding:8px 10px;border-radius:10px;background:rgba(232,197,71,.08);border:1px solid rgba(232,197,71,.35);color:var(--text)}
 .fam{display:flex;flex-direction:column;align-items:center;gap:2px;width:100%;font-size:11px}
 .fam h4{margin:6px 0 2px;font-size:9px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--fam);opacity:.85}
 .fam .ex .ic,.fam .ex.exg .ic{background:color-mix(in srgb,var(--fam) 16%,var(--raised));color:var(--fam)}
@@ -1654,15 +1657,20 @@ const STEPS = {
       <p>You can go through this again any time: <b>Settings › Account › Welcome tour</b>.</p>`,
   passwords: async () => `<h3>Your password vault</h3>
       <p><b>Cerberus</b> keeps your passwords, on this PC, and fills them in on your phone and browser with the free <b>Bitwarden</b> apps.</p>
-      <ol><li>Open <a class="more" href="${APPS.cerberus}/" target="_blank" rel="noopener">Cerberus</a> and click <b>Create account</b>. Pick a <b>master password</b> different from everything else and write it on your emergency kit. It can't be reset.</li>
+      <ol><li>Open <a class="more" href="${APPS.cerberus}/" target="_blank" rel="noopener">Cerberus</a> and click <b>Create account</b>. Pick a <b>master password</b> different from everything else. <span class="wd">✎ Write down</span>It can't be reset.</li>
       <li>Then close sign-ups, so nobody else can make an account. In a terminal on the PC: <code>mytheon cerberus-lock</code></li>
       <li>On your phone: install <b>Bitwarden</b>, tap the region menu → <b>Self-hosted</b>, and enter <code>${esc(APPS.cerberus)}</code></li></ol>
       ${check(setupNow.passwords, 'Done: your vault is made and locked.', 'Waiting for the account and  mytheon cerberus-lock…')}`,
   kit: async () => `<h3>Your emergency kit</h3>
-      <p>Some passwords can't be reset, so they need to live on paper, not only on this PC.</p>
-      <ol><li>Print <code>~/mytheon/docs/emergency-kit.md</code> (it's in the Mytheon folder on the PC).</li>
-      <li>Write in, by hand: your Mytheon account, the Investments token, the Cerberus master password, the backup password and your Koofr login.</li>
-      <li>Keep it somewhere safe, away from the PC.</li></ol>
+      <p>Some passwords can't be reset, so they need to live on paper, not only on this PC. <b>No printer needed:</b> copy this list into a notebook or onto any sheet, in pen, and fill it in.</p>
+      <ul class="wdlist">
+        ${CFG.account ? `<li><span class="wd">✎ Write down</span>Your Mytheon account: <b>${esc(CFG.account)}</b> and its password</li>` : ''}
+        ${has('chrysos') ? '<li><span class="wd">✎ Write down</span>Chrysos Investments security token (shown while installing)</li>' : ''}
+        ${has('cerberus') ? '<li><span class="wd">✎ Write down</span>Cerberus master password</li>' : ''}
+        ${CFG.backups ? '<li><span class="wd">✎ Write down</span>Backup password, and your Koofr login if you use Koofr</li>' : ''}
+        <li><span class="wd">✎ Write down</span>This PC's login password</li>
+      </ul>
+      <p>Keep it somewhere safe, away from the PC. Not as a photo on your phone or a file on this PC. What to do if the PC ever dies is in <code>~/mytheon/docs/emergency-kit.md</code>.</p>
       ${setupNow.kit ? check(true, 'Done.', '') : '<button type="button" class="primary" id="tourKit">I’ve filled it in</button>'}`,
 };
 async function paintTour(){

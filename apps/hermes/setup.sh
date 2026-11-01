@@ -10,6 +10,7 @@ DATA=$MEDIA_DIR/drive
 PORT=8081      # on this PC only (it opens through the Tailscale address below)
 TS_PORT=7843   # https over Tailscale
 say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
+wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
 command -v docker >/dev/null || { echo "Docker isn't installed."; exit 1; }
 sudo docker compose version >/dev/null 2>&1 || { echo "Needs 'docker compose' (the Compose plugin)."; exit 1; }
@@ -37,7 +38,9 @@ if ! sudo test -f "$DIR/html/config/config.php" || ! sudo grep -q "'installed' =
     AUSER=$MYTHEON_USER; P1=$MYTHEON_PASS; P2=$P1      # your Mytheon account
   else
   say "Create your Hermes account"
-  echo "Choose a username and password. Put them on your emergency kit."
+  [ -n "${MYTHEON_PASS:-}" ] && echo "Hermes (Nextcloud) needs a password of at least 10 characters, so it gets its own."
+  echo "Choose a username and password."
+  wd "Your Hermes username and password."
   read -rp "Username [$USER]: " AUSER </dev/tty; AUSER=${AUSER:-$USER}
   while :; do
     read -rsp "Password (at least 10 characters, hidden): " P1 </dev/tty; echo

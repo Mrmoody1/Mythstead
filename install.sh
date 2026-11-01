@@ -17,6 +17,9 @@ TTY="${MYTHEON_TTY:-/dev/tty}"      # where answers come from (a file, for autom
 # ---------- look ----------
 C=$'\033[38;2;224;128;95m'; B=$'\033[1m'; D=$'\033[2m'; R=$'\033[0m'
 say(){ printf '\n%s▸ %s%s\n' "$C" "$*" "$R"; }
+Y=$'\033[1;33m'; WDL=$'\033[30;43m'   # yellow = goes on your emergency kit
+wd(){ printf '\n  %s ✎ WRITE THIS DOWN %s %s%s%s\n' "$WDL" "$R" "$Y" "$*" "$R"; }
+wdbox(){ local w=$(( ${#1} + 4 )); printf '     %s┌%s┐\n     │  %s  │\n     └%s┘%s\n' "$Y" "$(printf '─%.0s' $(seq 1 $w))" "$1" "$(printf '─%.0s' $(seq 1 $w))" "$R"; }
 ok(){ printf '  %s✓%s %s\n' "$C" "$R" "$*"; }
 warn(){ printf '  ⚠ %s\n' "$*"; }
 die(){ printf '\n  ✗ %s\n\n' "$*"; exit 1; }
@@ -156,14 +159,14 @@ NEED_ACCOUNT=0
 if [ $NEED_ACCOUNT = 1 ]; then
   say "Your account"
   echo "  One username and password for your music, films, budget and the extras, and for signing in to"
-  echo "  ${HOME_NAME}. Write them on your emergency kit (docs/emergency-kit.md)."
-  echo "  (Your password manager, ${PASSWORDS_NAME}, gets its own master password later. Make that one different.)"
+  echo "  ${HOME_NAME}. (Your password manager, ${PASSWORDS_NAME}, gets its own master password later. Make that one different.)"
+  wd "The username and password you choose now: your Mytheon account."
   MYTHEON_USER=$(ask "Username" "${ACCOUNT_USER:-${USER:-$(id -un)}}")
   while :; do
-    read -rsp "  Password (at least 10 characters, hidden): " MYTHEON_PASS <&3; echo
+    read -rsp "  Password (at least 8 characters, hidden): " MYTHEON_PASS <&3; echo
     read -rsp "  Same password again: " P2 <&3; echo
-    [ "$MYTHEON_PASS" = "$P2" ] && [ ${#MYTHEON_PASS} -ge 10 ] && break
-    echo "  They didn't match, or it was shorter than 10 characters. Try again."
+    [ "$MYTHEON_PASS" = "$P2" ] && [ ${#MYTHEON_PASS} -ge 8 ] && break
+    echo "  They didn't match, or it was shorter than 8 characters. Try again."
   done
   unset P2; ACCOUNT_USER=$MYTHEON_USER
 fi
@@ -296,17 +299,15 @@ fi
 if [[ " ${WANT[*]} " =~ " chrysos " ]]; then
   NEW_CHRYSOS=1; sudo test -d /opt/chrysos && NEW_CHRYSOS=0
   say "Setting up $MONEY_NAME (money)"
-  sg docker -c "bash '$DEST/apps/chrysos/setup.sh'" 2>&1 | tee -a "$LOG" || warn "$MONEY_NAME didn't finish. See $LOG"
+  AUTO=""; [ $NEW_CHRYSOS = 1 ] && [ -n "${MYTHEON_PASS:-}" ] && AUTO=1
+  MYTHEON_AUTO=$AUTO sg docker -c "bash '$DEST/apps/chrysos/setup.sh'" 2>&1 | tee -a "$LOG" || warn "$MONEY_NAME didn't finish. See $LOG"
   acct actual "http://127.0.0.1:$P_BUD" || true
   if [ $NEW_CHRYSOS = 1 ]; then
     # Investments (Ghostfolio) logs in with a security token instead of a password: make it and show it once
     TOK=$(MYTHEON_USER=x MYTHEON_PASS=x python3 "$DEST/tools/first-accounts.py" ghostfolio "http://127.0.0.1:$P_INV" 2>&1)
     if grep -q '^TOKEN ' <<<"$TOK"; then
-      say "WRITE THIS DOWN: your ${MONEY_NAME} Investments security token (it's how you sign in there)"
-      echo "     ┌──────────────────────────────────────────────────────────────────────┐"
-      printf '     │  %-68s│\n' "$(grep -oP '^TOKEN \K.*' <<<"$TOK")"
-      echo "     └──────────────────────────────────────────────────────────────────────┘"
-      echo "     Put it on your emergency kit. It can't be shown again."
+      wd "Your ${MONEY_NAME} Investments security token. It's how you sign in there, and it can't be shown again:"
+      wdbox "$(grep -oP '^TOKEN \K.*' <<<"$TOK")"
       read -rp "     Press Enter once it's written down. " _ <&3 || true
       grep -v '^TOKEN ' <<<"$TOK" | sed 's/^/  /'
       unset TOK
@@ -421,5 +422,18 @@ if [[ " ${WANT[*]} " =~ (apollo|phantasos) ]]; then
   qrencode -t ANSIUTF8 -m 2 "$(U "$TS_OLYMPUS")" | sed 's/^/  /' || true
 fi
 echo; echo "  (Saved in $DEST/WELCOME.txt)"
+
+# ---------- 10. the emergency kit: what to copy onto paper ----------
+KOOFR_ON=$(sudo sh -c '. /etc/mytheon-backup/env 2>/dev/null; echo ${KOOFR_ENABLED:-0}' 2>/dev/null || echo 0)
+printf '\n  %s ✎ YOUR EMERGENCY KIT %s %sCopy these onto paper, in pen. No printer needed: a notebook or any sheet will do.%s\n' "$WDL" "$R" "$Y" "$R"
+kit(){ printf '     %s☐ %s%s\n' "$Y" "$1" "$R"; }
+[ -n "$ACCOUNT_USER" ]               && kit "Your Mytheon account: username $ACCOUNT_USER, and its password"
+[[ " ${WANT[*]} " =~ " chrysos " ]]  && kit "${MONEY_NAME} Investments security token"
+[[ " ${WANT[*]} " =~ " cerberus " ]] && kit "${PASSWORDS_NAME} master password (when you make your vault)"
+[ "$DO_BACKUP" = 1 ]                 && kit "Backup password"
+[ "$KOOFR_ON" = 1 ]                  && kit "Koofr email and password"
+kit "This PC's login password"
+echo "     Keep it somewhere safe, away from the PC. Not as a photo on your phone or a file on this PC."
+echo "     The full kit, with what to do if the PC dies:  $DEST/docs/emergency-kit.md"
 groups | grep -qw docker || echo "  Note: log out and back in once, so 'docker' works without sudo."
 echo

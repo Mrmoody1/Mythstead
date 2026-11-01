@@ -7,6 +7,7 @@ DIR=/opt/cerberus
 PORT=${PORT_CERBERUS:-8222}      # on this PC only
 TS_PORT=${TS_CERBERUS:-7443}     # https over Tailscale
 say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
+wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
 command -v docker >/dev/null || { echo "Docker isn't installed."; exit 1; }
 docker compose version >/dev/null 2>&1 || { echo "Needs 'docker compose' (the Compose plugin)."; exit 1; }
@@ -71,8 +72,8 @@ say "Done"
 echo "  Open:  $URL"
 if [ "$SIGNUPS" = true ]; then
   echo
-  echo "  1. Click 'Create account'. Pick a long master password you can remember."
-  echo "     WRITE IT ON YOUR EMERGENCY KIT. It can't be reset — lose it and the vault is gone."
+  echo "  1. Click 'Create account'. Pick a long master password you can remember, different from your others."
+  wd "Your Cerberus master password. It can't be reset: lose it and the vault is gone."
   echo "  2. Then close sign-ups so nobody else can make an account:"
   if [ -n "${MYTHEON:-}" ]; then echo "       mytheon cerberus-lock"; else echo "       bash $(readlink -f "$0") lock"; fi
 else

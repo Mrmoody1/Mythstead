@@ -11,6 +11,7 @@ PORT=2283      # on this PC only
 TS_PORT=6443   # https over Tailscale, for your phone
 RELEASE=https://github.com/immich-app/immich/releases/latest/download
 say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
+wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
 command -v docker >/dev/null || { echo "Docker isn't installed."; exit 1; }
 docker compose version >/dev/null 2>&1 || sudo docker compose version >/dev/null 2>&1 || { echo "Needs 'docker compose' (the Compose plugin)."; exit 1; }
@@ -81,7 +82,7 @@ say "Done"
 echo "  On this PC:  http://localhost:$PORT      Anywhere:  $URL"
 echo
 echo "  1. Open it and create your account. The first account is the admin."
-echo "     Put the password on your emergency kit."
+wd "Your Mnemosyne email and password."
 echo "  2. On your phone: install 'Immich' from the Play Store. Server address:"
 echo "       $URL"
 echo "     Log in, tap the cloud icon (top right), choose your camera album, turn on backup."

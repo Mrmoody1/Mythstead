@@ -289,7 +289,8 @@ else
   echo "  You can also do this later with:  mytheon backup-setup"
   read -rp "Set up Koofr now? [y/N] " yn </dev/tty
   if [[ "$yn" =~ ^[Yy] ]]; then
-    read -rp "Koofr email: " KEMAIL </dev/tty
+    printf '  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "Your Koofr email and password (your account's, not the app password)."
+  read -rp "Koofr email: " KEMAIL </dev/tty
     read -rsp "Koofr app password (hidden as you type): " KPASS </dev/tty; echo
     sudo RCLONE_CONFIG="$CONF/rclone.conf" rclone config create koofr koofr \
       provider=koofr user="$KEMAIL" password="$KPASS" --obscure >/dev/null
@@ -355,12 +356,9 @@ if [ -n "$(sudo /usr/local/bin/mytheon-backup list 2>/dev/null)" ]; then
 fi
 
 if [ $NEW_PASS = 1 ]; then
-  say "WRITE THIS DOWN — your backup password (it's on the PC too, but if the PC dies you need it)"
-  echo
-  echo "     ┌───────────────────────────────────────────┐"
-  printf '     │   %-38s  │\n' "$(sudo cat "$CONF/restic-pass")"
-  echo "     └───────────────────────────────────────────┘"
-  echo "     Put it on paper with your Koofr login. Never send it to anyone, and never type it into a website or chat."
+  printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "Your backup password. It's on this PC too, but if the PC dies, you need it:"
+  printf '     \033[1;33m┌───────────────────────────────┐\n     │  %-27s  │\n     └───────────────────────────────┘\033[0m\n' "$(sudo cat "$CONF/restic-pass")"
+  echo "     Write it with your Koofr login. Never send it to anyone, and never type it into a website or chat."
   echo "     Show it again later with:  sudo cat $CONF/restic-pass"
   sudo touch "$CONF/.password-shown"
   echo

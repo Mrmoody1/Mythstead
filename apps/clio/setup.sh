@@ -10,6 +10,7 @@ BOOKS=$MEDIA_DIR/books
 PORT=13378     # on this PC only
 TS_PORT=4443   # https over Tailscale, for your phone
 say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
+wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
 command -v docker >/dev/null || { echo "Docker isn't installed."; exit 1; }
 sudo docker compose version >/dev/null 2>&1 || { echo "Needs 'docker compose' (the Compose plugin)."; exit 1; }
@@ -96,7 +97,8 @@ say "Done"
 echo "  On this PC:  http://localhost:$PORT      Anywhere:  $URL"
 echo
 if [ $MADE = 0 ]; then
-echo "  1. Open it and create your account (the first one is the admin). Put the password on your emergency kit."
+echo "  1. Open it and create your account (the first one is the admin)."
+wd "Your Clio username and password."
 echo "  2. Add your libraries (Settings → Libraries → Add Library):"
 echo "       Audiobooks  → folder /audiobooks   (type: Books)"
 echo "       E-books     → folder /ebooks       (type: Books)"

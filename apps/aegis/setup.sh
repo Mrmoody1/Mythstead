@@ -12,6 +12,7 @@ WEB_PORT=3080   # its admin page, on this PC only
 TS_PORT=4553    # the admin page over Tailscale (https)
 CONF="$HOME/.mytheon/aegis.json"
 say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
+wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
 TSIP=$(tailscale ip -4 2>/dev/null | head -1 || true)
 HOST=$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true)
@@ -120,7 +121,8 @@ sudo systemctl daemon-reload
 
 if curl -fsS -m 3 -o /dev/null "http://127.0.0.1:3000/control/install/get_addresses" 2>/dev/null; then
   say "Setting up Aegis"
-  echo "Choose a username and password for Aegis's admin page. Put them on your emergency kit."
+  echo "Choose a username and password for Aegis's admin page."
+  wd "Your Aegis admin username and password."
   read -rp "Username [$USER]: " AUSER </dev/tty; AUSER=${AUSER:-$USER}
   while :; do
     read -rsp "Password (at least 8 characters, hidden): " P1 </dev/tty; echo
