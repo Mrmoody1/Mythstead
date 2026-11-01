@@ -57,7 +57,7 @@ curl -fsS -m 2 "http://127.0.0.1:$PORT/ping" 2>/dev/null | grep -q success || {
   echo; echo "✗ It didn't start. See why with:  cd $DIR && sudo docker compose logs --tail 40"; exit 1; }
 
 say "Making it reachable on your phone over Tailscale (https, port $TS_PORT)"
-timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null
+timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null 2>&1 || echo "⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
 curl -fsS -m 10 "$URL/ping" 2>/dev/null | grep -q success && echo "✓ $URL is answering" || echo "⚠ Tailscale https isn't answering yet. Give it a minute."
 
 say "Filing new books from the inbox every 5 minutes"

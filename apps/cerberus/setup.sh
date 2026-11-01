@@ -65,7 +65,7 @@ write_compose "$SIGNUPS"
 up
 
 say "Making it reachable on your phone over Tailscale (https, port $TS_PORT)"
-timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null
+timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null 2>&1 || echo "⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
 curl -fsS -m 10 -o /dev/null "$URL/alive" && echo "✓ $URL is answering" || echo "⚠ Tailscale https isn't answering yet — give it a minute."
 
 say "Done"

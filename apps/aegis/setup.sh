@@ -213,7 +213,7 @@ printf 'Waiting for Aegis'
 for _ in $(seq 1 30); do curl -fsS -m 2 -o /dev/null "http://127.0.0.1:$WEB_PORT/" 2>/dev/null && { echo " ✓"; break; }; printf '.'; sleep 2; done
 
 say "Making the admin page reachable on your phone (https, port $TS_PORT)"
-timeout 30 sudo tailscale serve --bg --https=$TS_PORT $WEB_PORT >/dev/null && echo "✓ https://$HOST:$TS_PORT"
+timeout 30 sudo tailscale serve --bg --https=$TS_PORT $WEB_PORT >/dev/null 2>&1 && echo "✓ https://$HOST:$TS_PORT" || echo "⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
 
 # If this PC's firewall (ufw) is on, let your Tailscale devices reach it (otherwise phones can't look anything up)
 if sudo ufw status 2>/dev/null | grep -q "Status: active"; then

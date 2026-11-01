@@ -136,7 +136,7 @@ if [ $FIRST = 1 ]; then          # forget the one-time secrets
 fi
 
 say "Making it reachable over Tailscale (https, port $TS_PORT)"
-timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null && echo "✓ $URL"
+timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null 2>&1 && echo "✓ $URL" || echo "⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
 
 say "Copying the database every night before the backup"
 sudo tee /etc/systemd/system/hermes-dump.service >/dev/null <<EOF

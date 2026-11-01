@@ -120,7 +120,7 @@ if ! https_on; then
   echo "  2. Make sure MagicDNS is on, then at the bottom, under HTTPS Certificates, click Enable."
   for _ in 1 2 3; do
     read -rp "  Press Enter when that's done " _ <&3 || true
-    for _ in $(seq 1 10); do https_on && break; sleep 2; done
+    for _ in $(seq 1 30); do https_on && break; sleep 2; done
     https_on && break
     echo "  Not on yet (it can take a few seconds). Check the page, then press Enter again."
   done
@@ -324,9 +324,13 @@ if [[ " ${WANT[*]} " =~ " chrysos " ]]; then
     TOK=$(MYTHSTEAD_USER=x MYTHSTEAD_PASS=x python3 "$DEST/tools/first-accounts.py" ghostfolio "http://127.0.0.1:$P_INV" 2>&1)
     if grep -q '^TOKEN ' <<<"$TOK"; then
       wd "Your ${MONEY_NAME} Investments security token. It's how you sign in there, and it can't be shown again:"
-      wdbox "$(grep -oP '^TOKEN \K.*' <<<"$TOK")"
+      T1=$(grep -oP '^TOKEN \K.*' <<<"$TOK")
+      # long tokens are easier to copy in short groups, one line at a time
+      printf '     %s' "$Y"; for ((i=0; i<${#T1}; i+=32)); do printf '%s\n     ' "$(sed 's/.\{8\}/& /g' <<<"${T1:i:32}")"; done; printf '%s\n' "$R"
+      echo "     (The spaces are only there to make it easier to read: don't type them.)"
+      unset T1
       read -rp "     Press Enter once it's written down. " _ <&3 || true
-      grep -v '^TOKEN ' <<<"$TOK" | sed 's/^/  /'
+      grep -v '^TOKEN ' <<<"$TOK" | sed 's/^/  /' || true
       unset TOK
     else
       warn "Investments: $TOK"

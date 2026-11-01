@@ -75,7 +75,7 @@ if ! sudo grep -q "use_x_forwarded_for" "$DIR/config/configuration.yaml" 2>/dev/
 fi
 
 say "Making it reachable on your phone over Tailscale (https, port $TS_PORT)"
-timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null && echo "✓ $URL"
+timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null 2>&1 && echo "✓ $URL" || echo "⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
 
 say "Done"
 echo "  On this PC:  http://localhost:$PORT      Anywhere:  $URL"

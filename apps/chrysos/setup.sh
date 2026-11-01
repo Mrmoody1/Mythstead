@@ -112,8 +112,8 @@ wait_for "Budget (Actual)" http://127.0.0.1:$PB/ 40 || { echo "See why: docker l
 wait_for "Investments (Ghostfolio)" http://127.0.0.1:$PI/api/v1/health 80 || { echo "See why: docker logs chrysos-ghostfolio --tail 30"; exit 1; }
 
 say "Making them reachable on your phone over Tailscale"
-timeout 30 sudo tailscale serve --bg --https=$TB $PB >/dev/null
-timeout 30 sudo tailscale serve --bg --https=$TI $PI >/dev/null
+timeout 30 sudo tailscale serve --bg --https=$TB $PB >/dev/null 2>&1 || echo "⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
+timeout 30 sudo tailscale serve --bg --https=$TI $PI >/dev/null 2>&1 || echo "⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
 
 say "Done"
 if [ -n "${MYTHSTEAD_AUTO:-}" ]; then
