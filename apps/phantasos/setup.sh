@@ -21,13 +21,14 @@ fi
 if ! dpkg -s jellyfin >/dev/null 2>&1; then
   echo "Installing Jellyfin…"
   . /etc/os-release
-  SUITE="${UBUNTU_CODENAME:-$VERSION_CODENAME}"     # Linux Mint 22 -> noble, Mint 21 -> jammy
+  # Ubuntu family (Mint 22 -> noble) uses Jellyfin's ubuntu repo; Debian, Raspberry Pi OS and LMDE use its debian one
+  if [ -n "${UBUNTU_CODENAME:-}" ]; then DISTRO=ubuntu; SUITE=$UBUNTU_CODENAME; else DISTRO=debian; SUITE="${DEBIAN_CODENAME:-$VERSION_CODENAME}"; fi
   sudo apt-get update
   sudo apt-get install -y ca-certificates curl gpg
   curl -fsSL https://repo.jellyfin.org/jellyfin_team.gpg.key | gpg --dearmor | sudo tee /usr/share/keyrings/jellyfin.gpg >/dev/null
   sudo tee /etc/apt/sources.list.d/jellyfin.sources >/dev/null <<EOF
 Types: deb
-URIs: https://repo.jellyfin.org/ubuntu
+URIs: https://repo.jellyfin.org/$DISTRO
 Suites: $SUITE
 Components: main
 Architectures: $(dpkg --print-architecture)

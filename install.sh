@@ -82,7 +82,9 @@ if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; t
   say "Installing Docker (runs the password and money apps)"
   sudo apt-get install -y -qq docker.io docker-compose-v2 >>"$LOG" 2>&1 \
     || sudo apt-get install -y -qq docker.io docker-compose-plugin >>"$LOG" 2>&1 \
-    || die "Couldn't install Docker from your system's packages. See $LOG"
+    || { sudo apt-get install -y -qq docker.io docker-compose >>"$LOG" 2>&1 && docker compose version >/dev/null 2>&1; } \
+    || { echo "  Using Docker's own installer instead (Debian and Raspberry Pi OS)…"; curl -fsSL https://get.docker.com | sudo sh >>"$LOG" 2>&1; } \
+    || die "Couldn't install Docker. See $LOG"
   sudo systemctl enable --now docker >>"$LOG" 2>&1
   sudo usermod -aG docker "$USER"
 fi
