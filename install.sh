@@ -122,8 +122,8 @@ WANT=(); EXTRA=()
 RAM_GB=$(awk '/MemTotal/ {printf "%d", $2/1024/1024 + 0.5}' /proc/meminfo)
 had(){ [[ ",$(setting MYTHSTEAD_APPS ""),"  == *",$1,"* ]]; }
 echo "  ${D}The main apps:${R}"
-ask_yn "${MUSIC_NAME}: music, like Spotify, for the music you own" Y && WANT+=(apollo)
-ask_yn "${FILMS_NAME}: films and shows, like Netflix, for your own films" Y && WANT+=(phantasos)
+ask_yn "${MUSIC_NAME}: your music home, for every song you own" Y && WANT+=(apollo)
+ask_yn "${FILMS_NAME}: your movie home, for your films and shows" Y && WANT+=(phantasos)
 ask_yn "${PASSWORDS_NAME}: password manager (works with the Bitwarden apps)" Y && WANT+=(cerberus)
 ask_yn "${MONEY_NAME}: budget and investments tracker" Y && WANT+=(chrysos)
 echo "  ${D}Extras:${R}"
@@ -134,11 +134,11 @@ extra(){ # key, question, heavy(0/1)
   if ask_yn "$q" N; then EXTRA+=("$1"); fi
   return 0
 }
-extra mnemosyne "Mnemosyne: your phone's photos backed up to this PC, like Google Photos" 1
+extra mnemosyne "Mnemosyne: your photo home: your phone's photos backed up to this PC" 1
 extra clio      "Clio: audiobooks, e-books and podcasts" 0
 extra aegis     "Aegis: blocks ads and trackers on your phone, wherever you are" 0
 extra athena    "Athena: letters, bills and scans, searchable by any word" 0
-extra hermes    "Hermes: your own Drive for files, like Google Drive" 1
+extra hermes    "Hermes: your file home: your own Drive, synced to your phone and computers" 1
 extra hestia    "Hestia: smart home: lights, plugs and heating in one place" 0
 echo "  ${D}Keeping it safe:${R}"
 DO_BACKUP=0; ask_yn "Nightly encrypted backups (to a second drive and/or free Koofr cloud)" Y && DO_BACKUP=1

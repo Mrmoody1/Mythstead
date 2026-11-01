@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Mnemosyne: your own photos app (Immich), like Google Photos on your own PC.
+# Mnemosyne: your own photos app (Immich), on your own PC.
 # Your phone's photos back up to $MEDIA_DIR/photos automatically with the Immich app.
 #   mythstead add mnemosyne          install, or update within the same Immich version
 set -euo pipefail

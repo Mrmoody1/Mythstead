@@ -5,8 +5,8 @@ Your own music, films, passwords and money tracker, running on one PC at home an
 | App | What it is |
 | --- | --- |
 | **Olympus** | The home screen: everything at a glance, phone alerts, backups |
-| **Apollo** | Music, like Spotify, for the music you own, with offline downloads and lyrics |
-| **Phantasos** | Films and shows, like Netflix, with offline downloads, casting to the TV and watch-together |
+| **Apollo** | Your music home: every song you own, with offline downloads, lyrics and playlists |
+| **Phantasos** | Your movie home: films and shows, with offline downloads, casting to the TV and watch-together |
 | **Cerberus** | Password manager that works with the Bitwarden apps on your phone and browser |
 | **Chrysos** | Budget and investments, with automatic Trading 212 sync |
 | **Kronos** | Backups: nightly, encrypted, to a second drive and/or free Koofr cloud |
