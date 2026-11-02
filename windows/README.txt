@@ -1,5 +1,5 @@
 MYTHSTEAD FOR WINDOWS 11
-========================
+==============================================
 
 1. Unzip this folder (right-click the zip > Extract All).
 2. Double-click "Mythstead Setup".
@@ -15,7 +15,7 @@ MYTHSTEAD FOR WINDOWS 11
 
 Afterwards, open "Olympus" from the Start menu or your desktop.
 
-What it needs: Windows 11 (64-bit), 8 GB of memory (4 GB minimum), 20 GB free on C:,
+What it needs: Windows 11 or Windows 10 22H2 (64-bit), 8 GB of memory (4 GB minimum), 20 GB free on C:,
 and virtualisation switched on (it is on most PCs from the last few years; setup tells you if not).
 
 Mythstead runs whenever you're signed in to Windows. To remove it:

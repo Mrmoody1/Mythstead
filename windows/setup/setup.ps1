@@ -115,7 +115,12 @@ Log "==== Mythstead Setup started (resume=$Resume) from $Root"
 # ======================================================================= 1. checks
 Say 'Checking this PC…'
 $build = [Environment]::OSVersion.Version.Build
-if ($build -lt 22000) { Stop-Setup 'Mythstead for Windows needs Windows 11.' 'This PC has Windows 10 or older. Windows 10 stopped getting updates in October 2025.' }
+if ($build -lt 19045) { Stop-Setup 'Mythstead needs Windows 11, or Windows 10 version 22H2.' 'Update Windows first: Settings › Update & Security › Windows Update.' }
+if ($build -lt 22000 -and -not $Resume) {
+    # Windows 10 22H2 has everything Mythstead uses, but Microsoft no longer fixes its security holes
+    if (-not (Ask ("This PC has Windows 10. Mythstead works on it, but Windows 10 no longer gets security updates from Microsoft, " +
+            "and Mythstead is tested mainly on Windows 11.`n`nCarry on with Windows 10?"))) { $form.Close(); exit 0 }
+}
 if (-not [Environment]::Is64BitOperatingSystem) { Stop-Setup 'Mythstead needs 64-bit Windows.' }
 $cs = Get-CimInstance Win32_ComputerSystem
 $ramGB = [math]::Round($cs.TotalPhysicalMemory / 1GB)
