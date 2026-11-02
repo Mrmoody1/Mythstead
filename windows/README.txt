@@ -1,4 +1,4 @@
-MYTHSTEAD FOR WINDOWS 11
+MYTHSTEAD FOR WINDOWS (11, OR 10 VERSION 22H2)
 ==============================================
 
 1. Unzip this folder (right-click the zip > Extract All).
