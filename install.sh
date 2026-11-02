@@ -36,6 +36,8 @@ wdbox(){ local w=$(( ${#1} + 4 )); printf '     %s┌%s┐\n     │  %s  │\n 
 ok(){ printf '  %s✓%s %s\n' "$C" "$R" "$*"; }
 warn(){ printf '  ⚠ %s\n' "$*"; }
 die(){ printf '\n  ✗ %s\n\n' "$*"; exit 1; }
+# anything that stops the installer without its own message still says where, so it can be fixed
+trap 'rc=$?; printf "\n  ✗ Setup stopped unexpectedly (step at line %s, code %s). Details: %s\n\n" "$LINENO" "$rc" "$LOG"' ERR
 flush(){ while read -r -t 0.05 -n 256 _ <&3 2>/dev/null; do :; done; }   # forget keys pressed while it was busy
 ask_yn(){ # question default(Y/N)
   local a; flush; read -rp "  $1 [$( [ "$2" = Y ] && echo Y/n || echo y/N )] " a <&3; a=${a:-$2}; [[ "$a" =~ ^[Yy] ]]; }
@@ -134,7 +136,7 @@ if ! tailscale status >/dev/null 2>&1; then
   if [ -n "$GUIDED" ]; then
     # the page shows the sign-in link as a button, then this carries on by itself once you've signed in
     rm -f "$SDIR/ts-up.log"; (sudo tailscale up > "$SDIR/ts-up.log" 2>&1 &)
-    URL=""; for _ in $(seq 1 60); do URL=$(grep -oE 'https://login\.tailscale\.com/[^ ]+' "$SDIR/ts-up.log" 2>/dev/null | head -1); [ -n "$URL" ] && break; sleep 1; done
+    URL=""; for _ in $(seq 1 60); do URL=$(grep -oE 'https://login\.tailscale\.com/[^ ]+' "$SDIR/ts-up.log" 2>/dev/null | head -1 || true); [ -n "$URL" ] && break; sleep 1; done
     [ -n "$URL" ] || die "Tailscale didn't give a sign-in link. See $LOG"
     event "TAILSCALE_LOGIN $URL"
     for _ in $(seq 1 900); do tailscale status >/dev/null 2>&1 && break; sleep 2; done
@@ -378,7 +380,7 @@ if [[ " ${WANT[*]} " =~ " chrysos " ]]; then
   acct actual "http://127.0.0.1:$P_BUD" || true
   if [ $NEW_CHRYSOS = 1 ]; then
     # Investments (Ghostfolio) logs in with a security token instead of a password: make it and show it once
-    TOK=$(MYTHSTEAD_USER=x MYTHSTEAD_PASS=x python3 "$DEST/tools/first-accounts.py" ghostfolio "http://127.0.0.1:$P_INV" 2>&1)
+    TOK=$(MYTHSTEAD_USER=x MYTHSTEAD_PASS=x python3 "$DEST/tools/first-accounts.py" ghostfolio "http://127.0.0.1:$P_INV" 2>&1 || true)
     if grep -q '^TOKEN ' <<<"$TOK"; then
       T1=$(grep -oP '^TOKEN \K.*' <<<"$TOK")
       if [ -n "$GUIDED" ]; then kit_add "${MONEY_NAME} Investments security token (how you sign in there)" "$T1"; T1=""; fi
