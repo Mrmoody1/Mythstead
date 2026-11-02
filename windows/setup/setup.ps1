@@ -14,24 +14,36 @@ $Prog = Join-Path $env:ProgramData 'Mythstead'
 $Distro = 'Mythstead'
 $Log = Join-Path $Local 'setup.log'
 New-Item -ItemType Directory -Force -Path $Local | Out-Null
-function Log([string]$m) { Add-Content -Path $Log -Value ("{0:u}  {1}" -f (Get-Date), $m) }
+function Log([string]$m) { Add-Content -Path $Log -Value ("{0:u}  {1}" -f (Get-Date), ($m -replace "`0", '')) }
+# The full WSL (from Microsoft) lives in Program Files. Windows' own wsl.exe is only a stub that waits for a key press,
+# so it is never asked whether WSL is there.
+function Test-Wsl { Test-Path (Join-Path $env:ProgramFiles 'WSL\wsl.exe') }
+# Windows 11 opens PowerShell in a visible Terminal window even when asked to hide it; conhost --headless really hides it
+$Hidden = 'conhost.exe'
+function HiddenArgs([string]$script, [string]$more = '') { "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$script`" $more".Trim() }
 
 # ======================================================================= the admin step (one UAC prompt)
 # Switches on WSL if needed, and installs the background health checks that run as SYSTEM.
 if ($AdminStep) {
     $res = @{ restart = $false; error = $null }
     try {
+        Log 'Admin: started'
         $vmp = (Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform).State
-        $wslOk = $false
-        try { & wsl.exe --version *> $null; $wslOk = ($LASTEXITCODE -eq 0) } catch {}
-        if (-not $wslOk -or $vmp -ne 'Enabled') {
+        Log "Admin: WSL installed=$(Test-Wsl), VirtualMachinePlatform=$vmp"
+        if (-not (Test-Wsl) -or $vmp -ne 'Enabled') {
             Log 'Admin: installing WSL'
-            & wsl.exe --install --no-distribution 2>&1 | ForEach-Object { Log "  $_" }
-            if ($vmp -ne 'Enabled') {
+            & wsl.exe --install --no-distribution 2>&1 | ForEach-Object { if ("$_".Trim("`0 ")) { Log "  $_" } }
+            $vmp = (Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform).State
+            if ($vmp -ne 'Enabled' -and $vmp -ne 'EnablePending') {
+                Log 'Admin: switching on VirtualMachinePlatform'
                 Enable-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -All -NoRestart | Out-Null
-                $res.restart = $true
+                $vmp = (Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform).State
             }
+            Log "Admin: WSL installed=$(Test-Wsl), VirtualMachinePlatform=$vmp"
+            if ($vmp -ne 'Enabled') { $res.restart = $true }
+            if (-not (Test-Wsl)) { throw 'WSL did not install. Check the internet connection and run Mythstead Setup again.' }
         }
+        Log 'Admin: installing the PC health checks'
         # Health checks: the script is kept where only administrators can change it, because it runs as SYSTEM
         $bin = Join-Path $Prog 'bin'
         New-Item -ItemType Directory -Force -Path $bin, (Join-Path $Prog 'health') | Out-Null
@@ -51,6 +63,7 @@ if ($AdminStep) {
         Stop-ScheduledTask -TaskName 'Mythstead Health' -ErrorAction SilentlyContinue
         Start-ScheduledTask -TaskName 'Mythstead Health'
         Start-ScheduledTask -TaskName 'Mythstead Security Check'
+        Log 'Admin: done'
     } catch { $res.error = $_.Exception.Message; Log "Admin step failed: $_" }
     if (-not $ResultFile) { $ResultFile = Join-Path $Local 'admin-result.json' }
     $res | ConvertTo-Json | Set-Content -Path $ResultFile -Encoding UTF8
@@ -98,12 +111,13 @@ function Stop-Setup([string]$why, [string]$more = '') {
 # Run a program without freezing the window; returns its exit code and output
 function Run([string]$exe, [string]$argline, [int]$timeoutMin = 60) {
     $out = Join-Path $env:TEMP ("ms-" + [guid]::NewGuid().ToString('N') + '.txt')
-    $p = Start-Process -FilePath $exe -ArgumentList $argline -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
+    Set-Content -Path "$out.in" -Value '' -NoNewline                 # empty input, so nothing can sit waiting for a key press
+    $p = Start-Process -FilePath $exe -ArgumentList $argline -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err" -RedirectStandardInput "$out.in"
     $null = $p.Handle                                        # so the exit code can be read afterwards
     $limit = (Get-Date).AddMinutes($timeoutMin)
     while (-not $p.HasExited) { Pump 200; if ((Get-Date) -gt $limit) { try { $p.Kill() } catch {}; break } }
     $text = ((Get-Content $out -Raw -ErrorAction SilentlyContinue) + (Get-Content "$out.err" -Raw -ErrorAction SilentlyContinue))
-    Remove-Item -Force $out, "$out.err" -ErrorAction SilentlyContinue
+    Remove-Item -Force $out, "$out.err", "$out.in" -ErrorAction SilentlyContinue
     Log "  $exe $argline -> $($p.ExitCode)"; if ($text) { Log ("    " + ($text.Trim() -replace "`0", '' -replace "`r?`n", "`n    ")) }
     return @{ code = $p.ExitCode; text = ($text -replace "`0", '') }
 }
@@ -144,16 +158,16 @@ if ($Here -ne $copy) {
 $Here = $copy; $Product = Join-Path $Local 'mythstead'
 
 # ======================================================================= 2. WSL and the health checks (one permission prompt)
-$wslOk = $false
-try { $r = Run 'wsl.exe' '--version' 2; $wslOk = ($r.code -eq 0) } catch {}
+$wslOk = Test-Wsl
+Log "WSL installed: $wslOk"
 $healthOk = (Test-Path (Join-Path $Prog 'bin\health.ps1')) -and
     ((Get-FileHash (Join-Path $Prog 'bin\health.ps1')).Hash -eq (Get-FileHash (Join-Path $Here 'health.ps1')).Hash)
 if (-not $wslOk -or -not $healthOk) {
     Say 'Windows will ask for permission…' 'Click Yes. Mythstead needs it once, to switch on WSL (Windows'' built-in Linux) and to install its PC health checks.'
     Remove-Item -Force (Join-Path $Local 'admin-result.json') -ErrorAction SilentlyContinue
     try {
-        $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -PassThru -WindowStyle Hidden `
-            -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Here 'setup.ps1')`" -AdminStep -ResultFile `"$(Join-Path $Local 'admin-result.json')`""
+        $p = Start-Process -FilePath $Hidden -Verb RunAs -PassThru `
+            -ArgumentList (HiddenArgs (Join-Path $Here 'setup.ps1') "-AdminStep -ResultFile `"$(Join-Path $Local 'admin-result.json')`"")
     } catch { Stop-Setup 'Setup needs your permission to carry on.' 'Run Mythstead Setup again and click Yes when Windows asks.' }
     Say 'Switching on WSL…' 'This can take a few minutes the first time.'
     while (-not $p.HasExited) { Pump 300 }
@@ -162,7 +176,7 @@ if (-not $wslOk -or -not $healthOk) {
     if ($ar.error) { Stop-Setup 'Couldn''t switch on WSL.' $ar.error }
     if ($ar.restart) {
         Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' -Name 'MythsteadSetup' `
-            -Value "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $Here 'setup.ps1')`" -Resume"
+            -Value ("$Hidden " + (HiddenArgs (Join-Path $Here 'setup.ps1') '-Resume'))
         $bar.Style = 'Blocks'
         if (Ask "WSL is switched on. Windows needs to restart once to finish.`n`nSetup carries on by itself after the restart.`n`nRestart now?") {
             Restart-Computer -Force; exit 0
@@ -218,7 +232,7 @@ $token = -join ((48..57) + (97..122) | Get-Random -Count 24 | ForEach-Object { [
 $envFile = Join-Path $Local 'setup-env.json'
 @{ MS_PLATFORM = 'windows'; MS_HOST_RAM_GB = "$ramGB"; MS_WIN_DRIVES = ('[' + (($drives | ForEach-Object { $_ | ConvertTo-Json -Compress }) -join ',') + ']'); SETUP_TOKEN = $token } |
     ConvertTo-Json -Compress | Set-Content -Path $envFile -Encoding UTF8
-$server = Start-Process -FilePath 'wsl.exe' -WindowStyle Hidden -PassThru `
+$server = Start-Process -FilePath 'wsl.exe' -NoNewWindow -PassThru `
     -ArgumentList "-d $Distro -u mythstead -- env MS_ENV_FILE=`"$(WslPath $envFile)`" python3 /home/mythstead/mythstead-src/tools/setup-server.py"
 $up = $false
 for ($i = 0; $i -lt 60 -and -not $up; $i++) {
@@ -237,7 +251,7 @@ Set-Content -Path (Join-Path $menu 'Olympus.url') -Value $urlFile -Encoding ASCI
 Set-Content -Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Olympus.url') -Value $urlFile -Encoding ASCII
 $sh = New-Object -ComObject WScript.Shell
 $lnk = $sh.CreateShortcut((Join-Path $menu 'Mythstead Setup.lnk'))
-$lnk.TargetPath = 'powershell.exe'; $lnk.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $Here 'setup.ps1')`""
+$lnk.TargetPath = $Hidden; $lnk.Arguments = (HiddenArgs (Join-Path $Here 'setup.ps1'))
 $lnk.IconLocation = $icoDest; $lnk.Description = 'Update or repair Mythstead'; $lnk.Save()
 $un = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Mythstead'
 New-Item -Path $un -Force | Out-Null
@@ -247,7 +261,7 @@ Set-ItemProperty -Path $un -Name DisplayName -Value 'Mythstead'
 Set-ItemProperty -Path $un -Name DisplayVersion -Value $ver
 Set-ItemProperty -Path $un -Name Publisher -Value $seller
 Set-ItemProperty -Path $un -Name DisplayIcon -Value $icoDest
-Set-ItemProperty -Path $un -Name UninstallString -Value "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Here 'uninstall.ps1')`""
+Set-ItemProperty -Path $un -Name UninstallString -Value ("$Hidden " + (HiddenArgs (Join-Path $Here 'uninstall.ps1')))
 Set-ItemProperty -Path $un -Name NoModify -Value 1 -Type DWord
 Set-ItemProperty -Path $un -Name NoRepair -Value 1 -Type DWord
 
