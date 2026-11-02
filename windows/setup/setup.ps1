@@ -121,6 +121,19 @@ function Run([string]$exe, [string]$argline, [int]$timeoutMin = 60) {
     Log "  $exe $argline -> $($p.ExitCode)"; if ($text) { Log ("    " + ($text.Trim() -replace "`0", '' -replace "`r?`n", "`n    ")) }
     return @{ code = $p.ExitCode; text = ($text -replace "`0", '') }
 }
+# WSL was switched on but Windows hasn't restarted since: restart, then carry on by itself
+function Restart-Needed {
+    Log 'Windows needs a restart to finish switching on WSL'
+    if ($Resume) { Stop-Setup 'Windows still says it needs a restart for WSL.' 'Restart the PC once more, then run Mythstead Setup from the Start menu.' }
+    Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' -Name 'MythsteadSetup' `
+        -Value ("$Hidden " + (HiddenArgs (Join-Path $Here 'setup.ps1') '-Resume'))
+    $bar.Style = 'Blocks'
+    if (Ask "WSL is switched on. Windows needs to restart once to finish.`n`nSetup carries on by itself after the restart.`n`nRestart now?") {
+        Restart-Computer -Force; exit 0
+    }
+    Stop-Setup 'Restart the PC when you''re ready.' 'Setup carries on by itself after the restart.'
+}
+function Says-Reboot($r) { $r.text -match 'rebooted|restart the|reboot is required|ERROR_SUCCESS_REBOOT' }
 function WslPath([string]$p) { '/mnt/' + $p.Substring(0, 1).ToLower() + ($p.Substring(2) -replace '\\', '/') }
 function Distro-Exists { $r = Run 'wsl.exe' '--list --quiet' 2; return ($r.text -split "`r?`n" | ForEach-Object { $_.Trim() }) -contains $Distro }
 
@@ -174,15 +187,7 @@ if (-not $wslOk -or -not $healthOk) {
     $ar = Get-Content (Join-Path $Local 'admin-result.json') -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
     if (-not $ar) { Stop-Setup 'The permission step didn''t finish.' 'Run Mythstead Setup again.' }
     if ($ar.error) { Stop-Setup 'Couldn''t switch on WSL.' $ar.error }
-    if ($ar.restart) {
-        Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' -Name 'MythsteadSetup' `
-            -Value ("$Hidden " + (HiddenArgs (Join-Path $Here 'setup.ps1') '-Resume'))
-        $bar.Style = 'Blocks'
-        if (Ask "WSL is switched on. Windows needs to restart once to finish.`n`nSetup carries on by itself after the restart.`n`nRestart now?") {
-            Restart-Computer -Force; exit 0
-        }
-        Stop-Setup 'Restart the PC when you''re ready.' 'Setup carries on by itself after the restart.'
-    }
+    if ($ar.restart) { Restart-Needed }
 }
 Run 'wsl.exe' '--update' 10 | Out-Null
 
@@ -192,11 +197,13 @@ if (-not (Distro-Exists)) {
     $loc = Join-Path $Local 'wsl'
     New-Item -ItemType Directory -Force -Path $loc | Out-Null
     $r = Run 'wsl.exe' "--install Ubuntu-24.04 --name $Distro --location `"$loc`" --no-launch --web-download" 40
+    if (-not (Distro-Exists) -and (Says-Reboot $r)) { Restart-Needed }
     if (-not (Distro-Exists)) {
         # older WSL without --name: install the usual Ubuntu, copy it under Mythstead's own name, remove the original
         $had = (Run 'wsl.exe' '--list --quiet' 2).text -match 'Ubuntu-24\.04'
         if ($had) { Stop-Setup 'Please update WSL, then run Mythstead Setup again.' 'Open the Microsoft Store › Library › Get updates, or run: wsl --update' }
         $r = Run 'wsl.exe' '--install -d Ubuntu-24.04 --no-launch --web-download' 40
+        if (Says-Reboot $r) { Restart-Needed }
         $tar = Join-Path $Local 'ubuntu-base.tar'
         Run 'wsl.exe' "--export Ubuntu-24.04 `"$tar`"" 20 | Out-Null
         Run 'wsl.exe' '--unregister Ubuntu-24.04' 5 | Out-Null
