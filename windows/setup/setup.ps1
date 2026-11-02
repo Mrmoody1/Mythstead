@@ -233,20 +233,55 @@ Start-Process -FilePath 'wscript.exe' -ArgumentList "`"$vbs`"" -WindowStyle Hidd
 
 # ======================================================================= 5. the questions, in the browser
 Say 'Opening the setup page in your browser…'
+# WSL shows its own welcome window the first time; it isn't needed for Mythstead
+Get-Process -Name 'wslsettings' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 $drives = @(Get-Volume | Where-Object { $_.DriveType -eq 'Fixed' -and $_.DriveLetter -and $_.FileSystem -in 'NTFS', 'ReFS' -and $_.Size -gt 20GB } |
     Sort-Object DriveLetter | ForEach-Object { @{ letter = [string]$_.DriveLetter; label = [string]$_.FileSystemLabel; freeGB = [int]($_.SizeRemaining / 1GB); sizeGB = [int]($_.Size / 1GB) } })
 $token = -join ((48..57) + (97..122) | Get-Random -Count 24 | ForEach-Object { [char]$_ })
 $envFile = Join-Path $Local 'setup-env.json'
-@{ MS_PLATFORM = 'windows'; MS_HOST_RAM_GB = "$ramGB"; MS_WIN_DRIVES = ('[' + (($drives | ForEach-Object { $_ | ConvertTo-Json -Compress }) -join ',') + ']'); SETUP_TOKEN = $token } |
-    ConvertTo-Json -Compress | Set-Content -Path $envFile -Encoding UTF8
-$server = Start-Process -FilePath 'wsl.exe' -NoNewWindow -PassThru `
-    -ArgumentList "-d $Distro -u mythstead -- env MS_ENV_FILE=`"$(WslPath $envFile)`" python3 /home/mythstead/mythstead-src/tools/setup-server.py"
-$up = $false
-for ($i = 0; $i -lt 60 -and -not $up; $i++) {
-    try { Invoke-WebRequest -UseBasicParsing -Uri 'http://localhost:8099/' -TimeoutSec 2 | Out-Null; $up = $true } catch { Pump 1000 }
+$srvLog = Join-Path $Local 'setup-server.log'
+function Start-SetupServer {
+    # a setup page left over from an earlier try would hold the port with an old code
+    Run 'wsl.exe' "-d $Distro -u root -- pkill -f tools/setup-server.py" 1 | Out-Null
+    @{ MS_PLATFORM = 'windows'; MS_HOST_RAM_GB = "$ramGB"; MS_WIN_DRIVES = ('[' + (($drives | ForEach-Object { $_ | ConvertTo-Json -Compress }) -join ',') + ']'); SETUP_TOKEN = $token } |
+        ConvertTo-Json -Compress | Set-Content -Path $envFile -Encoding UTF8
+    Start-Process -FilePath 'wsl.exe' -NoNewWindow -PassThru -RedirectStandardOutput $srvLog -RedirectStandardError "$srvLog.err" `
+        -ArgumentList "-d $Distro -u mythstead -- env MS_ENV_FILE=`"$(WslPath $envFile)`" python3 /home/mythstead/mythstead-src/tools/setup-server.py"
 }
-if (-not $up) { Stop-Setup 'The setup page didn''t start.' 'Run Mythstead Setup again.' }
-$url = "http://localhost:8099/#t=$token"
+function Wait-Page([int]$tries) {
+    for ($i = 0; $i -lt $tries; $i++) {
+        foreach ($h in '127.0.0.1', 'localhost') {
+            try { Invoke-WebRequest -UseBasicParsing -Uri "http://${h}:8099/logo.svg" -TimeoutSec 2 | Out-Null; return $h } catch {}
+        }
+        if ($server.HasExited) { return $null }
+        Pump 1000
+    }
+    return $null
+}
+$server = Start-SetupServer
+$pageHost = Wait-Page 45
+if (-not $pageHost) {
+    # is it running inside Mythstead's system, but Windows can't reach it?
+    $inside = Run 'wsl.exe' "-d $Distro -u root -- curl -s -o /dev/null -w %{http_code} http://127.0.0.1:8099/logo.svg" 1
+    Log "Setup page from inside: $($inside.text)  server exited: $($server.HasExited)"
+    Log ("Setup page output: " + (Get-Content $srvLog, "$srvLog.err" -Raw -ErrorAction SilentlyContinue))
+    Run 'wsl.exe' '--version' 1 | Out-Null
+    $wslcfg = Join-Path $env:USERPROFILE '.wslconfig'
+    if ($inside.text -match '200' -and -not (Test-Path $wslcfg) -and $build -ge 22621) {
+        # Windows can't reach it through the usual NAT relay: share Windows' own network instead (WSL's "mirrored" mode)
+        Say 'Fixing the connection to Mythstead''s system…' 'Less than a minute.'
+        Set-Content -Path $wslcfg -Value "[wsl2]`r`nnetworkingMode=mirrored`r`n" -Encoding ASCII
+        Log 'Wrote .wslconfig with networkingMode=mirrored'
+        Run 'wsl.exe' '--shutdown' 2 | Out-Null
+        Start-Process -FilePath 'wscript.exe' -ArgumentList "`"$vbs`"" -WindowStyle Hidden
+        Pump 3000
+        $server = Start-SetupServer
+        $pageHost = Wait-Page 60
+    }
+}
+if (-not $pageHost) { Stop-Setup 'The setup page didn''t start.' 'Run Mythstead Setup again. If it stops here again, send the details file to support.' }
+Log "Setup page is up on $pageHost"
+$url = "http://${pageHost}:8099/#t=$token"
 Start-Process $url
 
 # ======================================================================= 6. Start menu, desktop and the uninstaller
