@@ -47,7 +47,7 @@ services:
 EOF
 
 say "Downloading and starting"
-(cd "$DIR" && sudo docker compose pull -q && sudo docker compose up -d 2>&1 | tail -n 3)
+bash "$(dirname "${BASH_SOURCE[0]}")/../../tools/compose-pull.sh" "$DIR" && (cd "$DIR" && sudo docker compose up -d 2>&1 | tail -n 3)
 printf 'Waiting for Clio to start'
 for _ in $(seq 1 60); do
   curl -fsS -m 2 "http://127.0.0.1:$PORT/ping" 2>/dev/null | grep -q success && { echo " ✓"; break; }

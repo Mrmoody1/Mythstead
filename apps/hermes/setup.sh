@@ -121,7 +121,7 @@ EOF
 write_compose $FIRST
 
 say "Downloading and starting (the first time takes a few minutes)"
-(cd "$DIR" && sudo docker compose pull -q && sudo docker compose up -d 2>&1 | tail -n 4)
+bash "$(dirname "${BASH_SOURCE[0]}")/../../tools/compose-pull.sh" "$DIR" && (cd "$DIR" && sudo docker compose up -d 2>&1 | tail -n 4)
 printf 'Waiting for Hermes to finish setting itself up'
 for _ in $(seq 1 120); do
   sudo docker exec -u www-data hermes php occ status --output=json 2>/dev/null | grep -q '"installed":true' && { echo " ✓"; break; }

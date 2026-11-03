@@ -90,7 +90,7 @@ services:
 EOF
 
 say "Downloading and starting (the first time takes a few minutes)"
-(cd "$DIR" && sudo docker compose pull -q && sudo docker compose up -d 2>&1 | tail -n 4)
+bash "$(dirname "${BASH_SOURCE[0]}")/../../tools/compose-pull.sh" "$DIR" && (cd "$DIR" && sudo docker compose up -d 2>&1 | tail -n 4)
 printf 'Waiting for Athena to start'
 for _ in $(seq 1 120); do
   curl -s -m 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" 2>/dev/null | grep -qE '^(200|302)$' && { echo " ✓"; break; }

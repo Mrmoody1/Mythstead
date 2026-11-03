@@ -59,7 +59,7 @@ services:
 EOF
 
 say "Downloading and starting (the first time takes a few minutes)"
-(cd "$DIR" && sudo docker compose pull -q && sudo docker compose up -d 2>&1 | tail -n 3)
+bash "$(dirname "${BASH_SOURCE[0]}")/../../tools/compose-pull.sh" "$DIR" && (cd "$DIR" && sudo docker compose up -d 2>&1 | tail -n 3)
 printf 'Waiting for Hestia to start'
 for _ in $(seq 1 90); do
   curl -fsS -m 2 -o /dev/null "http://127.0.0.1:$PORT/manifest.json" 2>/dev/null && { echo " ✓"; break; }

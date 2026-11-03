@@ -101,7 +101,8 @@ sudo sed -i "s/__PB__/$PB/; s/__PI__/$PI/" "$DIR/docker-compose.yml"
 say "Downloading and starting (first time takes a few minutes, longer on a slow connection)"
 # show each app as it downloads and starts, so it never looks stuck
 set +e
-(cd "$DIR" && sudo docker compose up -d --pull always --force-recreate 2>&1) \
+bash "$(dirname "${BASH_SOURCE[0]}")/../../tools/compose-pull.sh" "$DIR" || exit 1
+(cd "$DIR" && sudo docker compose up -d --force-recreate 2>&1) \
   | grep --line-buffered -vE 'Pulling fs|Waiting|Downloading|Extracting|Verifying|Pull complete|Already exists|Download complete|^\s*$'
 RC=${PIPESTATUS[0]}
 set -e

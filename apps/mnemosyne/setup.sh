@@ -65,7 +65,7 @@ if [ "${DOCKER_MAJOR:-0}" -lt 25 ] 2>/dev/null; then
 fi
 
 say "Downloading and starting (the first time takes a few minutes)"
-(cd "$DIR" && sudo docker compose pull -q && sudo docker compose up -d 2>&1 | tail -n 4)
+bash "$(dirname "${BASH_SOURCE[0]}")/../../tools/compose-pull.sh" "$DIR" && (cd "$DIR" && sudo docker compose up -d 2>&1 | tail -n 4)
 printf 'Waiting for Mnemosyne to start'
 for _ in $(seq 1 90); do
   curl -fsS -m 2 "http://127.0.0.1:$PORT/api/server/ping" 2>/dev/null | grep -q pong && { echo " ✓"; break; }

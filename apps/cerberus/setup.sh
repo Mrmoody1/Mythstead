@@ -38,7 +38,7 @@ EOF
 }
 
 up(){
-  (cd "$DIR" && sudo docker compose up -d --pull always 2>&1 | tail -n 3)
+  bash "$(dirname "${BASH_SOURCE[0]}")/../../tools/compose-pull.sh" "$DIR" && (cd "$DIR" && sudo docker compose up -d 2>&1 | tail -n 3)
   printf 'Waiting for Cerberus to start'
   for _ in $(seq 1 40); do
     curl -fsS -m 2 "http://127.0.0.1:$PORT/alive" >/dev/null 2>&1 && { echo " ✓"; return 0; }
