@@ -223,7 +223,12 @@ NEED_ACCOUNT=0
 [[ " ${EXTRA[*]} " =~ (clio|athena|hermes) ]] && NEED_ACCOUNT=1
 if [ $NEED_ACCOUNT = 1 ] && [ -n "$GUIDED" ]; then
   MYTHSTEAD_USER=${MS_USER:-}; MYTHSTEAD_PASS=${MS_PASS:-}
-  [ -n "$MYTHSTEAD_USER" ] && [ ${#MYTHSTEAD_PASS} -ge 8 ] || die "The account needs a username and a password of at least 8 characters."
+  if [ -n "$ACCOUNT_USER" ] && [ -z "$MYTHSTEAD_PASS" ]; then
+    # run again with the account already made: the page doesn't ask for it, and the apps already have it
+    MYTHSTEAD_USER=$ACCOUNT_USER
+  else
+    [ -n "$MYTHSTEAD_USER" ] && [ ${#MYTHSTEAD_PASS} -ge 8 ] || die "The account needs a username and a password of at least 8 characters."
+  fi
   ACCOUNT_USER=$MYTHSTEAD_USER
 elif [ $NEED_ACCOUNT = 1 ]; then
   say "Your account"

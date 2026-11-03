@@ -162,7 +162,8 @@ def validate(a):
         if len(pw) < 8:
             raise ValueError("The password needs at least 8 characters.")
     drive_pw = str(a.get("drivePassword", ""))
-    if "hermes" in extras and len(pw) < 10 and len(drive_pw) < 10:
+    already = [x for x in (settings().get("MYTHSTEAD_APPS") or "").split(",") if x]
+    if "hermes" in extras and "hermes" not in already and len(pw) < 10 and len(drive_pw) < 10:
         raise ValueError("Your Drive (Hermes) needs a password of at least 10 characters.")
     media = str(a.get("media", "")).strip() or "/srv/media"
     backup_dir = str(a.get("backupDir", "")).strip()

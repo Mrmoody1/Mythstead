@@ -98,10 +98,14 @@ EOF
 
 sudo sed -i "s/__PB__/$PB/; s/__PI__/$PI/" "$DIR/docker-compose.yml"
 
-say "Downloading and starting (first time takes a few minutes)"
-OUT=$(cd "$DIR" && sudo docker compose up -d --pull always --force-recreate 2>&1) \
-  || { echo "$OUT" | tail -n 15; echo "✗ Docker couldn't start the money apps (see above)."; exit 1; }
-echo "$OUT" | grep -vE 'Pulling fs|Waiting|Download|Extracting|Verifying|Pull complete|Already exists' | tail -n 8 || true
+say "Downloading and starting (first time takes a few minutes, longer on a slow connection)"
+# show each app as it downloads and starts, so it never looks stuck
+set +e
+(cd "$DIR" && sudo docker compose up -d --pull always --force-recreate 2>&1) \
+  | grep --line-buffered -vE 'Pulling fs|Waiting|Downloading|Extracting|Verifying|Pull complete|Already exists|Download complete|^\s*$'
+RC=${PIPESTATUS[0]}
+set -e
+[ "$RC" = 0 ] || { echo "✗ Docker couldn't start the money apps (see above)."; exit 1; }
 
 wait_for(){ # name url tries
   printf 'Waiting for %s' "$1"
