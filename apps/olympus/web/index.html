@@ -1065,7 +1065,10 @@ const has = (a) => CFG.apps.includes(a);
 const tsUrl = (h, k) => `https://${h}${CFG.ts[k] === 443 ? '' : ':' + CFG.ts[k]}`;
 const appUrl = (k) => viaTailscale ? tsUrl(host, k) : `http://${host}:${CFG.local[k]}`;
 // Bitwarden and the money apps need https, so they always use the Tailscale address when there is one.
-const secureUrl = (k) => viaTailscale ? tsUrl(host, k) : CFG.tsHost ? tsUrl(CFG.tsHost, k) : appUrl(k);
+// On Windows the PC itself isn't on Tailscale (only Mythstead's hidden system is), so its .ts.net names don't work there;
+// on the PC they open on localhost instead, which browsers treat as secure too.
+const pcOnly = CFG.platform === 'windows' && ['localhost', '127.0.0.1'].includes(host);
+const secureUrl = (k) => viaTailscale ? tsUrl(host, k) : (CFG.tsHost && !pcOnly) ? tsUrl(CFG.tsHost, k) : appUrl(k);
 const APPS = { odysseus: appUrl('odysseus'), apollo: appUrl('apollo'), phantasos: appUrl('phantasos'),
   cerberus: secureUrl('cerberus'), budget: secureUrl('budget'), investments: secureUrl('investments'),
   mnemosyne: appUrl('mnemosyne'), clio: appUrl('clio'), aegis: appUrl('aegis'), athena: appUrl('athena'),
