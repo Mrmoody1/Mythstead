@@ -267,24 +267,33 @@ def recognise_by_name(path):
     finally:
         time.sleep(1.1)                                           # MusicBrainz asks for at most one look-up a second
     want = plain(title)
-    cands = []
+    named, timed = [], []
     for rec in data.get("recordings") or []:
-        if rec.get("score", 0) < 90 or plain(rec.get("title", "")) != want:
+        if rec.get("score", 0) < 80 or plain(rec.get("title", "")) != want:
             continue
-        if secs and rec.get("length") and abs(rec["length"] / 1000 - secs) > 4:
-            continue                                              # a different recording (or a different song) of that name
         who = credit(rec.get("artist-credit"))
         if artist and plain(artist) not in plain(who) and plain(who) not in plain(artist):
             continue
-        cands.append((who, rec))
+        named.append((who, rec))
+        if secs and rec.get("length") and abs(rec["length"] / 1000 - secs) <= max(6, secs * 0.04):
+            timed.append((who, rec))                              # the same length too: very likely this recording
+    # Prefer matches of the same length; a downloaded file's length can be off, so fall back to the name alone (more strictly)
+    cands, need = (timed, 0.7) if timed else (named, 0.8)
+    note = f"{time.strftime('%Y-%m-%d %H:%M')}  {os.path.basename(path)}: looked for {artist or '?'} / {title} ({int(secs)}s): " \
+           f"{len(named)} by name, {len(timed)} also by length"
+    try:
+        with open(os.path.expanduser("~/.mythstead/music-recognise.log"), "a") as log:
+            log.write(note + "\n")
+    except OSError:
+        pass
     if not cands:
         return None, None
-    # With only a title, use it only when nearly every match is the same artist (one song, not a cover of it)
+    # With only a title, use it only when nearly every match is the same artist (one song, not covers of it)
     counts = {}
     for who, _ in cands:
         counts[plain(who)] = counts.get(plain(who), 0) + 1
     top = max(counts, key=counts.get)
-    if not artist and (counts[top] / len(cands) < 0.7 or (len(counts) > 1 and counts[top] < 2)):
+    if not artist and (counts[top] / len(cands) < need or (len(counts) > 1 and counts[top] < 2)):
         return None, "found more than one song with that name, so it's left for you. Put it in a folder like 'Artist - Album'"
     recs = [rec for who, rec in cands if plain(who) == top]
     best = None

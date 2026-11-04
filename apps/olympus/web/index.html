@@ -1062,6 +1062,8 @@ const CFG = window.MYTHSTEAD || { apps: ['apollo', 'phantasos', 'chrysos', 'cerb
   ts: { odysseus: 10000, apollo: 443, phantasos: 8443, cerberus: 7443, budget: 5443, investments: 3443,
         mnemosyne: 6443, clio: 4443, aegis: 4553, athena: 8843, hermes: 7843, hestia: 9123 }, tsHost: null, odysseusInfo: '' };
 const has = (a) => CFG.apps.includes(a);
+// a folder as this PC shows it: on Windows, /mnt/d/Mythstead/inbox is D:\Mythstead\inbox
+const pcPath = (p) => { const m = CFG.platform === 'windows' && /^\/mnt\/([a-z])(\/.*)?$/.exec(p || ''); return m ? m[1].toUpperCase() + ':' + (m[2] || '\\').replace(/\//g, '\\') : p; };
 const tsUrl = (h, k) => `https://${h}${CFG.ts[k] === 443 ? '' : ':' + CFG.ts[k]}`;
 const appUrl = (k) => viaTailscale ? tsUrl(host, k) : `http://${host}:${CFG.local[k]}`;
 // Bitwarden and the money apps need https, so they always use the Tailscale address when there is one.
@@ -1978,7 +1980,7 @@ const STEPS = {
       <p>Lost something? <b>Settings › Backups › Restore files</b> gets any file or folder back, from any night, without touching anything else.</p>
       ${check(setupNow.backups, 'Done: your backups are working.', 'No successful backup yet. The first one runs tonight.')}`,
   inbox: async () => `<h3>Add your music, films and books</h3>
-      <p>Drop files onto the <b>“Drop films, music or books here”</b> box under Phantasos, share them to Olympus from your phone, or put them in <code>${esc((CFG.media || '/srv/media') + '/inbox')}</code> on the PC.</p>
+      <p>Drop files onto the <b>“Drop films, music or books here”</b> box under Phantasos, share them to Olympus from your phone, or put them in <code>${esc(pcPath((CFG.media || '/srv/media') + '/inbox'))}</code> on the PC.</p>
       <p>Olympus works out what each one is, names it properly and files it in the right app. Songs without details are recognised by how they sound.</p>
       ${check(setupNow.inbox, 'Done: you’ve added something.', 'Try it now with any film, song or book.')}`,
   done: async () => `<h3>You’re all set</h3>
@@ -2589,8 +2591,8 @@ loadTalos(); setInterval(() => { if (!document.hidden) loadTalos(); }, 120000);
 /* ---------- phone addresses: spot apps your phone can't open yet, and fix them in one click ---------- */
 let phone = null;
 const onThisPc = ['localhost', '127.0.0.1'].includes(location.hostname);
-async function loadPhone(){ try { phone = await (await fetch('/api/phone')).json(); } catch { return; } paintPhone(); }
-function paintPhone(){
+async function loadPhone(){ try { phone = await (await fetch('/api/phone')).json(); } catch { return; } paintPhoneFix(); }
+function paintPhoneFix(){
   const box = $('#phoneFix'), m = (phone && phone.missing) || [];
   // On this PC, an app with no secure address yet still opens on its address here, so nothing looks broken.
   const miss = new Set(m.map(x => x.key));
@@ -2615,7 +2617,7 @@ async function fixPhone(){
     if (e.message === 'https') { await loadPhone(); toast('Not switched on in Tailscale yet. It can take a minute after you click Enable.'); return; }
     toast(e.message);
   }
-  paintPhone();
+  paintPhoneFix();
 }
 loadPhone(); setInterval(() => { if (!document.hidden) loadPhone(); }, 300000);
 

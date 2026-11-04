@@ -760,7 +760,7 @@ def restore_places():
     for place in out:
         place["snapshots"] = sorted(({"id": x["short_id"], "time": x["time"]} for x in place.get("snapshots") or []),
                                     key=lambda x: x["time"], reverse=True)
-    return {"places": out, "roots": [{"name": "Media", "path": "/srv/media"},
+    return {"places": out, "roots": [{"name": "Media", "path": MEDIA},
                                      {"name": "Home folder", "path": os.path.expanduser("~")}]}
 
 

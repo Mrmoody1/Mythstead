@@ -143,6 +143,10 @@ if [ $FIRST = 1 ]; then          # forget the one-time secrets
   sudo docker exec -u www-data hermes php occ config:system:set default_phone_region --value=GB >/dev/null || true
 fi
 
+# older versions kept the Tailscale address for everything; make sure that's gone
+sudo docker exec -u www-data hermes php occ config:system:delete overwritehost >/dev/null 2>&1 || true
+sudo docker exec -u www-data hermes php occ config:system:delete overwriteprotocol >/dev/null 2>&1 || true
+
 say "Making it reachable over Tailscale (https, port $TS_PORT)"
 timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null 2>&1 && echo "✓ $URL" || echo "⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
 

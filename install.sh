@@ -530,6 +530,11 @@ for a in "${EXTRA[@]}"; do
     || warn "$a didn't finish. Carry on later with:  mythstead add $a"
 done
 unset MYTHSTEAD_PASS
+# Installed extras whose setup has changed since: set them up again (keeps their data)
+if had hermes && sudo grep -q OVERWRITEHOST /opt/hermes/docker-compose.yml 2>/dev/null; then
+  say "Updating Hermes, so it opens on this PC as well as on your phone"
+  bash "$DEST/apps/hermes/setup.sh" 2>&1 | tee -a "$LOG" || warn "Hermes didn't finish updating. Run the setup again to carry on."
+fi
 
 # ---------- 8b. app updates: downloaded each night, applied from Olympus › Settings › Apps ----------
 say "Setting up app updates"

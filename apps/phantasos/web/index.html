@@ -567,7 +567,7 @@ const routes = {
     const favs = await api.items({ Filters: 'IsFavorite', IncludeItemTypes: 'Movie,Series', SortBy: 'DateCreated', SortOrder: 'Descending', Limit: 16 }).then(r => r.Items || []).catch(() => []);
     html += rowOf('Your favourites', favs, 'poster', '#/favourites');
     vids.forEach((v, i) => { html += rowOf(`Recently added in ${v.Name}`, latest[i] || [], 'poster', `#/library/${encodeURIComponent(v.Id)}`); });
-    if (!all.length && !resume.length) html += `<div class="empty">${icon('film')}<b>Your libraries are empty</b><span>Put films in <code>/srv/media/movies</code> named like <code>Film Name (2010)/Film Name (2010).mkv</code>, then Jellyfin picks them up.</span></div>`;
+    if (!all.length && !resume.length) html += `<div class="empty">${icon('film')}<b>Your libraries are empty</b><span>Add films and shows with the <b>Drop films, music or books here</b> box in Olympus. They're named and filed for you, and show here within a couple of minutes.</span></div>`;
     return html;
   },
 
