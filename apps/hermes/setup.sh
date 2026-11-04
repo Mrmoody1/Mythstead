@@ -92,6 +92,7 @@ services:
     volumes:
       - $DIR/html:/var/www/html
       - $DATA:/var/www/html/data
+      - $DIR/mythstead-https.conf:/etc/apache2/conf-enabled/mythstead-https.conf:ro
 $( [ "$1" = 1 ] && printf '      - %s/secrets:/run/secrets:ro\n' "$DIR" )
     environment:
       POSTGRES_HOST: db
@@ -100,8 +101,6 @@ $( [ "$1" = 1 ] && printf '      - %s/secrets:/run/secrets:ro\n' "$DIR" )
       POSTGRES_PASSWORD: \${DB_PASSWORD}
       REDIS_HOST: redis
       NEXTCLOUD_TRUSTED_DOMAINS: "$HOST localhost 127.0.0.1"
-      OVERWRITEPROTOCOL: https
-      OVERWRITEHOST: "$HOST:$TS_PORT"
       OVERWRITECLIURL: "$URL"
       TRUSTED_PROXIES: "127.0.0.1 172.16.0.0/12"
       PHP_UPLOAD_LIMIT: 16G
@@ -118,6 +117,11 @@ $admin
       - $DATA:/var/www/html/data
 EOF
 }
+# Opened through Tailscale's phone address (https) it says https; opened on this PC (localhost) it stays plain http.
+# (Forcing the Tailscale address for everything broke it on Windows, where the PC itself isn't on Tailscale.)
+sudo tee "$DIR/mythstead-https.conf" >/dev/null <<'CONF'
+SetEnvIfNoCase Host "\.ts\.net(:[0-9]+)?$" HTTPS=on
+CONF
 write_compose $FIRST
 
 say "Downloading and starting (the first time takes a few minutes)"

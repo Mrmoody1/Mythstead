@@ -2075,20 +2075,34 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         rel = safe_relpath(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("path", [""])[0])
         length = int(self.headers.get("Content-Length") or -1)
+
+        def refuse(code, msg):
+            # read (and throw away) what the browser is still sending, or it only sees "the connection dropped"
+            left = max(length, 0)
+            try:
+                while left > 0:
+                    chunk = self.rfile.read(min(1024 * 1024, left))
+                    if not chunk:
+                        break
+                    left -= len(chunk)
+            except OSError:
+                pass
+            self.send_error(code, msg)
+
         if rel is None:
-            self.send_error(415, "Only films, music, subtitles and cover pictures can go in the inbox")
+            refuse(415, "Only films, music, subtitles and cover pictures can go in the inbox")
             return
         if length < 0:
             self.send_error(411)
             return
         dst = os.path.join(INBOX, rel)
         if os.path.exists(dst):
-            self.send_error(409, "That file is already in the inbox")
+            refuse(409, "It's already here, waiting to be filed")
             return
         os.makedirs(UPLOADING, exist_ok=True)
         clear_stale_uploads()
         if shutil.disk_usage(INBOX).free < length + 2 * 1024 ** 3:
-            self.send_error(507, "Not enough space on the PC")
+            refuse(507, "Not enough space on the PC")
             return
         part = os.path.join(UPLOADING, uuid.uuid4().hex + ".part")
         try:
