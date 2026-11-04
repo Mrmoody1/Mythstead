@@ -11,10 +11,12 @@ Cover pictures (cover.jpg, folder.jpg…) go with their album. It never deletes 
 overwrites anything: songs with no details, songs still copying, and songs you
 already have stay in the inbox. Needs ffprobe, which comes with Navidrome.
 
-Songs with no details can be recognised by how they sound (like MusicBrainz Picard):
-AcoustID finds the song, the artist, album, track number and year are written into
-the file, and the album cover comes from the Cover Art Archive. Turn it on once with
---connect (needs a free AcoustID key and fpcalc: sudo apt install libchromaprint-tools).
+Songs with no details are recognised automatically, nothing to turn on:
+  - by how they sound (AcoustID), when an AcoustID key is in place (Mythstead's own, or yours with --connect)
+  - otherwise by their file name ("Artist - Title", or just the title), checked against MusicBrainz
+    together with the song's length, and only used when it's clearly one song.
+The artist, album, track number and year are written into the file, and the album cover comes
+from the Cover Art Archive.
 
     mythstead music [--media /srv/media] [--music /srv/media/music] [--dry-run] [--quiet]
     python3 tidy-music.py --connect
@@ -118,7 +120,7 @@ def acoustid_key():
     try:
         return open(KEY_FILE).read().strip()
     except OSError:
-        return ""
+        return os.environ.get("ACOUSTID_CLIENT", "").strip()     # Mythstead's own key, when it has one
 
 
 def lookup(key, duration, fingerprint):
@@ -192,11 +194,125 @@ def recognise(path, key):
         return None, "couldn't reach the song-recognition service, will try again later"
     if data.get("status") != "ok":
         if (data.get("error") or {}).get("code") == 4:
-            return None, "the song-recognition key isn't working. Run: mythstead music --connect"
+            return None, "the song-recognition service didn't accept the key"
         return None, "couldn't recognise it. Put it in a folder like 'Artist - Album' and it'll be picked up"
     time.sleep(0.4)                                               # AcoustID asks for at most 3 lookups a second
     m = best_match(data)
     return (m, None) if m else (None, "couldn't recognise it. Put it in a folder like 'Artist - Album' and it'll be picked up")
+
+
+# ---------- recognising songs by their file name (MusicBrainz, no key needed) ----------
+MUSICBRAINZ = os.environ.get("MUSICBRAINZ_URL", "https://musicbrainz.org/ws/2")
+MB_UA = {"User-Agent": "Mythstead-Apollo/1.0 ( " + (os.environ.get("SUPPORT_URL") or "https://www.patreon.com/mythstead") + " )"}
+SITE = re.compile(r"(?i)\b[a-z0-9]+\.(com|org|net|cc|io|me|to|ru|info|biz|co|tv|fm|xyz|app|site|online|top|club)\b")
+NOISE = re.compile(r"(?i)\b(official( music)?( video| audio| lyric video| visualizer)?|lyrics?( video)?|audio|video|hd|hq|4k|"
+                   r"full song|mp3|\d{3}\s?kbps|download|free|youtube|ytmp3|y2mate|"
+                   r"(\d{4} )?remaster(ed)?( version)?( \d{4})?|mono|stereo( mix)?|explicit|clean)\b")
+
+
+UNKNOWN = "no artist or album in the song, and its name didn't match one song. Put it in a folder like 'Artist - Album'"
+
+
+def plain(text):
+    """For comparing titles: small letters and numbers only, without any '(2009 Remaster)' or '- Remastered' ending."""
+    text = re.sub(r"\s[-–]\s.*(remaster|version|mix|edit|live|mono|stereo).*$", "", text, flags=re.I)
+    text = re.sub(r"[\(\[][^\)\]]*[\)\]]", " ", text)
+    return re.sub(r"[^a-z0-9]+", " ", text.lower().replace("&", " and ")).strip()
+
+
+def guess_from_name(path):
+    """('artist' or None, 'title') worked out from a file name like 'ytmp3free.cc_long-long-long-remastered-2009.mp3'."""
+    stem = os.path.splitext(os.path.basename(path))[0].replace("_", " ")
+    stem = SITE.sub(" ", stem)
+    stem = re.sub(r"[\(\[][^\)\]]*[\)\]]", " ", stem)             # (Official Video), [HD]
+    stem = re.sub(r"^\s*\d{1,3}\s*[-.\s]\s*", "", stem.strip(" -–—"))   # a leading track number
+    artist = None
+    parts = re.split(r"\s[-–—]\s|\s*[–—]\s*", stem)
+    if len(parts) >= 2 and parts[0].strip() and parts[1].strip():
+        artist, stem = parts[0], " ".join(parts[1:])
+    clean = lambda t: re.sub(r"\s{2,}", " ", NOISE.sub(" ", re.sub(r"[.\-]+", " ", t))).strip(" -")
+    title = re.sub(r"(?<!\d)(19[5-9]\d|20[0-4]\d)(?!\d)\s*$", "", clean(stem)).strip()
+    if re.fullmatch(r"(?i)(track|audio|song|untitled|unknown)?\s*\d*", title):
+        title = ""                                                # 'track01' says nothing about the song
+    artist = clean(artist) if artist else None
+    return (artist or None), title
+
+
+def duration(path):
+    try:
+        out = subprocess.run(["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", path],
+                             capture_output=True, text=True, timeout=30).stdout
+        return float(json.loads(out or "{}").get("format", {}).get("duration") or 0)
+    except Exception:
+        return 0.0
+
+
+def credit(ac):
+    return "".join((c.get("name") or (c.get("artist") or {}).get("name", "")) + (c.get("joinphrase") or "") for c in ac or []).strip()
+
+
+def recognise_by_name(path):
+    """Look a song up by its file name and length. Returns (match or None, problem text or None)."""
+    artist, title = guess_from_name(path)
+    if len(plain(title)) < 2:
+        return None, None
+    secs = duration(path)
+    q = f'recording:"{title}"' + (f' AND artist:"{artist}"' if artist else "")
+    url = f"{MUSICBRAINZ}/recording?" + urllib.parse.urlencode({"query": q.replace("\\", ""), "fmt": "json", "limit": "50"})
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=MB_UA), timeout=20) as r:
+            data = json.load(r)
+    except Exception:
+        return None, "couldn't reach the music database, will try again later"
+    finally:
+        time.sleep(1.1)                                           # MusicBrainz asks for at most one look-up a second
+    want = plain(title)
+    cands = []
+    for rec in data.get("recordings") or []:
+        if rec.get("score", 0) < 90 or plain(rec.get("title", "")) != want:
+            continue
+        if secs and rec.get("length") and abs(rec["length"] / 1000 - secs) > 4:
+            continue                                              # a different recording (or a different song) of that name
+        who = credit(rec.get("artist-credit"))
+        if artist and plain(artist) not in plain(who) and plain(who) not in plain(artist):
+            continue
+        cands.append((who, rec))
+    if not cands:
+        return None, None
+    # With only a title, use it only when nearly every match is the same artist (one song, not a cover of it)
+    counts = {}
+    for who, _ in cands:
+        counts[plain(who)] = counts.get(plain(who), 0) + 1
+    top = max(counts, key=counts.get)
+    if not artist and (counts[top] / len(cands) < 0.7 or (len(counts) > 1 and counts[top] < 2)):
+        return None, "found more than one song with that name, so it's left for you. Put it in a folder like 'Artist - Album'"
+    recs = [rec for who, rec in cands if plain(who) == top]
+    best = None
+    for rec in recs:
+        for rel in rec.get("releases") or []:
+            rg = rel.get("release-group") or {}
+            kind = (rg.get("primary-type") or "").lower()
+            extra = {t.lower() for t in rg.get("secondary-types") or []}
+            penalty = (0 if kind == "album" and not extra else 1 if kind in ("single", "ep") and not extra else
+                       3 if {"live", "compilation", "remix", "soundtrack", "dj-mix"} & extra else 2)
+            if (rel.get("status") or "Official") != "Official":
+                penalty += 4
+            year = int((rel.get("date") or "9999")[:4] or 9999)
+            if best is None or (penalty, year) < best[0]:
+                best = ((penalty, year), rec, rel, rg)
+    if not best:
+        return None, None
+    _, rec, rel, rg = best
+    disc = track = None
+    for med in rel.get("media") or []:
+        disc = med.get("position")
+        for t in med.get("track") or []:
+            track = number(t.get("number"))
+    year = (rel.get("date") or "")[:4]
+    return {"title": rec["title"], "artist": credit(rec.get("artist-credit")),
+            "album_artist": credit(rel.get("artist-credit")) or credit(rec.get("artist-credit")),
+            "album": rg.get("title") or rel.get("title"), "year": int(year) if year.isdigit() else None,
+            "disc": disc, "discs": None, "track": track, "release_id": rel.get("id")}, None
 
 
 def write_tags(path, m, workdir):
@@ -270,14 +386,15 @@ def connect():
 
 def fix(paths, music):
     """Recognise songs already in the library again (ignoring what's written in them) and move them if needed."""
-    key = acoustid_key()
-    if not key or not shutil.which("fpcalc"):
-        print("Song recognition isn't on yet. Run:  mythstead music --connect"); return 1
+    key = acoustid_key() if shutil.which("fpcalc") else ""
     for path in paths:
         path = os.path.abspath(os.path.expanduser(path))
         if not os.path.isfile(path) or os.path.splitext(path)[1].lower() not in AUDIO:
             print(f"· {path}: not a song file"); continue
-        m, problem = recognise(path, key)
+        m, problem = recognise(path, key) if key else (None, None)
+        if not m:
+            m, problem2 = recognise_by_name(path)
+            problem = problem2 or problem or "couldn't recognise it"
         if not m:
             print(f"· {os.path.basename(path)}: {problem}"); continue
         info = (safe(m["album_artist"]), safe(m["album"]), m.get("disc"), m.get("discs"), m.get("track"), safe(m["title"]))
@@ -345,20 +462,18 @@ def main():
             left.append(f"{rel}: still copying, will try again shortly"); continue
         info = identify(src, inbox)
         release_id = None
-        if not info and key:
-            m, problem = recognise(src, key)
+        if not info:
+            m, problem = recognise(src, key) if key else (None, None)
+            if not m:                                             # by sound didn't work (or isn't available): try its name
+                m, by_name = recognise_by_name(src)
+                problem = by_name or problem
             if not m:
-                left.append(f"{rel}: {problem}"); continue
+                left.append(f"{rel}: {problem or UNKNOWN}"); continue
             if not a.dry_run and not write_tags(src, m, os.path.join(inbox, ".tagging")):
                 left.append(f"{rel}: recognised as {m['title']} by {m['artist']}, but couldn't write that into the file"); continue
             recognised += 1
             release_id = m["release_id"]
             info = (safe(m["album_artist"]), safe(m["album"]), m.get("disc"), m.get("discs"), m.get("track"), safe(m["title"]))
-        if not info:
-            hint = "Put it in a folder like 'Artist - Album'" if key else \
-                   "To have songs like this recognised automatically, run once: mythstead music --connect. Or put it in a folder like 'Artist - Album'"
-            left.append(f"{rel}: no artist/album in the song's details. {hint}")
-            continue
         dst = destination(music, info, os.path.splitext(src)[1])
         if os.path.exists(dst):
             left.append(f"{rel}: you already have {os.path.relpath(dst, music)}"); continue
@@ -391,7 +506,7 @@ def main():
 
     verb = "Would file" if a.dry_run else "Filed"
     if recognised:
-        print(f"· {'Would recognise' if a.dry_run else 'Recognised'} {recognised} song{'s' if recognised != 1 else ''} by sound")
+        print(f"· {'Would recognise' if a.dry_run else 'Recognised'} {recognised} song{'s' if recognised != 1 else ''}")
     for _, dst in moved:
         print(f"✓ {verb} {os.path.relpath(dst, music)}")
     for l in left:

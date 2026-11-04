@@ -366,6 +366,10 @@ write_settings; set -a; . "$SETTINGS"; set +a
 
 # ---------- 5. the apps ----------
 if [[ " ${WANT[*]} " =~ " apollo " ]]; then
+  # songs with no details are recognised automatically; by sound too when Mythstead has its own AcoustID key
+  if [ -n "${ACOUSTID_CLIENT:-}" ] && [ ! -s "$SDIR/acoustid-key" ]; then
+    ( umask 077; printf '%s\n' "$ACOUSTID_CLIENT" > "$SDIR/acoustid-key" )
+  fi
   APOLLO_PORT=$P_APO run_app "$MUSIC_NAME (music)" "$DEST/apps/apollo/setup.sh"
   acct navidrome "http://127.0.0.1:$PORT_NAVIDROME" || true
 fi

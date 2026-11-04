@@ -243,7 +243,6 @@ def main():
             notify(f"Added: {listed}. Showing in {APP_NAME} in a minute or two.")
         else:
             print(f"→ To see them in {APP_NAME} now, click 'Scan for new media' in Olympus.")
-            print("  To make this automatic, run once:  mythstead tidy --connect")
             notify(f"Added: {listed}. Tap 'Scan for new media' in Olympus to see them.")
     return 0
 
