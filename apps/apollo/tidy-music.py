@@ -210,7 +210,7 @@ NOISE = re.compile(r"(?i)\b(official( music)?( video| audio| lyric video| visual
                    r"(\d{4} )?remaster(ed)?( version)?( \d{4})?|mono|stereo( mix)?|explicit|clean)\b")
 
 
-UNKNOWN = "no artist or album in the song, and its name didn't match one song. Put it in a folder like 'Artist - Album'"
+UNKNOWN = "couldn't tell which song this is from its name"
 
 
 def plain(text):
@@ -251,9 +251,9 @@ def credit(ac):
     return "".join((c.get("name") or (c.get("artist") or {}).get("name", "")) + (c.get("joinphrase") or "") for c in ac or []).strip()
 
 
-def recognise_by_name(path):
-    """Look a song up by its file name and length. Returns (match or None, problem text or None)."""
-    artist, title = guess_from_name(path)
+def recognise_by_name(path, guess=None):
+    """Look a song up by its file name (or by what you said it is) and its length. Returns (match or None, problem or None)."""
+    artist, title = guess or guess_from_name(path)
     if len(plain(title)) < 2:
         return None, None
     secs = duration(path)
@@ -294,7 +294,7 @@ def recognise_by_name(path):
         counts[plain(who)] = counts.get(plain(who), 0) + 1
     top = max(counts, key=counts.get)
     if not artist and (counts[top] / len(cands) < need or (len(counts) > 1 and counts[top] < 2)):
-        return None, "found more than one song with that name, so it's left for you. Put it in a folder like 'Artist - Album'"
+        return None, "more than one song has that name, so it's left for you to say which"
     recs = [rec for who, rec in cands if plain(who) == top]
     best = None
     for rec in recs:
@@ -440,6 +440,9 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="show what would happen, change nothing")
     ap.add_argument("--quiet", action="store_true", help="only print when something happens")
     ap.add_argument("--connect", action="store_true", help="turn on song recognition (one-time AcoustID key)")
+    ap.add_argument("--name", metavar="SONG", help="a song in the inbox you've said what it is (with --artist and --title)")
+    ap.add_argument("--artist", default="")
+    ap.add_argument("--title", default="")
     ap.add_argument("--fix", nargs="+", metavar="SONG", help="recognise songs already in the library again and move them if wrong")
     a = ap.parse_args()
     if a.connect:
@@ -451,6 +454,22 @@ def main():
     music = (a.music or os.path.join(media, "music")).rstrip("/")
     if not os.path.isdir(inbox):
         print(f"No inbox at {inbox}."); return 1
+    if a.name:
+        # you said what it is: find the album and cover if we can, write it into the file, then file it as usual
+        src = os.path.realpath(os.path.join(inbox, a.name))
+        artist, title = a.artist.strip()[:200], a.title.strip()[:200]
+        if not src.startswith(os.path.realpath(inbox) + os.sep) or not os.path.isfile(src) or not (artist and title):
+            print(f"· Left in inbox: {a.name}: needs the artist and the song's name"); return 1
+        m, _ = recognise_by_name(src, (artist, title))
+        if not m or m.get("year") is None and not m.get("album"):
+            m = {"title": title, "artist": artist, "album_artist": artist, "album": title, "year": None,
+                 "disc": None, "discs": None, "track": None, "release_id": None}     # not in the database: file it as a single
+        if not write_tags(src, m, os.path.join(inbox, ".tagging")):
+            print(f"· Left in inbox: {a.name}: couldn't write those details into the file"); return 1
+        os.utime(src, (time.time() - 600, time.time() - 600))
+        named = (src, m.get("release_id"))
+    else:
+        named = (None, None)
     lock = open(os.path.join(inbox, ".tidy.lock"), "w")         # one inbox job at a time
     fcntl.flock(lock, fcntl.LOCK_EX)
     if not shutil.which("ffprobe"):
@@ -470,7 +489,7 @@ def main():
         if not settled(src):
             left.append(f"{rel}: still copying, will try again shortly"); continue
         info = identify(src, inbox)
-        release_id = None
+        release_id = named[1] if os.path.realpath(src) == named[0] else None
         if not info:
             m, problem = recognise(src, key) if key else (None, None)
             if not m:                                             # by sound didn't work (or isn't available): try its name

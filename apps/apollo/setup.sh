@@ -97,6 +97,7 @@ Wants=network-online.target
 User=$USER
 WorkingDirectory=$DIR
 ExecStart=/usr/bin/python3 $DIR/server.py
+EnvironmentFile=-$HOME/.mythstead/settings.env
 Environment=APOLLO_PORT=$PORT
 Environment=NAVIDROME_URL=$NAVIDROME_URL
 Restart=on-failure

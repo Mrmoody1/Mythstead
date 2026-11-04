@@ -2046,6 +2046,27 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return
             self.rfile.read(int(self.headers.get("Content-Length") or 0))
             return self._json({"ok": True, "lines": run_tidy()})
+        if self.path == "/api/inbox/name":
+            # a song it couldn't recognise: you say who it's by and what it's called, and it's filed
+            if not self._drop_allowed():
+                return
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            except ValueError:
+                body = {}
+            rel, artist, title = str(body.get("path", "")), str(body.get("artist", "")).strip(), str(body.get("title", "")).strip()
+            src = os.path.realpath(os.path.join(INBOX, rel))
+            if not (rel and artist and title) or not src.startswith(os.path.realpath(INBOX) + os.sep) or not os.path.isfile(src):
+                return self._json({"ok": False, "error": "That song isn't in the inbox any more."})
+            env = {**os.environ, "NTFY_URL": NTFY_URL, "NTFY_TOPIC": NTFY_TOPIC, "NTFY_TOKEN": NTFY_TOKEN}
+            try:
+                out = subprocess.run(["python3", TIDY_SCRIPTS[1], "--media", MEDIA, "--quiet", "--name", rel,
+                                      "--artist", artist[:200], "--title", title[:200]],
+                                     capture_output=True, text=True, timeout=300, env=env)
+                lines = [l for l in (out.stdout + out.stderr).splitlines() if l.strip()]
+            except Exception as e:
+                lines = [f"· Left in inbox: {rel}: {str(e)[:120]}"]
+            return self._json({"ok": True, "lines": lines})
         if self.path == "/api/alerts/test":
             ok = notify("Test from Olympus", "Phone alerts are working.", "tada")
             if ok:

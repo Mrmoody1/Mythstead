@@ -74,6 +74,10 @@ header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-be
 .dropres .ok{color:var(--text)}
 .dropres .left{color:var(--muted)}
 .dropres button{margin-top:6px;background:none;border:0;padding:0;color:var(--muted);font:inherit;text-decoration:underline;cursor:pointer}
+.dropres .nameit{margin:0 0 0 8px;color:var(--accent)}
+.dropres form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 4px}
+.dropres form input{flex:1 1 160px;min-width:0;font:inherit;font-size:13px;padding:7px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+.dropres form button{margin:0;padding:7px 12px;border-radius:9px;background:var(--accent);color:var(--bg);text-decoration:none;font-weight:600}
 /* extras: a slim rail on the left (desktop), a row of pills under the tiles (phone) */
 #app{padding-left:88px}
 #app.noextras{padding-left:0}
@@ -2089,8 +2093,38 @@ function paintChips(){
     return `Music · ${p[0]} · ${p[1]} · ${stem(p[p.length - 1]).replace(/^\d+(-\d+)? /, '')}`;
   };
   const auth = () => nav ? { 'X-Nav-U': nav.u, 'X-Nav-T': nav.t, 'X-Nav-S': nav.s } : {};
+  // A song it couldn't recognise gets a "Say what it is" button: artist and song name, and it's filed
+  const SONG = /\.(mp3|flac|m4a|aac|ogg|oga|opus|wav|wma|aiff?|ape|wv|alac)$/i;
+  const songOf = (text) => { const m = /^[·✗]\s(.+?\.(?:mp3|flac|m4a|aac|ogg|oga|opus|wav|wma|aiff?|ape|wv|alac)):\s/i.exec(text); return m && !/still copying|you already have/.test(text) ? m[1] : null; };
   const show = (rows) => {
-    res.innerHTML = rows.map(([cls, text]) => `<div class="${cls}" title="${esc(text)}">${esc(text)}</div>`).join('') + '<button type="button" class="dropClose">Hide</button>';
+    const offered = new Set();
+    res.innerHTML = rows.map(([cls, text, rel]) => {
+      let song = mode === 'media' ? (rel && SONG.test(rel) ? rel : songOf(text)) : null;
+      if (song && offered.has(song)) song = null; else if (song) offered.add(song);
+      return `<div class="${cls}" title="${esc(text)}">${esc(text)}${song ? `<button type="button" class="nameit" data-rel="${esc(song)}">Say what it is</button>` : ''}</div>`;
+    }).join('') + '<button type="button" class="dropClose">Hide</button>';
+    res.querySelectorAll('.nameit').forEach(b => b.onclick = () => {
+      const rel = b.dataset.rel, row = b.parentElement;
+      const f = document.createElement('form');
+      f.innerHTML = `<input name="artist" placeholder="Who it's by (e.g. The Beatles)" required><input name="title" placeholder="Song name (e.g. Long, Long, Long)" required><button type="submit">File it</button>`;
+      row.after(f); b.remove(); f.artist.focus();
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Filing…';
+        let lines = [];
+        try {
+          const r = await fetch('/api/inbox/name', { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: rel, artist: f.artist.value.trim(), title: f.title.value.trim() }) });
+          const j = await r.json(); lines = j.lines || (j.error ? ['· Left in inbox: ' + j.error] : []);
+        } catch { lines = ["· Left in inbox: couldn't reach the PC just now"]; }
+        const filed = lines.find(l => l.startsWith('✓ Filed '));
+        const out = document.createElement('div');
+        out.className = filed ? 'ok' : 'left';
+        out.textContent = filed ? '✓ ' + nice(filed.slice(8)) : '· ' + ((lines.find(l => l.startsWith('· Left in inbox: ')) || '').slice(17) || 'Not filed yet. Check the names and try again.');
+        if (filed) { f.replaceWith(out); row.remove(); try { await navApi('startScan'); } catch {} toast('Filed. It’ll be in Apollo in a minute or two.'); }
+        else { f.after(out); btn.disabled = false; btn.textContent = 'File it'; }
+      };
+    });
     res.classList.remove('hidden');
     const r = res; r.querySelector('.dropClose').onclick = () => r.classList.add('hidden');
   };
@@ -2130,7 +2164,7 @@ function paintChips(){
       });
       done += item.file.size;
       if (!r.ok) {
-        rows.push(['left', `✗ ${item.file.name}: ${r.status === 401 ? 'only the Navidrome admin account can add files' : r.msg}`]);
+        rows.push(['left', `✗ ${item.file.name}: ${r.status === 401 ? 'only the Navidrome admin account can add files' : r.msg}`, r.status === 409 ? item.path : null]);
         if (r.status === 401 || r.status === 403 || r.status === 507) break;
       }
     }

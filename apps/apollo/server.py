@@ -8,6 +8,7 @@ Settings (environment variables):
   APOLLO_PORT     port Apollo listens on        (default 8090)
   NAVIDROME_URL   where Navidrome is running    (default http://127.0.0.1:4533)
 """
+import http.client
 import http.server
 import os
 import urllib.error
@@ -15,6 +16,8 @@ import urllib.request
 
 PORT = int(os.environ.get("APOLLO_PORT", "8090"))
 NAVIDROME = os.environ.get("NAVIDROME_URL", "http://127.0.0.1:4533").rstrip("/")
+# Olympus files what you drop in (music dropped onto Apollo goes to Olympus's inbox, the same as its drop box)
+OLYMPUS_PORT = int(os.environ.get("PORT_OLYMPUS", "8097"))
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 
 # Headers that belong to a single connection and must not be passed along.
@@ -61,9 +64,49 @@ class ApolloHandler(http.server.SimpleHTTPRequestHandler):
         return super().do_HEAD()
 
     def do_POST(self):
+        if self.path in ("/api/inbox/file", "/api/inbox/name"):
+            return self._to_olympus()
         if self._is_proxied():
             return self._proxy()
         self.send_error(405)
+
+    def do_PUT(self):
+        if self.path.startswith("/api/inbox/upload?"):
+            return self._to_olympus()
+        self.send_error(405)
+
+    def _to_olympus(self):
+        """Pass a drop-box request to Olympus on this PC, streaming the file through (songs can be big)."""
+        length = int(self.headers.get("Content-Length") or 0)
+        conn = http.client.HTTPConnection("127.0.0.1", OLYMPUS_PORT, timeout=900)
+        try:
+            conn.putrequest(self.command, self.path, skip_host=True, skip_accept_encoding=True)
+            conn.putheader("Host", f"127.0.0.1:{OLYMPUS_PORT}")
+            for key, value in self.headers.items():
+                if key.lower() not in HOP_BY_HOP:
+                    conn.putheader(key, value)
+            conn.endheaders()
+            left = length
+            while left > 0:
+                chunk = self.rfile.read(min(1024 * 1024, left))
+                if not chunk:
+                    break
+                conn.send(chunk)
+                left -= len(chunk)
+            resp = conn.getresponse()
+            body = resp.read()
+        except Exception:
+            left = max(length, 0)
+            self.send_error(502, "Olympus isn't answering, so the music can't be added just now")
+            return
+        finally:
+            conn.close()
+        self.send_response(resp.status)
+        self.send_header("Content-Type", resp.getheader("Content-Type") or "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Connection", "close")
+        super().end_headers()
+        self.wfile.write(body)
 
     def end_headers(self):
         if not self._is_proxied():

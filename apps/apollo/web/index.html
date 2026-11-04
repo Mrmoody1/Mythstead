@@ -179,6 +179,19 @@ input[type=range]:hover::-moz-range-thumb{opacity:1}
 
 .toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:12px;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
+/* dropping music onto Apollo: it goes to the inbox and is filed for you */
+.dropcover{position:fixed;inset:0;z-index:60;display:none;place-items:center;background:rgba(20,19,18,.82);border:3px dashed var(--accent);font-size:18px;font-weight:700;color:var(--accent);pointer-events:none}
+.dropcover.on{display:grid}
+.droppanel{position:fixed;right:16px;bottom:110px;z-index:55;width:min(440px,calc(100vw - 32px));max-height:50vh;overflow:auto;padding:12px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--line);box-shadow:0 12px 40px rgba(0,0,0,.4);font-size:12px;line-height:1.55}
+.droppanel .ok{color:var(--text)} .droppanel .left{color:var(--muted)}
+.droppanel b{display:block;margin-bottom:6px;font-size:13px}
+.droppanel .bar{height:3px;background:var(--line);border-radius:2px;margin:6px 0}
+.droppanel .bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:2px;transition:width .2s}
+.droppanel form{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.droppanel input{flex:1 1 150px;min-width:0;font:inherit;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+.droppanel button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--text);cursor:pointer}
+.droppanel button.go{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.droppanel .nameit{margin-left:6px;padding:2px 8px;color:var(--accent)}
 .loading{color:var(--muted);padding:40px 0}
 
 .more{width:44px;height:44px;display:grid;place-items:center;color:var(--muted);border-radius:50%}
@@ -444,6 +457,8 @@ dialog .primary{padding:0 22px}
 </div>
 
 <div class="toast" id="toast" role="status"></div>
+<div class="dropcover" id="dropCover">Drop to add to your music</div>
+<div class="droppanel hidden" id="dropPanel" role="status" aria-live="polite"></div>
 <div class="menu hidden" id="menu" role="menu"></div>
 <dialog id="dlg">
   <form method="dialog" id="dlgForm">
@@ -1860,6 +1875,104 @@ function showApp(){
   api('getStarred2').then(r => ((r.starred2 && r.starred2.song) || []).forEach(s => starred.add(s.id))).catch(() => {});
   if (!current()) restoreSession();
   render();
+}
+
+/* ---------- drop songs or album folders onto Apollo: they go to the inbox and are filed for you ---------- */
+{
+  const AUDIO = /\.(mp3|flac|m4a|aac|ogg|oga|opus|wav|wma|aiff?|ape|wv|alac)$/i, COVER = /\.(jpe?g|png|webp)$/i;
+  const cover = $('#dropCover'), panel = $('#dropPanel');
+  let depth = 0, busy = false;
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  const heads = () => auth ? { 'X-Nav-U': auth.username, 'X-Nav-T': auth.t, 'X-Nav-S': auth.s } : {};
+  addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; if (auth && !busy) cover.classList.add('on'); });
+  addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; if (--depth <= 0) { depth = 0; cover.classList.remove('on'); } });
+  addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = auth && !busy ? 'copy' : 'none'; } });
+  addEventListener('drop', async (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); depth = 0; cover.classList.remove('on');          // never open the song in a new tab
+    if (!auth || busy) return;
+    const items = [];
+    async function walk(entry, path){
+      if (entry.isFile) { const f = await new Promise((ok, no) => entry.file(ok, no)); items.push({ file: f, path: path + f.name }); return; }
+      const reader = entry.createReader(); let batch;
+      do { batch = await new Promise((ok, no) => reader.readEntries(ok, no)); for (const x of batch) await walk(x, path + entry.name + '/'); } while (batch.length);
+    }
+    const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+    if (entries.length) { for (const en of entries) await walk(en, ''); }
+    else for (const f of e.dataTransfer.files) items.push({ file: f, path: f.name });
+    const songs = items.filter(i => AUDIO.test(i.file.name) || (COVER.test(i.file.name) && items.some(j => AUDIO.test(j.file.name))));
+    if (!songs.some(i => AUDIO.test(i.file.name))) { toast('Only songs can go in Apollo. Films and books go in Olympus.'); return; }
+    add(songs);
+  });
+  const put = (item, onp) => new Promise((resolve) => {
+    const x = new XMLHttpRequest();
+    x.open('PUT', '/api/inbox/upload?path=' + encodeURIComponent(item.path));
+    for (const [k, v] of Object.entries(heads())) x.setRequestHeader(k, v);
+    x.upload.onprogress = (ev) => onp(ev.loaded);
+    x.onload = () => resolve({ ok: x.status === 200, status: x.status, msg: (x.responseText.match(/<p>Message: ([^<]+)/) || [])[1] || x.statusText });
+    x.onerror = () => resolve({ ok: false, status: 0, msg: 'the connection dropped' });
+    x.send(item.file);
+  });
+  function paint(rows, head){
+    panel.classList.remove('hidden');
+    panel.innerHTML = `<b>${esc(head)}</b>` + rows.map(([cls, text, rel]) =>
+      `<div class="${cls}">${esc(text)}${rel ? `<button type="button" class="nameit" data-rel="${esc(rel)}">Say what it is</button>` : ''}</div>`).join('')
+      + '<div style="margin-top:8px"><button type="button" id="dropHide">Close</button></div>';
+    $('#dropHide').onclick = () => panel.classList.add('hidden');
+    panel.querySelectorAll('.nameit').forEach(b => b.onclick = () => nameIt(b));
+  }
+  function nameIt(b){
+    const rel = b.dataset.rel, row = b.parentElement, f = document.createElement('form');
+    f.innerHTML = `<input name="artist" placeholder="Who it's by" required><input name="title" placeholder="Song name" required><button class="go" type="submit">File it</button>`;
+    row.after(f); b.remove(); f.artist.focus();
+    f.onsubmit = async (ev) => {
+      ev.preventDefault(); const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Filing…';
+      let lines = [];
+      try {
+        const r = await fetch('/api/inbox/name', { method: 'POST', headers: { ...heads(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: rel, artist: f.artist.value.trim(), title: f.title.value.trim() }) });
+        const j = await r.json(); lines = j.lines || (j.error ? ['· Left in inbox: ' + j.error] : []);
+      } catch { lines = ["· Left in inbox: couldn't reach the PC just now"]; }
+      const filed = lines.find(l => l.startsWith('✓ Filed '));
+      const out = document.createElement('div'); out.className = filed ? 'ok' : 'left';
+      out.textContent = filed ? '✓ ' + filed.slice(8) : '· ' + ((lines.find(l => l.startsWith('· Left in inbox: ')) || '').slice(17) || 'Not filed yet. Check the names and try again.');
+      if (filed) { f.replaceWith(out); row.remove(); try { await api('startScan'); } catch {} toast('Filed. It’ll show here in a minute or two.'); }
+      else { f.after(out); btn.disabled = false; btn.textContent = 'File it'; }
+    };
+  }
+  const songOf = (text) => { const m = /^(.+?\.(?:mp3|flac|m4a|aac|ogg|oga|opus|wav|wma|aiff?|ape|wv|alac)):\s/i.exec(text); return m && !/still copying|you already have/.test(text) ? m[1] : null; };
+  async function add(list){
+    busy = true;
+    const total = list.reduce((n, i) => n + i.file.size, 0) || 1; let done = 0; const rows = [];
+    for (const [n, item] of list.entries()) {
+      panel.classList.remove('hidden');
+      panel.innerHTML = `<b>Adding ${n + 1} of ${list.length}</b><div class="bar"><i id="dropBarI"></i></div><div class="left">${esc(item.file.name)}</div>`;
+      const r = await put(item, (l) => { const i = $('#dropBarI'); if (i) i.style.width = Math.min(100, Math.round((done + l) / total * 100)) + '%'; });
+      done += item.file.size;
+      if (!r.ok) {
+        rows.push(['left', `✗ ${item.file.name}: ${r.status === 401 ? 'only the main account can add music' : r.msg}`, r.status === 409 && AUDIO.test(item.path) ? item.path : null]);
+        if (r.status === 401 || r.status === 403 || r.status === 507) break;
+      }
+    }
+    panel.innerHTML = '<b>Filing…</b><div class="left">naming them and putting them in the right place</div>';
+    try {
+      const r = await fetch('/api/inbox/file', { method: 'POST', headers: heads() });
+      const j = r.ok ? await r.json() : { lines: [] };
+      const offered = new Set(rows.map(x => x[2]).filter(Boolean));
+      for (const l of j.lines || []) {
+        if (l.startsWith('✓ Filed ') && AUDIO.test(l)) rows.push(['ok', '✓ ' + l.slice(8)]);
+        else if (l.startsWith('· Recognised ')) rows.push(['ok', '♪ ' + l.slice(2)]);
+        else if (l.startsWith('· Left in inbox: ')) {
+          const t = l.slice(17), rel = songOf(t);
+          if (rel && !AUDIO.test(rel)) continue;
+          rows.push(['left', '· ' + t, rel && !offered.has(rel) ? rel : null]); if (rel) offered.add(rel);
+        }
+      }
+    } catch { rows.push(['left', "Couldn't file them just now. They'll be filed within 5 minutes."]); }
+    busy = false;
+    if (rows.some(r => r[0] === 'ok')) { try { await api('startScan'); } catch {} }
+    paint(rows.length ? rows : [['left', 'Nothing new was filed.']], rows.some(r => r[0] === 'ok') ? 'Added to your music' : 'Your music');
+  }
 }
 
 /* boot */
