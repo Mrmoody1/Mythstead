@@ -89,7 +89,7 @@ def jellyfin(url, media, keyfile):
     for name, kind, sub in (("Movies", "movies", "movies"), ("Shows", "tvshows", "shows")):
         if name not in have:
             q = urllib.parse.urlencode({"name": name, "collectionType": kind, "paths": os.path.join(media, sub), "refreshLibrary": "true"})
-            call("POST", url + "/Library/VirtualFolders?" + q, {"LibraryOptions": {}}, headers=h)
+            call("POST", url + "/Library/VirtualFolders?" + q, {"LibraryOptions": {"PathInfos": [{"Path": os.path.join(media, sub)}]}}, headers=h)
     # A key so the films inbox can tell Jellyfin about new films straight away
     if not os.path.exists(keyfile):
         k = call("POST", url + "/Auth/Keys?app=" + urllib.parse.quote("Mythstead inbox"), headers=h)

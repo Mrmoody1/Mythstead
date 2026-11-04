@@ -88,6 +88,21 @@ def destination(music, info, ext):
     return os.path.join(music, artist, album, f"{num}{title}{ext.lower()}")
 
 
+def same_file(a, b):
+    """True if two files are the same (same size, same start and end): a second copy of something you already have."""
+    try:
+        if os.path.getsize(a) != os.path.getsize(b):
+            return False
+        with open(a, "rb") as x, open(b, "rb") as y:
+            if x.read(1 << 20) != y.read(1 << 20):
+                return False
+            size = os.path.getsize(a)
+            x.seek(max(0, size - (1 << 20))); y.seek(max(0, size - (1 << 20)))
+            return x.read() == y.read()
+    except OSError:
+        return False
+
+
 def settled(path):
     try:
         return time.time() - os.path.getmtime(path) > SETTLE_SECONDS
@@ -492,7 +507,7 @@ def main():
         dirs[:] = [d for d in dirs if not d.startswith(".") and not (root == inbox and d == "documents")]   # documents/ is Athena's
         songs += [os.path.join(root, f) for f in files if os.path.splitext(f)[1].lower() in AUDIO]
 
-    moved, left, albums, cover_moves, releases, recognised = [], [], {}, {}, {}, 0
+    moved, left, albums, cover_moves, releases, recognised, dupes = [], [], {}, {}, {}, 0, []
     key = acoustid_key() if shutil.which("fpcalc") else ""
     for src in sorted(songs):
         rel = os.path.relpath(src, inbox)
@@ -516,7 +531,12 @@ def main():
             info = (safe(m["album_artist"]), safe(m["album"]), m.get("disc"), m.get("discs"), m.get("track"), safe(m["title"]))
         dst = destination(music, info, os.path.splitext(src)[1])
         if os.path.exists(dst):
-            left.append(f"{rel}: you already have {os.path.relpath(dst, music)}"); continue
+            if same_file(src, dst):                               # a second copy of a song you have: tidy it away
+                if not a.dry_run:
+                    os.remove(src)
+                dupes.append(os.path.relpath(dst, music)); continue
+            left.append(f"{rel}: a different copy of {os.path.relpath(dst, music)}, which you already have. Delete one of them")
+            continue
         if dst in [d for _, d in moved]:
             left.append(f"{rel}: same name as another song in this batch ({os.path.relpath(dst, music)})"); continue
         moved.append((src, dst))
@@ -549,6 +569,8 @@ def main():
         print(f"· {'Would recognise' if a.dry_run else 'Recognised'} {recognised} song{'s' if recognised != 1 else ''}")
     for _, dst in moved:
         print(f"✓ {verb} {os.path.relpath(dst, music)}")
+    for d in dupes:
+        print(f"= Already have {d}")
     for l in left:
         if not (a.quiet and "still copying" in l):
             print(f"· Left in inbox: {l}")

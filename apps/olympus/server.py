@@ -567,6 +567,125 @@ def run_tidy():
     return lines
 
 
+# ---------- library check: is everything you've added actually showing, and if not, why (and fix what can be fixed) ----------
+VIDEO_TYPES = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".wmv", ".ts", ".mpg", ".mpeg", ".flv"}
+SONG_TYPES = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wav", ".wma", ".aiff", ".aif", ".ape", ".wv", ".alac"}
+BOOK_TYPES = {".epub", ".pdf", ".m4b", ".azw3", ".mobi", ".cbz", ".cbr"}
+
+
+def _jf_key():
+    try:
+        return open(os.path.expanduser("~/.mythstead/jellyfin-key")).read().strip()
+    except OSError:
+        return ""
+
+
+def _jf(method, path, body=None, key=None):
+    base = os.environ.get("JELLYFIN_URL", "http://127.0.0.1:8096").rstrip("/")
+    data = json.dumps(body).encode() if body is not None else (b"" if method == "POST" else None)
+    req = urllib.request.Request(base + path, data=data, method=method, headers={
+        "Content-Type": "application/json",
+        "Authorization": f'MediaBrowser Client="Olympus", Device="PC", DeviceId="olympus", Version="1", Token="{key or _jf_key()}"'})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        raw = r.read()
+    return json.loads(raw) if raw.strip() else {}
+
+
+def _count(folder, types):
+    n = 0
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        n += sum(1 for f in files if os.path.splitext(f)[1].lower() in types)
+    return n
+
+
+def _reachable(url):
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mythstead-Olympus/1.0 ( " + SUPPORT_URL_OR_DEFAULT + " )"})
+        with urllib.request.urlopen(req, timeout=10):
+            return "ok"
+    except urllib.error.HTTPError as e:
+        return "ok" if e.code < 500 else f"it answered {e.code}"
+    except Exception as e:
+        return str(getattr(e, "reason", "") or e)[:100]
+
+
+SUPPORT_URL_OR_DEFAULT = os.environ.get("SUPPORT_URL") or "https://www.patreon.com/mythstead"
+
+
+def media_check(lines=None):
+    """What's waiting in the inbox and why, and whether films and music on the PC are showing in the apps."""
+    reasons = {}
+    for l in lines or []:
+        if l.startswith("· Left in inbox: "):
+            rest = l[17:]
+            m = re.match(r"(.+?\.[A-Za-z0-9]{2,5}): (.*)$", rest)
+            if m:
+                reasons[m.group(1)] = m.group(2)
+    waiting = []
+    for root, dirs, files in os.walk(INBOX):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and not (root == INBOX and d == "documents")]
+        for f in files:
+            ext = os.path.splitext(f)[1].lower()
+            if f.startswith(".") or ext not in VIDEO_TYPES | SONG_TYPES | BOOK_TYPES:
+                continue
+            rel = os.path.relpath(os.path.join(root, f), INBOX)
+            kind = "film" if ext in VIDEO_TYPES else "song" if ext in SONG_TYPES else "book"
+            try:
+                size = os.path.getsize(os.path.join(root, f))
+            except OSError:
+                size = 0
+            waiting.append({"path": rel, "kind": kind, "size": size, "why": reasons.get(rel, "waiting to be filed")})
+    films = {"folder": _count(os.path.join(MEDIA, "movies"), VIDEO_TYPES) + _count(os.path.join(MEDIA, "shows"), VIDEO_TYPES)}
+    if "phantasos" in APPS or os.path.exists(os.path.expanduser("~/.mythstead/jellyfin-key")):
+        if not _jf_key():
+            films["problem"] = "nokey"
+        else:
+            try:
+                libs = _jf("GET", "/Library/VirtualFolders") or []
+                films["libraries"] = [{"name": l.get("Name"), "paths": l.get("Locations") or []} for l in libs]
+                want = {os.path.join(MEDIA, "movies"), os.path.join(MEDIA, "shows")}
+                have = {p.rstrip("/") for l in libs for p in (l.get("Locations") or [])}
+                if not want <= have:
+                    films["problem"] = "paths"
+                c = _jf("GET", "/Items/Counts")
+                films["showing"] = (c.get("MovieCount") or 0) + (c.get("EpisodeCount") or 0)
+                films["movies"], films["shows"] = c.get("MovieCount") or 0, c.get("SeriesCount") or 0
+                try:
+                    films["scanning"] = any(t.get("Key") == "RefreshLibrary" and t.get("State") == "Running"
+                                            for t in _jf("GET", "/ScheduledTasks") or [])
+                except Exception:
+                    pass
+            except Exception as e:
+                films["problem"], films["error"] = "jellyfin", str(e)[:100]
+    music = {"folder": _count(os.path.join(MEDIA, "music"), SONG_TYPES)}
+    return {"inbox": waiting, "films": films, "music": music,
+            "lookup": _reachable("https://musicbrainz.org/ws/2/artist?query=beatles&limit=1&fmt=json") if any(w["kind"] == "song" for w in waiting) else None}
+
+
+def media_fix():
+    """Make the films libraries point at your films folders, and ask Jellyfin to look again."""
+    done = []
+    if _jf_key():
+        try:
+            libs = {l.get("Name"): [p.rstrip("/") for p in (l.get("Locations") or [])] for l in (_jf("GET", "/Library/VirtualFolders") or [])}
+            for name, kind, sub in (("Movies", "movies", "movies"), ("Shows", "tvshows", "shows")):
+                path = os.path.join(MEDIA, sub)
+                os.makedirs(path, exist_ok=True)
+                if name not in libs:
+                    q = urllib.parse.urlencode({"name": name, "collectionType": kind, "paths": path, "refreshLibrary": "false"})
+                    _jf("POST", "/Library/VirtualFolders?" + q, {"LibraryOptions": {"PathInfos": [{"Path": path}]}})
+                    done.append(f"made the {'films' if sub == 'movies' else 'shows'} library")
+                elif path not in libs[name]:
+                    _jf("POST", "/Library/VirtualFolders/Paths?refreshLibrary=false", {"Name": name, "PathInfo": {"Path": path}})
+                    done.append(f"Phantasos now looks in your {'films' if sub == 'movies' else 'shows'} folder")
+            _jf("POST", "/Library/Refresh")
+            done.append("asked the films app to look again")
+        except Exception as e:
+            done.append(f"couldn't reach the films app ({str(e)[:80]})")
+    return done
+
+
 # ---------- storage helper: "clear out" watched films, with 30 days to change your mind ----------
 CLEARED = os.path.join(MEDIA, ".cleared")
 CLEARED_INDEX = os.path.join(CLEARED, "index.json")
@@ -2089,6 +2208,29 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if any(l.startswith("✓ Filed ") for l in lines):
                 refresh_films()                                   # so new films show without a separate films sign-in
             return self._json({"ok": True, "lines": lines})
+        if self.path in ("/api/media/check", "/api/media/fix"):
+            if not self._drop_allowed():
+                return
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            fixed = media_fix() if self.path.endswith("fix") else []
+            lines = run_tidy()                                     # file whatever can be filed now, and learn why the rest can't
+            if any(l.startswith(("✓ Filed ", "= Already")) for l in lines):
+                refresh_films()
+            return self._json({**media_check(lines), "fixed": fixed, "lines": lines})
+        if self.path == "/api/inbox/remove":
+            # take something out of the inbox (it was dropped here, so the original is still where it came from)
+            if not self._drop_allowed():
+                return
+            try:
+                rel = str(json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}").get("path", ""))
+            except ValueError:
+                rel = ""
+            src = os.path.realpath(os.path.join(INBOX, rel))
+            if rel and src.startswith(os.path.realpath(INBOX) + os.sep) and os.path.isfile(src) \
+                    and not src.startswith(os.path.realpath(os.path.join(INBOX, "documents")) + os.sep):
+                os.remove(src)
+                return self._json({"ok": True})
+            return self._json({"ok": False})
         if self.path == "/api/accounts/films":
             # finish the films account if setup couldn't (Jellyfin was still starting): the libraries and the inbox key too
             if not self._drop_allowed():
@@ -2124,6 +2266,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 body = {}
             rel, artist, title = str(body.get("path", "")), str(body.get("artist", "")).strip(), str(body.get("title", "")).strip()
             src = os.path.realpath(os.path.join(INBOX, rel))
+            if os.path.splitext(rel)[1].lower() in VIDEO_TYPES:
+                # a film it couldn't name: you give the name and year, it's renamed to 'Name (Year).mkv' and filed
+                year = str(body.get("year", "")).strip()
+                clean = re.sub(r'[\\/:*?"<>|]+', " ", title).strip()[:150]
+                if not (clean and re.fullmatch(r"(19|20)\d\d", year)) or not src.startswith(os.path.realpath(INBOX) + os.sep) or not os.path.isfile(src):
+                    return self._json({"ok": False, "error": "Needs the film's name and the year it came out (like 1982)."})
+                dst = os.path.join(os.path.dirname(src), f"{clean} ({year}){os.path.splitext(src)[1].lower()}")
+                if os.path.exists(dst) and os.path.realpath(dst) != src:
+                    return self._json({"ok": False, "error": "There's already a file with that name waiting."})
+                os.rename(src, dst)
+                lines = run_tidy()
+                if any(l.startswith(("✓ Filed ", "= Already")) for l in lines):
+                    refresh_films()
+                return self._json({"ok": True, "lines": [l for l in lines if os.path.basename(dst) in l or l.startswith(("✓ Filed movies", "= Already have movies"))]})
             if not (rel and artist and title) or not src.startswith(os.path.realpath(INBOX) + os.sep) or not os.path.isfile(src):
                 return self._json({"ok": False, "error": "That song isn't in the inbox any more."})
             env = {**os.environ, "NTFY_URL": NTFY_URL, "NTFY_TOPIC": NTFY_TOPIC, "NTFY_TOKEN": NTFY_TOKEN}
@@ -2188,7 +2344,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         dst = os.path.join(INBOX, rel)
         if os.path.exists(dst):
-            refuse(409, "It's already here, waiting to be filed")
+            # the same file is already in the inbox (an earlier drop): keep that one, and let filing say what's up with it
+            refuse_ok = True
+            left = max(length, 0)
+            try:
+                while left > 0:
+                    chunk = self.rfile.read(min(1024 * 1024, left))
+                    if not chunk:
+                        break
+                    left -= len(chunk)
+            except OSError:
+                refuse_ok = False
+            if refuse_ok:
+                return self._json({"ok": True, "already": True})
             return
         os.makedirs(UPLOADING, exist_ok=True)
         clear_stale_uploads()

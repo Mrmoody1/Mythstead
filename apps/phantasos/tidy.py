@@ -86,6 +86,21 @@ def destination(media, info, ext):
     return os.path.join(media, "shows", title, f"Season {season:02d}", f"{title} {code}{ext}")
 
 
+def same_file(a, b):
+    """True if two files are the same (same size, same start and end): a second copy of something you already have."""
+    try:
+        if os.path.getsize(a) != os.path.getsize(b):
+            return False
+        with open(a, "rb") as x, open(b, "rb") as y:
+            if x.read(1 << 20) != y.read(1 << 20):
+                return False
+            size = os.path.getsize(a)
+            x.seek(max(0, size - (1 << 20))); y.seek(max(0, size - (1 << 20)))
+            return x.read() == y.read()
+    except OSError:
+        return False
+
+
 def settled(path):
     try:
         return time.time() - os.path.getmtime(path) > SETTLE_SECONDS
@@ -174,7 +189,7 @@ def main():
 
     lock = open(os.path.join(inbox, ".tidy.lock"), "w")         # one inbox job at a time
     fcntl.flock(lock, fcntl.LOCK_EX)
-    moved, left = [], []
+    moved, left, dupes = [], [], []
     videos = []
     for root, dirs, files in os.walk(inbox):
         dirs[:] = [d for d in dirs if not d.startswith(".") and not (root == inbox and d == "documents")]   # documents/ is Athena's
@@ -192,12 +207,17 @@ def main():
             left.append(f"{rel}: still copying, will try again shortly"); continue
         info = identify(src, inbox)
         if not info:
-            left.append(f"{rel}: couldn't tell what this is. Rename it like 'Film Name (2014).mkv' or 'Show Name S01E02.mkv'")
+            left.append(f"{rel}: couldn't tell which film or show this is from its name. Say what it is, or name it like 'Film Name (2014).mkv' or 'Show Name S01E02.mkv'")
             continue
         ext = os.path.splitext(src)[1].lower()
         dst = destination(media, info, ext)
         if os.path.exists(dst):
-            left.append(f"{rel}: you already have {os.path.relpath(dst, media)}"); continue
+            if same_file(src, dst):                               # a second copy of a film you have: tidy it away
+                if not a.dry_run:
+                    os.remove(src)
+                dupes.append(os.path.relpath(dst, media)); continue
+            left.append(f"{rel}: a different copy of {os.path.relpath(dst, media)}, which you already have. Delete one of them, or rename this one")
+            continue
         # subtitles next to the video with the same start of name, e.g. Film.en.srt
         stem = os.path.splitext(os.path.basename(src))[0]
         subs = []
@@ -224,6 +244,8 @@ def main():
     verb = "Would file" if a.dry_run else "Filed"
     for m in moved:
         print(f"✓ {verb} {m}")
+    for d in dupes:
+        print(f"= Already have {d}")
     for l in left:
         if not (a.quiet and "still copying" in l):
             print(f"· Left in inbox: {l}")

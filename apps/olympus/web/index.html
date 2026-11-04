@@ -71,10 +71,19 @@ header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-be
 .drop.busy{cursor:default}
 .dropres{font-size:12px;line-height:1.55;color:var(--soft);padding:10px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--line-soft)}
 .dropres div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dropres div.lw{white-space:normal}
 .dropres .ok{color:var(--text)}
 .dropres .left{color:var(--muted)}
 .dropres button{margin-top:6px;background:none;border:0;padding:0;color:var(--muted);font:inherit;text-decoration:underline;cursor:pointer}
 .dropres .nameit{margin:0 0 0 8px;color:var(--accent)}
+.dropres h5{margin:10px 0 4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.dropres h5:first-child{margin-top:0}
+.dropres .wait{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)}
+.dropres .wait span:first-child{min-width:0;display:flex;flex-direction:column}
+.dropres .wait b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--text)}
+.dropres .wait small{color:var(--muted);white-space:normal}
+.dropres .wait .acts{display:flex;gap:10px;flex:none}
+.dropres .wait .acts button{margin:0;color:var(--accent)}
 .dropres form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 4px}
 .dropres form input{flex:1 1 160px;min-width:0;font:inherit;font-size:13px;padding:7px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
 .dropres form button{margin:0;padding:7px 12px;border-radius:9px;background:var(--accent);color:var(--bg);text-decoration:none;font-weight:600}
@@ -2113,6 +2122,7 @@ function paintChips(){
       try { const r = await (await fetch('/api/scan/films', { method: 'POST', headers: { 'X-Nav-U': nav.u, 'X-Nav-T': nav.t, 'X-Nav-S': nav.s } })).json(); if (r.ok) done.push('films'); } catch {}
     }
     toast(done.length ? `Scanning ${done.join(' and ')} for anything new` : "Couldn't start a scan (needs an admin account)");
+    if (window.olympusCheck) window.olympusCheck();
   };
 }
 
@@ -2223,24 +2233,98 @@ function paintChips(){
       show(rows); reset(); return;
     }
     title.textContent = 'Filing…'; hint.textContent = 'naming them and putting them in the right place'; bar.style.width = '100%';
-    try {
-      const r = await fetch('/api/inbox/file', { method: 'POST', headers: auth() });
-      const j = r.ok ? await r.json() : { lines: [] };
-      for (const l of j.lines || []) {
-        if (l.startsWith('✓ Filed ')) rows.push(['ok', '✓ ' + nice(l.slice(8))]);
-        else if (l.startsWith('· Left in inbox: ')) rows.push(['left', '· ' + l.slice(17)]);
-        else if (l.startsWith('· Recognised ')) rows.push(['ok', '♪ ' + l.slice(2)]);
-      }
-    } catch { rows.push(['left', "Couldn't file them just now. They'll be filed within 5 minutes."]); }
-    if (skipped.length) rows.push(['left', skipped.length === 1 ? `· Skipped ${skipped[0].file.name}: not a film or music` : `· Skipped ${skipped.length} files that aren't films, music or books`]);
-    if (!rows.some(r => r[0] === 'ok') && !rows.length) rows.push(['left', 'Nothing new was filed.']);
-    // Tell the libraries straight away so they show up in a minute
-    if (rows.some(r => r[0] === 'ok')) {
-      try { await navApi('startScan'); } catch {}
-      if (jfa) { try { await jf('/Library/Refresh', { method: 'POST' }); } catch {} }
-      toast('Added. They’ll appear in Apollo and Phantasos in a minute or two.');
+    if (skipped.length) rows.push(['left', skipped.length === 1 ? `· Skipped ${skipped[0].file.name}: not a film, music or a book` : `· Skipped ${skipped.length} files that aren't films, music or books`]);
+    await check(rows);
+    reset();
+  }
+
+  /* ---------- after every drop (and from "Scan for new media"): file what can be filed, then say plainly what
+     was added, what you already had, what's waiting and why, and whether the apps are showing it all ---------- */
+  const post = (path, body) => fetch(path, { method: 'POST', headers: { ...auth(), 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : '{}' });
+  async function check(rows = [], fix = false){
+    setMode('media');
+    let j;
+    try { const r = await post(fix ? '/api/media/fix' : '/api/media/check'); if (!r.ok) throw r.status; j = await r.json(); }
+    catch (e) { show([...rows, ['left', e === 401 ? 'Only the main account can add and check files.' : "Couldn't reach the PC just now. Anything you added is filed within 5 minutes."]]); return; }
+    const out = [], added = [], same = [];
+    for (const l of j.lines || []) {
+      if (l.startsWith('✓ Filed ')) added.push(l.slice(8));
+      else if (l.startsWith('= Already have ')) same.push(l.slice(15));
     }
-    show(rows); reset();
+    if (added.length) out.push(['head', 'Added']), added.forEach(a => out.push(['ok', '✓ ' + nice(a)]));
+    if (same.length) out.push(['head', 'Already in your library'], ...same.map(a => ['ok', '= ' + nice(a) + ' (the extra copy was tidied away)']));
+    out.push(...rows.filter(r => r[0] !== 'ok' && !/already here/i.test(r[1])));
+    const waiting = j.inbox || [];
+    if (waiting.length) {
+      out.push(['head', `Waiting for you (${waiting.length})`]);
+      for (const w of waiting) out.push(['wait', w.path, w.why, w.kind]);
+    }
+    if (j.lookup && j.lookup !== 'ok') out.push(['left lw', `· This PC can't reach the song database right now (${j.lookup}). Songs can still be filed with "Say what it is".`]);
+    // Are the apps showing what's on the PC?
+    const f = j.films || {}, m = j.music || {};
+    if (has('phantasos')) {
+      if (f.problem === 'paths' || f.problem === 'nokey') out.push(['fix', f.problem === 'nokey' ? 'Phantasos isn\'t fully set up yet, so it can\'t see your films. Sign in to films on the Phantasos tile (it finishes the set-up).' : `Phantasos isn't looking in your films folder, so ${f.folder === 1 ? 'the film on the PC isn\'t' : `the ${f.folder} films on the PC aren't`} showing.`, f.problem === 'paths']);
+      else if (f.problem === 'jellyfin') out.push(['left', `· Phantasos isn't answering just now (${f.error || 'starting up'}). Try again in a minute.`]);
+      else if (f.folder > (f.showing || 0)) out.push(['note', `Films: ${f.folder} on the PC, ${f.showing || 0} showing in Phantasos so far. ${f.scanning ? 'It\'s looking through them now.' : 'It\'s been asked to look again; give it a minute or two.'}`, true]);
+      else if (f.folder) out.push(['note', f.folder === 1 ? 'Films: the film on the PC is showing in Phantasos.' : `Films: all ${f.folder} films and episodes on the PC are showing in Phantasos.`]);
+    }
+    if (has('apollo') && nav) {
+      try {
+        await navApi('startScan');
+        const c = ((await navApi('getScanStatus')).scanStatus || {}).count || 0;
+        if (m.folder > c) out.push(['note', `Music: ${m.folder} song${m.folder === 1 ? '' : 's'} on the PC, ${c} showing in Apollo so far. It's looking again now; give it a minute.`, true]);
+        else if (m.folder) out.push(['note', m.folder === 1 ? 'Music: the song on the PC is in Apollo.' : `Music: all ${m.folder} songs on the PC are in Apollo.`]);
+      } catch {}
+    }
+    for (const x of j.fixed || []) out.push(['ok', '✓ ' + x.charAt(0).toUpperCase() + x.slice(1)]);
+    if (!out.length) out.push(['note', 'All filed. Nothing is waiting in the inbox.']);
+    if (added.length || same.length) { try { if (jfa) await jf('/Library/Refresh', { method: 'POST' }); } catch {} start(); }
+    paintCheck(out);
+  }
+  window.olympusCheck = () => check();
+  const SIZE = (b) => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB';
+  const recount = () => {
+    const h = [...res.querySelectorAll('h5')].find(x => x.textContent.startsWith('Waiting for you')), n = res.querySelectorAll('.wait').length;
+    if (h) h.textContent = n ? `Waiting for you (${n})` : 'Nothing else waiting';
+  };
+  function paintCheck(out){
+    res.classList.remove('hidden');
+    res.innerHTML = out.map(([cls, a, b, c]) => {
+      if (cls === 'head') return `<h5>${esc(a)}</h5>`;
+      if (cls === 'wait') return `<div class="wait"><span><b>${esc(a.split('/').pop())}</b><small>${esc(b)}</small></span>
+        <span class="acts">${c === 'song' || c === 'film' ? `<button type="button" data-name="${esc(a)}" data-kind="${c}">Say what it is</button>` : ''}<button type="button" data-rm="${esc(a)}">Remove</button></span></div>`;
+      if (cls === 'fix') return `<div class="left lw">⚠ ${esc(a)}${b ? ' <button type="button" class="nameit" data-fix>Fix it</button>' : ''}</div>`;
+      if (cls === 'note') return `<div class="${b ? 'left' : 'ok'} lw">${b ? '…' : '✓'} ${esc(a)}${b ? ' <button type="button" class="nameit" data-again>Check again</button>' : ''}</div>`;
+      return `<div class="${cls}" title="${esc(a)}">${esc(a)}</div>`;
+    }).join('') + '<button type="button" class="dropClose">Hide</button>';
+    res.querySelector('.dropClose').onclick = () => res.classList.add('hidden');
+    res.querySelectorAll('[data-again]').forEach(b => b.onclick = () => { b.disabled = true; b.textContent = 'Checking…'; check(); });
+    res.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => { b.disabled = true; b.textContent = 'Fixing…'; check([], true); });
+    res.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try { const r = await (await post('/api/inbox/remove', { path: b.dataset.rm })).json(); if (r.ok) { b.closest('.wait').remove(); recount(); toast('Removed from the inbox. The copy on your computer is untouched.'); return; } } catch {}
+      b.disabled = false; toast("Couldn't remove it just now.");
+    });
+    res.querySelectorAll('[data-name]').forEach(b => b.onclick = () => {
+      const rel = b.dataset.name, row = b.closest('.wait'), film = b.dataset.kind === 'film';
+      const f = document.createElement('form');
+      f.innerHTML = film
+        ? `<input name="title" placeholder="Film name (e.g. Blade Runner)" required><input name="year" placeholder="Year (e.g. 1982)" inputmode="numeric" pattern="(19|20)[0-9]{2}" required style="flex:0 1 120px"><button type="submit">File it</button>`
+        : `<input name="artist" placeholder="Who it's by (e.g. The Beatles)" required><input name="title" placeholder="Song name (e.g. Long, Long, Long)" required><button type="submit">File it</button>`;
+      row.after(f); (film ? f.title : f.artist).focus();
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Filing…';
+        let lines = [];
+        try { const j = await (await post('/api/inbox/name', film ? { path: rel, title: f.title.value.trim(), year: f.year.value.trim() } : { path: rel, artist: f.artist.value.trim(), title: f.title.value.trim() })).json(); lines = j.lines || (j.error ? [j.error] : []); }
+        catch { lines = ["couldn't reach the PC just now"]; }
+        const filed = lines.find(l => l.startsWith('✓ Filed ')) || lines.find(l => l.startsWith('= Already have '));
+        if (filed) { f.remove(); row.outerHTML = `<div class="ok">✓ ${esc(nice(filed.replace(/^(✓ Filed |= Already have )/, '')))}</div>`; recount(); try { await navApi('startScan'); } catch {} toast(film ? 'Filed. It’ll be in Phantasos in a minute or two.' : 'Filed. It’ll be in Apollo in a minute or two.'); return; }
+        const why = (lines.find(l => l.startsWith('· Left in inbox: ')) || '').replace(/^· Left in inbox: [^:]+: /, '') || lines.filter(l => !l.startsWith('→')).join(' ').slice(0, 200) || 'nothing came back from the PC';
+        let err = f.querySelector('.err'); if (!err) { err = document.createElement('div'); err.className = 'left err'; f.append(err); }
+        err.textContent = 'Not filed: ' + why; btn.disabled = false; btn.textContent = 'File it';
+      };
+    });
   }
   // Files shared from another app on the phone ("Share → Olympus") arrive here via the service worker.
   (async () => {

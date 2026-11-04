@@ -1961,6 +1961,7 @@ function showApp(){
       const offered = new Set(rows.map(x => x[2]).filter(Boolean));
       for (const l of j.lines || []) {
         if (l.startsWith('✓ Filed ') && AUDIO.test(l)) rows.push(['ok', '✓ ' + l.slice(8)]);
+        else if (l.startsWith('= Already have ') && AUDIO.test(l)) rows.push(['ok', '= Already in your library: ' + l.slice(15) + ' (the extra copy was tidied away)']);
         else if (l.startsWith('· Recognised ')) rows.push(['ok', '♪ ' + l.slice(2)]);
         else if (l.startsWith('· Left in inbox: ')) {
           const t = l.slice(17), rel = songOf(t);
