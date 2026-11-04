@@ -240,6 +240,17 @@ select{height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10p
   .primary,.ghost{height:44px}
   .ptop select{max-width:110px}
 }
+
+/* dropping films onto Phantasos: they go to the inbox and are named and filed for you */
+.dropcover{position:fixed;inset:0;z-index:90;display:none;place-items:center;background:rgba(20,19,18,.82);border:3px dashed #e0805f;font-size:18px;font-weight:700;color:#e0805f;pointer-events:none}
+.dropcover.on{display:grid}
+.droppanel{position:fixed;right:16px;bottom:24px;z-index:85;width:min(440px,calc(100vw - 32px));max-height:50vh;overflow:auto;padding:12px 14px;border-radius:12px;background:#2a2826;border:1px solid #3a3836;box-shadow:0 12px 40px rgba(0,0,0,.4);font-size:12px;line-height:1.55;color:#e8e4dc}
+.droppanel.hidden{display:none}
+.droppanel .left{color:#9a958c}
+.droppanel b{display:block;margin-bottom:6px;font-size:13px}
+.droppanel .bar{height:3px;background:#3a3836;border-radius:2px;margin:6px 0}
+.droppanel .bar i{display:block;height:100%;width:0;background:#e0805f;border-radius:2px;transition:width .2s}
+.droppanel button{font:inherit;margin-top:8px;padding:6px 12px;border-radius:8px;border:1px solid #3a3836;background:none;color:inherit;cursor:pointer}
 </style>
 </head>
 <body>
@@ -309,6 +320,8 @@ select{height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10p
 </div>
 
 <div class="toast" id="toast" role="status"></div>
+<div class="dropcover" id="dropCover">Drop to add to your films and shows</div>
+<div class="droppanel hidden" id="dropPanel" role="status" aria-live="polite"></div>
 <div class="remote hidden" id="remote" role="region" aria-label="Playing on another screen"></div>
 <button class="tpill hidden" id="tPill"></button>
 <dialog id="sheet" aria-labelledby="sheetTitle">
@@ -1461,7 +1474,63 @@ if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWor
 paintIcons();
 applySettings();
 auth ? showApp() : showLogin();
+/* ---------- drop films or show folders onto Phantasos: they go to the inbox and are named and filed for you ---------- */
+{
+  const VIDEO = /\.(mkv|mp4|m4v|avi|mov|webm|wmv|ts|mpg|mpeg|flv)$/i, EXTRA = /\.(srt|ass|ssa|vtt|sub|idx)$/i;
+  const cover = $('#dropCover'), panel = $('#dropPanel');
+  let depth = 0, busy = false;
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; if (auth && !busy) cover.classList.add('on'); });
+  addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; if (--depth <= 0) { depth = 0; cover.classList.remove('on'); } });
+  addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = auth && !busy ? 'copy' : 'none'; } });
+  addEventListener('drop', async (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); depth = 0; cover.classList.remove('on');          // never open the film in a new tab
+    if (!auth) { toast('Sign in first, then drop it again.'); return; }
+    if (busy) return;
+    const items = [];
+    async function walk(entry, path){
+      if (entry.isFile) { const f = await new Promise((ok, no) => entry.file(ok, no)); items.push({ file: f, path: path + f.name }); return; }
+      const reader = entry.createReader(); let batch;
+      do { batch = await new Promise((ok, no) => reader.readEntries(ok, no)); for (const x of batch) await walk(x, path + entry.name + '/'); } while (batch.length);
+    }
+    const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+    if (entries.length) { for (const en of entries) await walk(en, ''); } else for (const f of e.dataTransfer.files) items.push({ file: f, path: f.name });
+    const films = items.filter(i => VIDEO.test(i.file.name) || EXTRA.test(i.file.name));
+    if (!films.some(i => VIDEO.test(i.file.name))) { toast('Only films and shows can go in Phantasos. Music goes in Apollo.'); return; }
+    busy = true;
+    const total = films.reduce((n, i) => n + i.file.size, 0) || 1; let done = 0; const rows = [];
+    for (const [n, item] of films.entries()) {
+      panel.classList.remove('hidden');
+      panel.innerHTML = `<b>Adding ${n + 1} of ${films.length}</b><div class="bar"><i id="dropBarI"></i></div><div class="left">${esc(item.file.name)}</div>`;
+      const r = await new Promise((resolve) => {
+        const x = new XMLHttpRequest();
+        x.open('PUT', '/api/inbox/upload?path=' + encodeURIComponent(item.path));
+        x.setRequestHeader('X-Jf-Token', auth.token);
+        x.upload.onprogress = (ev) => { const i = $('#dropBarI'); if (i) i.style.width = Math.min(100, Math.round((done + ev.loaded) / total * 100)) + '%'; };
+        x.onload = () => resolve({ ok: x.status === 200, status: x.status, msg: (x.responseText.match(/<p>Message: ([^<]+)/) || [])[1] || x.statusText });
+        x.onerror = () => resolve({ ok: false, status: 0, msg: 'the connection dropped' });
+        x.send(item.file);
+      });
+      done += item.file.size;
+      if (!r.ok) { rows.push(['left', `✗ ${item.file.name}: ${r.status === 401 ? 'only the main account can add films' : r.msg}`]); if ([401, 403, 507].includes(r.status)) break; }
+    }
+    panel.innerHTML = '<b>Filing…</b><div class="left">naming them and putting them in the right place</div>';
+    try {
+      const j = await (await fetch('/api/inbox/file', { method: 'POST', headers: { 'X-Jf-Token': auth.token } })).json();
+      for (const l of j.lines || []) {
+        if (l.startsWith('✓ Filed ') && VIDEO.test(l)) rows.push(['ok', '✓ ' + l.slice(8)]);
+        else if (l.startsWith('· Left in inbox: ') && (VIDEO.test(l.split(': ')[1] || '') || /\.(mkv|mp4|m4v|avi|mov|webm|wmv|ts|mpg|mpeg|flv):/i.test(l))) rows.push(['left', '· ' + l.slice(17)]);
+      }
+    } catch { rows.push(['left', "Couldn't file them just now. They'll be filed within 5 minutes."]); }
+    busy = false;
+    const added = rows.some(r => r[0] === 'ok');
+    panel.innerHTML = `<b>${added ? 'Added. Showing here in a minute or two.' : 'Your films'}</b>` + (rows.length ? rows : [['left', 'Nothing new was filed.']]).map(([c, t]) => `<div class="${c}">${esc(t)}</div>`).join('') + '<button type="button" id="dropHide">Close</button>';
+    $('#dropHide').onclick = () => panel.classList.add('hidden');
+  });
+}
 })();
+
 </script>
 </body>
 </html>

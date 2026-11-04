@@ -41,6 +41,7 @@ USERMAP_GID=$(id -g)
 PAPERLESS_SECRET_KEY=$SECRET
 PAPERLESS_URL=$URL
 PAPERLESS_CSRF_TRUSTED_ORIGINS=$URL,http://localhost:$PORT,http://127.0.0.1:$PORT
+PAPERLESS_ALLOWED_HOSTS=$HOST,localhost,127.0.0.1
 PAPERLESS_TIME_ZONE=$TZNAME
 PAPERLESS_OCR_LANGUAGE=eng
 PAPERLESS_CONSUMER_RECURSIVE=true
@@ -49,6 +50,10 @@ PAPERLESS_FILENAME_FORMAT={{ created_year }}/{{ correspondent }}/{{ title }}
 EOF
   sudo chmod 600 "$DIR/.env" "$DIR/paperless.env"
 fi
+
+# it answers on this PC's own address too, not only the Tailscale one (needed on Windows, where the PC isn't on Tailscale)
+sudo grep -q '^PAPERLESS_ALLOWED_HOSTS=' "$DIR/paperless.env" 2>/dev/null \
+  || echo "PAPERLESS_ALLOWED_HOSTS=$HOST,localhost,127.0.0.1" | sudo tee -a "$DIR/paperless.env" >/dev/null
 
 # Paperless-ngx's official setup (Postgres + Valkey + Paperless), with your folders and this PC only.
 sudo tee "$DIR/docker-compose.yml" >/dev/null <<EOF
@@ -91,12 +96,13 @@ EOF
 
 say "Downloading and starting (the first time takes a few minutes)"
 bash "$(dirname "${BASH_SOURCE[0]}")/../../tools/compose-pull.sh" "$DIR" && (cd "$DIR" && sudo docker compose up -d 2>&1 | tail -n 4)
-printf 'Waiting for Athena to start'
-for _ in $(seq 1 120); do
-  curl -s -m 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" 2>/dev/null | grep -qE '^(200|302)$' && { echo " ✓"; break; }
-  printf '.'; sleep 3
+printf 'Waiting for Athena to start (the first start sets up its database, which can take ten minutes on a slower PC)'
+for i in $(seq 1 300); do
+  curl -s -m 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" 2>/dev/null | grep -qE '^(200|30[12])$' && { echo " ✓"; break; }
+  [ $((i % 20)) = 0 ] && printf ' %s min' $((i * 3 / 60)) || printf '.'
+  sleep 3
 done
-curl -s -m 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" | grep -qE '^(200|302)$' || {
+curl -s -m 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" | grep -qE '^(200|30[12])$' || {
   echo; echo "✗ It didn't start. See why with:  cd $DIR && sudo docker compose logs --tail 40 webserver"; exit 1; }
 
 if [ $NEW = 1 ] && [ -n "${MYTHSTEAD_PASS:-}" ]; then

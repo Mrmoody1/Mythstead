@@ -527,7 +527,7 @@ fi
 # ---------- 8a. the extras you picked ----------
 for a in "${EXTRA[@]}"; do
   MYTHSTEAD_USER="${MYTHSTEAD_USER:-}" MYTHSTEAD_PASS="${MYTHSTEAD_PASS:-}" /usr/local/bin/mythstead add "$a" 2>&1 | tee -a "$LOG" \
-    || warn "$a didn't finish. Carry on later with:  mythstead add $a"
+    || warn "$a didn't finish. $( [ -n "$GUIDED" ] && echo "Run the setup again and tick it to carry on." || echo "Carry on later with:  mythstead add $a" )"
 done
 unset MYTHSTEAD_PASS
 # Installed extras whose setup has changed since: set them up again (keeps their data)

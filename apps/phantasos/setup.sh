@@ -91,6 +91,7 @@ Wants=network-online.target
 User=$USER
 WorkingDirectory=$DIR
 ExecStart=/usr/bin/python3 $DIR/server.py
+EnvironmentFile=-$HOME/.mythstead/settings.env
 Environment=PHANTASOS_PORT=$PORT
 Environment=JELLYFIN_URL=$JELLYFIN_URL
 Restart=on-failure

@@ -259,13 +259,25 @@ def recognise_by_name(path, guess=None):
     secs = duration(path)
     q = f'recording:"{title}"' + (f' AND artist:"{artist}"' if artist else "")
     url = f"{MUSICBRAINZ}/recording?" + urllib.parse.urlencode({"query": q.replace("\\", ""), "fmt": "json", "limit": "50"})
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=MB_UA), timeout=20) as r:
-            data = json.load(r)
-    except Exception:
-        return None, "couldn't reach the music database, will try again later"
-    finally:
-        time.sleep(1.1)                                           # MusicBrainz asks for at most one look-up a second
+    data, why = None, ""
+    for attempt in range(3):                                      # it sometimes says "busy, try again"
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=MB_UA), timeout=20) as r:
+                data = json.load(r)
+            break
+        except urllib.error.HTTPError as e:
+            why = f"it answered {e.code}"
+        except Exception as e:
+            why = str(getattr(e, "reason", "") or e)[:80]
+        finally:
+            time.sleep(1.1 + attempt * 2)                         # MusicBrainz asks for at most one look-up a second
+    if data is None:
+        try:
+            with open(os.path.expanduser("~/.mythstead/music-recognise.log"), "a") as log:
+                log.write(f"{time.strftime('%Y-%m-%d %H:%M')}  {os.path.basename(path)}: couldn't reach {MUSICBRAINZ} ({why})\n")
+        except OSError:
+            pass
+        return None, f"couldn't reach the music database ({why}), will try again later"
     want = plain(title)
     named, timed = [], []
     for rec in data.get("recordings") or []:

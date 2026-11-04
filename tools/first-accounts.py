@@ -64,7 +64,7 @@ JF_AUTH = 'MediaBrowser Client="Mythstead", Device="installer", DeviceId="mythst
 
 
 def jellyfin(url, media, keyfile):
-    if not wait_for(url + "/System/Info/Public", 180):
+    if not wait_for(url + "/System/Info/Public", 600):
         print("Jellyfin isn't answering"); return 1
     info = call("GET", url + "/System/Info/Public")
     made = False

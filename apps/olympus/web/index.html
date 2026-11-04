@@ -434,6 +434,15 @@ legend{padding:0 6px;color:var(--muted);font-size:11px;letter-spacing:.1em;text-
 .alerts .t small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
 .mini{height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);color:var(--text);font-size:12px}
 .mini:hover{border-color:var(--accent)}
+.phonesteps{margin:0 0 14px;padding-left:20px;color:var(--soft);font-size:13px;line-height:1.6}
+.phonesteps li{margin:4px 0}
+.mini.go{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.fsign{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(0,0,0,.55)}
+.fsign form{width:min(380px,calc(100vw - 32px));display:flex;flex-direction:column;gap:10px;padding:20px;border-radius:16px;background:var(--panel);border:1px solid var(--line)}
+.fsign small{color:var(--muted);line-height:1.5}
+.fsign input{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+.fsign .row{display:flex;gap:8px;justify-content:flex-end}
+.fsign .err{margin:0;color:var(--bad, #e07a6f);font-size:12px;min-height:1em}
 footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;color:var(--muted);font-size:11px}
 footer button{color:var(--muted);text-decoration:underline}
 
@@ -917,7 +926,11 @@ body.on-windows .linux-only{display:none !important}
     </div>
 
     <div class="spane hidden" data-pane="phone" role="tabpanel">
-      <p class="note">With Tailscale on, point your phone's camera at a code to open that app. Then follow the line under it to keep it on your phone.</p>
+      <ol class="phonesteps" id="phoneSteps">
+        <li>On your phone, install the free <b>Tailscale</b> app (App Store or Play Store).</li>
+        <li>Sign in with <b>the same account this PC uses</b><span id="tsLogin"></span>. That's the one you picked when setup said "Sign in to Tailscale" (Google, Microsoft, Apple or GitHub). Not your Mythstead account.</li>
+        <li>Turn Tailscale on, then point your phone's camera at a code below to open that app. The line under each code says how to keep it on your phone.</li>
+      </ol>
       <div class="qrgrid" id="qrGrid"></div>
       <h4>Phone alerts</h4>
       <div class="srow"><span class="t"><b>ntfy app</b><small id="setTopic">…</small></span><button type="button" id="setTest">Send a test</button></div>
@@ -1229,6 +1242,33 @@ function tickClock(){
 
 /* ---------- status ---------- */
 const SVC_NAMES = { odysseus: 'Odysseus', apollo: 'Apollo', phantasos: 'Phantasos', cerberus: 'Cerberus', budget: 'Chrysos · budget', investments: 'Chrysos · investments', mnemosyne: 'Mnemosyne · photos', clio: 'Clio · books', athena: 'Athena · documents', hermes: 'Hermes · drive', hestia: 'Hestia · smart home', aegis: 'Aegis · ad blocking', navidrome: 'Navidrome · music library', jellyfin: 'Jellyfin · film library' };
+function filmsSignIn(){
+  const d = document.createElement('div'); d.className = 'fsign';
+  d.innerHTML = `<form><b>Sign in to your films</b><small>Use your Mythstead password (it's on your emergency kit). This device remembers it, so you only do this once.</small>
+    <input type="password" name="pw" required autocomplete="current-password" aria-label="Mythstead password">
+    <p class="err" role="alert"></p><div class="row"><button type="button" class="mini" data-x>Cancel</button><button type="submit" class="mini go">Sign in</button></div></form>`;
+  document.body.appendChild(d);
+  const f = d.querySelector('form'); f.pw.focus();
+  d.querySelector('[data-x]').onclick = () => d.remove();
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Signing in…'; f.querySelector('.err').textContent = '';
+    const pw = f.pw.value;
+    // first make sure the films app is fully set up for your account (setup may not have been able to finish it)
+    try { if (nav) await fetch('/api/accounts/films', { method: 'POST', headers: { 'X-Nav-U': nav.u, 'X-Nav-T': nav.t, 'X-Nav-S': nav.s, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) }); } catch {}
+    try {
+      const r = await fetch('/jf/Users/AuthenticateByName', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: jfAuth() }, body: JSON.stringify({ Username: (nav && nav.u) || '', Pw: pw }) });
+      if (!r.ok) throw 0;
+      const j = await r.json(); jfa = { token: j.AccessToken, userId: j.User.Id, name: j.User.Name }; store.set('jf', jfa);
+      d.remove(); toast('Signed in to your films.');
+      try { await jf('/Library/Refresh', { method: 'POST' }); } catch {}
+      start();
+    } catch {
+      f.querySelector('.err').textContent = "That password didn't work for films. Use your Mythstead password, not your PC's.";
+      btn.disabled = false; btn.textContent = 'Sign in';
+    }
+  };
+}
 async function loadStatus(){
   let s;
   try { s = await (await fetch('/api/status')).json(); } catch { return; }
@@ -1456,7 +1496,11 @@ async function loadLive(){
   else $('#t-apollo .live').innerHTML = '<span>Not signed in</span>';
   if (film) $('#t-phantasos .live').innerHTML = `<span>▶ ${esc(film.title)} on ${esc(film.where)}</span>`;
   else if (jfa) jf('/Items/Counts', { params: { userId: jfa.userId } }).then(c => { $('#t-phantasos .live').innerHTML = `<span>${fmtNum(c.MovieCount)} film${c.MovieCount === 1 ? "" : "s"} · ${fmtNum(c.SeriesCount)} show${c.SeriesCount === 1 ? "" : "s"}</span>`; }).catch(() => {});
-  else $('#t-phantasos .live').innerHTML = '<span>Not signed in</span>';
+  else {
+    // films need their own sign-in once (or finishing, if setup couldn't make the films account): one password, here
+    $('#t-phantasos .live').innerHTML = '<button type="button" class="mini go" id="jfSignIn">Sign in to films</button>';
+    $('#jfSignIn').onclick = (e) => { e.preventDefault(); e.stopPropagation(); filmsSignIn(); };
+  }
 
   // continue watching
   if (jfa) {
@@ -1738,6 +1782,7 @@ function paintApps(st){
 }
 function paintPhone(){
   if (!setData) return;
+  $('#tsLogin').innerHTML = setData.login ? `: <b>${esc(setData.login)}</b>` : '';
   const grid = $('#qrGrid');
   const apps = setData.apps.filter(a => a.remote && PHONE_HOW[a.key]);
   grid.innerHTML = apps.length ? apps.map(a => `<div class="qrcard"><div class="qr" role="img" aria-label="QR code for ${esc(a.name)}">${qrSvg(a.remote + '/')}</div>

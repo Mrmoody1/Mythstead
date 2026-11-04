@@ -99,7 +99,11 @@ def ts_host():
     if time.time() - _ts_host["at"] > 600:
         try:
             out = subprocess.run(["tailscale", "status", "--json"], capture_output=True, text=True, timeout=5).stdout
-            _ts_host["name"] = json.loads(out)["Self"]["DNSName"].rstrip(".") or None
+            st = json.loads(out)
+            _ts_host["name"] = st["Self"]["DNSName"].rstrip(".") or None
+            # the Tailscale account this PC signed in with: your phone signs in with the same one
+            me = (st.get("User") or {}).get(str(st["Self"].get("UserID"))) or {}
+            _ts_host["login"] = me.get("LoginName") or me.get("DisplayName") or None
         except Exception:
             pass
         _ts_host["at"] = time.time()
@@ -464,6 +468,27 @@ DROP_TYPES = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".wmv", ".ts", ".
 _admins = {}   # (u, t, s) -> time it was checked
 
 
+_jf_admins = {}
+
+
+def is_jf_admin(token):
+    """True if this Jellyfin sign-in belongs to an administrator (checked with Jellyfin itself, remembered 10 minutes)."""
+    if not token or len(token) > 200:
+        return False
+    if time.time() - _jf_admins.get(token, 0) < 600:
+        return True
+    base = os.environ.get("JELLYFIN_URL", "http://127.0.0.1:8096").rstrip("/")
+    try:
+        req = urllib.request.Request(base + "/Users/Me", headers={"Authorization": f'MediaBrowser Client="Olympus", Device="PC", DeviceId="olympus", Version="1", Token="{token}"'})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            ok = bool((json.load(r).get("Policy") or {}).get("IsAdministrator"))
+    except Exception:
+        ok = False
+    if ok:
+        _jf_admins[token] = time.time()
+    return ok
+
+
 def is_admin(u, t, s):
     """True if these Navidrome login details belong to an admin (checked with Navidrome itself)."""
     if not (u and t and s):
@@ -750,7 +775,7 @@ def addresses():
         ts_port = served.get(local_port) if served is not None else TS_PORTS.get(key)
         rows.append({"key": key, "name": name, "what": what, "local": f"http://localhost:{local_port}",
                      "remote": (f"https://{host}" + ("" if ts_port == 443 else f":{ts_port}")) if host and ts_port else None})
-    _addr["v"], _addr["at"] = {"host": host, "fromTailscale": served is not None, "apps": rows}, time.time()
+    _addr["v"], _addr["at"] = {"host": host, "login": _ts_host.get("login"), "fromTailscale": served is not None, "apps": rows}, time.time()
     return _addr["v"]
 
 
@@ -2064,6 +2089,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if any(l.startswith("✓ Filed ") for l in lines):
                 refresh_films()                                   # so new films show without a separate films sign-in
             return self._json({"ok": True, "lines": lines})
+        if self.path == "/api/accounts/films":
+            # finish the films account if setup couldn't (Jellyfin was still starting): the libraries and the inbox key too
+            if not self._drop_allowed():
+                return
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            except ValueError:
+                body = {}
+            pw, user = str(body.get("password", "")), os.environ.get("ACCOUNT_USER", "") or self.headers.get("X-Nav-U", "")
+            script = os.path.expanduser("~/mythstead/tools/first-accounts.py")
+            if not (pw and user and os.path.exists(script)):
+                return self._json({"ok": False})
+            try:
+                r = subprocess.run(["python3", script, "jellyfin", os.environ.get("JELLYFIN_URL", "http://127.0.0.1:8096").rstrip("/"),
+                                    MEDIA, os.path.expanduser("~/.mythstead/jellyfin-key")],
+                                   capture_output=True, text=True, timeout=240,
+                                   env={**os.environ, "MYTHSTEAD_USER": user, "MYTHSTEAD_PASS": pw})
+                return self._json({"ok": r.returncode in (0, 3), "said": r.stdout.strip()[-200:]})
+            except Exception as e:
+                return self._json({"ok": False, "said": str(e)[:120]})
         if self.path == "/api/scan/films":
             if not self._drop_allowed():
                 return
@@ -2106,6 +2151,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_error(403, "Uploads only work on this PC or over Tailscale")
             return False
         h = self.headers
+        if h.get("X-Jf-Token") and is_jf_admin(h.get("X-Jf-Token", "")):
+            return True                                           # dropped onto Phantasos: its films admin may add files too
         if not is_admin(h.get("X-Nav-U", ""), h.get("X-Nav-T", ""), h.get("X-Nav-S", "")):
             self.send_error(401, "Sign in to Olympus with the Navidrome admin account to add files")
             return False

@@ -8,6 +8,7 @@ Settings (environment variables):
   PHANTASOS_PORT      port Phantasos listens on         (default 8095)
   JELLYFIN_URL    where Jellyfin is running     (default http://127.0.0.1:8096)
 """
+import http.client
 import http.server
 import json
 import os
@@ -27,6 +28,8 @@ HOP_BY_HOP = {
     "te", "trailers", "transfer-encoding", "upgrade", "host",
 }
 PROXIED = ("/jf/",)
+# Films dropped onto Phantasos go to Olympus's inbox and are filed for you, the same as its drop box
+OLYMPUS_PORT = int(os.environ.get("PORT_OLYMPUS", "8097"))
 
 
 # ---------- Watch together ----------
@@ -154,7 +157,46 @@ class FilmsHandler(http.server.SimpleHTTPRequestHandler):
             return self._proxy()
         return super().do_HEAD()
 
+    def do_PUT(self):
+        if self.path.startswith("/api/inbox/upload?"):
+            return self._to_olympus()
+        self.send_error(405)
+
+    def _to_olympus(self):
+        """Pass a drop-box request to Olympus on this PC, streaming the file through (films are big)."""
+        length = int(self.headers.get("Content-Length") or 0)
+        conn = http.client.HTTPConnection("127.0.0.1", OLYMPUS_PORT, timeout=3600)
+        try:
+            conn.putrequest(self.command, self.path, skip_host=True, skip_accept_encoding=True)
+            conn.putheader("Host", f"127.0.0.1:{OLYMPUS_PORT}")
+            for key in ("Content-Length", "Content-Type", "X-Jf-Token"):
+                if self.headers.get(key):
+                    conn.putheader(key, self.headers[key])
+            conn.endheaders()
+            left = length
+            while left > 0:
+                chunk = self.rfile.read(min(1024 * 1024, left))
+                if not chunk:
+                    break
+                conn.send(chunk)
+                left -= len(chunk)
+            resp = conn.getresponse()
+            body = resp.read()
+        except Exception:
+            self.send_error(502, "Olympus isn't answering, so the film can't be added just now")
+            return
+        finally:
+            conn.close()
+        self.send_response(resp.status)
+        self.send_header("Content-Type", resp.getheader("Content-Type") or "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_POST(self):
+        if self.path == "/api/inbox/file":
+            return self._to_olympus()
         if self.path.startswith("/together/"):
             return self._together()
         if self._is_proxied():
