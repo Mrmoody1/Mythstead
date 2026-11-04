@@ -54,6 +54,13 @@ if [ "${SKIP_NAVIDROME:-0}" != "1" ] && ! dpkg -s navidrome >/dev/null 2>&1 && !
     NEW_NAVIDROME=1
   fi
 fi
+# On Windows (WSL) the music folder is a Windows folder, where Navidrome can't always see changes as they happen:
+# also look for new music every 5 minutes
+if grep -qi microsoft /proc/version 2>/dev/null && [ -f /etc/navidrome/navidrome.toml ] \
+   && ! sudo grep -qE '^(ScanSchedule|Scanner\.Schedule)' /etc/navidrome/navidrome.toml; then
+  echo 'ScanSchedule = "@every 5m"' | sudo tee -a /etc/navidrome/navidrome.toml >/dev/null
+  sudo systemctl restart navidrome 2>/dev/null || true
+fi
 mkdir -p "$MUSIC_DIR" 2>/dev/null || sudo mkdir -p "$MUSIC_DIR"
 
 # ---------- Music inbox: songs dropped in <media>/inbox are filed every 5 minutes ----------

@@ -2064,6 +2064,9 @@ function paintChips(){
     const done = [];
     if (nav) { try { await navApi('startScan'); done.push('music'); } catch {} }
     if (jfa) { try { await jf('/Library/Refresh', { method: 'POST' }); done.push('films'); } catch {} }
+    else if (nav && has('phantasos')) {
+      try { const r = await (await fetch('/api/scan/films', { method: 'POST', headers: { 'X-Nav-U': nav.u, 'X-Nav-T': nav.t, 'X-Nav-S': nav.s } })).json(); if (r.ok) done.push('films'); } catch {}
+    }
     toast(done.length ? `Scanning ${done.join(' and ')} for anything new` : "Couldn't start a scan (needs an admin account)");
   };
 }

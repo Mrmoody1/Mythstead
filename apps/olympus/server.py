@@ -511,6 +511,21 @@ def clear_stale_uploads():
         pass
 
 
+def refresh_films():
+    """Ask Jellyfin to look for new films, with the key setup made for the inbox. True if it agreed."""
+    try:
+        key = open(os.path.expanduser("~/.mythstead/jellyfin-key")).read().strip()
+    except OSError:
+        return False
+    base = os.environ.get("JELLYFIN_URL", "http://127.0.0.1:8096").rstrip("/")
+    try:
+        req = urllib.request.Request(base + "/Library/Refresh", data=b"", method="POST", headers={"Authorization": f'MediaBrowser Client="Olympus", Device="PC", DeviceId="olympus", Version="1", Token="{key}"'})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status in (200, 204)
+    except Exception:
+        return False
+
+
 def run_tidy():
     """File what's in the inbox now (films with Phantasos's script, music with Apollo's). Returns their output lines."""
     lines = []
@@ -2045,7 +2060,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if not self._drop_allowed():
                 return
             self.rfile.read(int(self.headers.get("Content-Length") or 0))
-            return self._json({"ok": True, "lines": run_tidy()})
+            lines = run_tidy()
+            if any(l.startswith("✓ Filed ") for l in lines):
+                refresh_films()                                   # so new films show without a separate films sign-in
+            return self._json({"ok": True, "lines": lines})
+        if self.path == "/api/scan/films":
+            if not self._drop_allowed():
+                return
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            return self._json({"ok": refresh_films()})
         if self.path == "/api/inbox/name":
             # a song it couldn't recognise: you say who it's by and what it's called, and it's filed
             if not self._drop_allowed():
