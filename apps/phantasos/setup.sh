@@ -23,7 +23,7 @@ if ! dpkg -s jellyfin >/dev/null 2>&1; then
   . /etc/os-release
   # Ubuntu family (Mint 22 -> noble) uses Jellyfin's ubuntu repo; Debian, Raspberry Pi OS and LMDE use its debian one
   if [ -n "${UBUNTU_CODENAME:-}" ]; then DISTRO=ubuntu; SUITE=$UBUNTU_CODENAME; else DISTRO=debian; SUITE="${DEBIAN_CODENAME:-$VERSION_CODENAME}"; fi
-  sudo apt-get update
+  sudo apt-get update || { sleep 20; sudo apt-get update || true; }
   sudo apt-get install -y ca-certificates curl gpg
   curl -fsSL https://repo.jellyfin.org/jellyfin_team.gpg.key | gpg --dearmor | sudo tee /usr/share/keyrings/jellyfin.gpg >/dev/null
   sudo tee /etc/apt/sources.list.d/jellyfin.sources >/dev/null <<EOF
@@ -34,7 +34,7 @@ Components: main
 Architectures: $(dpkg --print-architecture)
 Signed-By: /usr/share/keyrings/jellyfin.gpg
 EOF
-  sudo apt-get update
+  sudo apt-get update || { sleep 20; sudo apt-get update || true; }
   sudo apt-get install -y jellyfin
   sudo systemctl enable --now jellyfin
 else

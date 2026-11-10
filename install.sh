@@ -111,7 +111,11 @@ else sudo -v || die "Mythstead needs your password for installing."; fi
 mkdir -p "$SDIR"; touch "$LOG"; chmod 700 "$SDIR"; rm -f "$KIT"
 
 say "Installing the basics (curl, python3, rsync, qrencode)"
-sudo apt-get update -qq >>"$LOG" 2>&1
+# Ubuntu's servers are sometimes mid-update ("Mirror sync in progress"): try again, then carry on with what's there
+if ! sudo apt-get update -qq >>"$LOG" 2>&1; then
+  echo "  Ubuntu's download servers are busy; trying again in 20 seconds…"; sleep 20
+  sudo apt-get update -qq >>"$LOG" 2>&1 || echo "  Still busy, so using the package list this PC already has."
+fi
 sudo apt-get install -y -qq curl ca-certificates python3 rsync qrencode iproute2 unzip >>"$LOG" 2>&1 || die "apt couldn't install the basics. See $LOG"
 ok "Done"
 
