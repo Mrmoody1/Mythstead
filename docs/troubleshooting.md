@@ -90,6 +90,14 @@ The usual causes: the backup drive was unplugged, or it's full. Kronos (in Olymp
 
 Open **Argus** (drive health and temperatures) and **Performance** (what's using the PC, history, clean-up) in Olympus. Clean-up only clears leftovers it can rebuild, never your files, and asks first.
 
+## Voice control (Echo) doesn't work
+
+- **"Voice needs a secure address":** on a phone, open Olympus or Apollo on its Tailscale address (https://…ts.net). Browsers only allow the microphone on secure pages or on the PC itself.
+- **"Can't use the microphone":** allow the microphone for the page (the padlock or tune icon next to the address), then press the microphone again.
+- **"I didn't hear anything":** pick the right microphone in **Settings › Voice** and press **Test**; the bar should move when you speak.
+- **"Echo isn't answering":** run `mythstead status`. If Echo shows ○, run the setup again; it picks up where it left off.
+- **It plays the wrong thing:** say the kind as well: "play the **playlist** Morning", "play the **album** Discovery", "play **songs by** Oasis". New playlists and albums are known within 10 minutes.
+
 ## Windows
 
 - **"Windows protected your PC" when starting Mythstead Setup:** click **More info**, then **Run anyway**. Mythstead isn't signed with a paid certificate yet, so Windows doesn't recognise the publisher.

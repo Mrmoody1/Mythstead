@@ -35,6 +35,43 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 OPENER = urllib.request.build_opener(NoRedirect)
 
+# ---------- Echo (voice control): passed through to the Echo service on this PC ----------
+ECHO_URL = f"http://127.0.0.1:{os.environ.get('PORT_ECHO', '8093')}"
+_ECHO_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def echo_pass(handler):
+    """Send /api/echo/... to Echo with the caller's music sign-in and address (so it knows which device spoke)."""
+    n = int(handler.headers.get("Content-Length") or 0)
+    if n > 600_000:
+        handler.rfile.read(n)
+        handler.send_error(413)
+        return
+    body = handler.rfile.read(n) if n else None
+    req = urllib.request.Request(ECHO_URL + handler.path[len("/api/echo"):], data=body if handler.command == "POST" else None,
+                                 method=handler.command)
+    for key in ("X-Nav-U", "X-Nav-T", "X-Nav-S", "Content-Type"):
+        if handler.headers.get(key):
+            req.add_header(key, handler.headers[key])
+    req.add_header("X-Forwarded-For", (handler.headers.get("X-Forwarded-For") or handler.client_address[0]).split(",")[0].strip())
+    try:
+        with _ECHO_OPENER.open(req, timeout=40) as r:
+            code, ctype, data = r.status, r.headers.get("Content-Type", "application/json"), r.read()
+    except urllib.error.HTTPError as e:
+        code, ctype, data = e.code, e.headers.get("Content-Type", "application/json"), e.read()
+    except Exception:
+        code, ctype, data = 503, "application/json", b'{"error": "Echo (voice control) isn\'t running on the PC"}'
+    try:
+        handler.send_response(code)
+        handler.send_header("Content-Type", ctype)
+        handler.send_header("Content-Length", str(len(data)))
+        handler.send_header("Cache-Control", "no-cache")
+        handler.end_headers()
+        handler.wfile.write(data)
+    except (BrokenPipeError, ConnectionResetError):
+        pass
+
+
 
 class ApolloHandler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {
@@ -54,6 +91,8 @@ class ApolloHandler(http.server.SimpleHTTPRequestHandler):
         return self.path.startswith(PROXIED)
 
     def do_GET(self):
+        if self.path.startswith("/api/echo/"):
+            return echo_pass(self)
         if self._is_proxied():
             return self._proxy()
         return super().do_GET()
@@ -64,6 +103,8 @@ class ApolloHandler(http.server.SimpleHTTPRequestHandler):
         return super().do_HEAD()
 
     def do_POST(self):
+        if self.path.startswith("/api/echo/"):
+            return echo_pass(self)
         if self.path in ("/api/inbox/file", "/api/inbox/name"):
             return self._to_olympus()
         if self._is_proxied():

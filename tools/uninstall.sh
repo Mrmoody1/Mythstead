@@ -48,7 +48,7 @@ fi
 
 # 2. Background jobs and services
 step "Stopping Mythstead's services"
-UNITS="olympus apollo phantasos apollo-tidy.timer phantasos-tidy.timer clio-tidy.timer athena-dump.timer hermes-dump.timer
+UNITS="olympus apollo phantasos echo apollo-tidy.timer phantasos-tidy.timer clio-tidy.timer athena-dump.timer hermes-dump.timer
   argus-health.timer iris-scan.timer talos-check.timer mythstead-update.timer mythstead-backup.timer chrysos-sync.timer
   aegis-switch aegis-switch-check.timer"
 for u in $UNITS; do sudo systemctl disable --now "$u" >/dev/null 2>&1; done
@@ -57,6 +57,7 @@ for u in $UNITS; do
   sudo rm -f "/etc/systemd/system/$base.service" "/etc/systemd/system/$base.timer"
 done
 sudo rm -f /usr/lib/systemd/system-sleep/aegis-switch
+sudo rm -rf /opt/echo        # voice control: the program and its speech model, no data of yours
 sudo systemctl daemon-reload; done_
 
 # 3. Docker apps

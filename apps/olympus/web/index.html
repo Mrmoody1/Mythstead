@@ -924,6 +924,7 @@ body.on-windows .linux-only{display:none !important}
     <div class="stabs" role="tablist" aria-label="Settings sections">
       <button type="button" role="tab" data-tab="apps" aria-selected="true"><span data-icon="grid"></span>Apps</button>
       <button type="button" role="tab" data-tab="phone" aria-selected="false"><span data-icon="phone"></span>Phone</button>
+      <button type="button" role="tab" data-tab="voice" aria-selected="false"><span data-icon="mic"></span>Voice</button>
       <button type="button" role="tab" data-tab="backups" aria-selected="false"><span data-icon="restore"></span>Backups</button>
       <button type="button" role="tab" data-tab="account" aria-selected="false"><span data-icon="user"></span>Account</button>
     </div>
@@ -943,6 +944,11 @@ body.on-windows .linux-only{display:none !important}
       <div class="qrgrid" id="qrGrid"></div>
       <h4>Phone alerts</h4>
       <div class="srow"><span class="t"><b>ntfy app</b><small id="setTopic">…</small></span><button type="button" id="setTest">Send a test</button></div>
+    </div>
+
+    <div class="spane hidden" data-pane="voice" role="tabpanel">
+      <p class="note">Press the microphone in the search bar (or Alt+V) and say what you want: "play my morning playlist", "pause", "open passwords". Music plays in Apollo on this device. This is <b>Echo</b>, Mythstead's voice control.</p>
+      <div id="echoSet"><p class="note">Voice control isn't running on the PC yet.</p></div>
     </div>
 
     <div class="spane hidden" data-pane="backups" role="tabpanel">
@@ -1766,6 +1772,7 @@ function setTab(name){
   document.querySelectorAll('#addrSheet .spane').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== name));
   try { localStorage.setItem('olympus.settingsTab', name); } catch {}
   if (name === 'phone') paintPhone();
+  if (name === 'voice' && window.EchoUI && !$('#echoSet').dataset.bound) { $('#echoSet').dataset.bound = '1'; $('#echoSet').innerHTML = EchoUI.settingsHtml(); EchoUI.bindSettings($('#echoSet')); }
 }
 function paintApps(st){
   const j = setData; const list = $('#appsList'); list.innerHTML = '';
@@ -2815,8 +2822,53 @@ async function runSearch(q){
 
 /* ---------- run ---------- */
 let timers = [];
+/* ---------- Echo: voice control. "Play my morning playlist" plays in Apollo on this device ---------- */
+let echoOn = false;
+const echoHeads = () => nav ? { 'X-Nav-U': nav.u, 'X-Nav-T': nav.t, 'X-Nav-S': nav.s } : {};
+const ECHO_OPEN = { chrysos: 'budget', kronos: 'x-kronos', argus: 'x-argus', talos: 'x-talos', iris: 'x-iris', aegis: 'aegis' };
+async function echoRun(it){
+  if (it.action === 'open') {
+    if (it.app === 'settings') { openAddresses(); return { ok: true }; }
+    const k = ECHO_OPEN[it.app] || it.app;
+    const panel = $('#' + (k.startsWith('x-') ? k : 'x-' + k));
+    if (panel) { panel.click(); return { ok: true }; }
+    if (!APPS[k] || !has(k === 'budget' ? 'chrysos' : k)) return { ok: false, say: `${it.app.charAt(0).toUpperCase() + it.app.slice(1)} isn't installed.` };
+    const w = window.open(APPS[k] + '/', '_blank', 'noopener');
+    return w === null ? { ok: true, sub: 'Your browser wants a tap to open it.', tap: { label: 'Open', fn: () => window.open(APPS[k] + '/', '_blank', 'noopener') } } : { ok: true };
+  }
+  if (it.action === 'scan') { if ($('#scanBtn')) $('#scanBtn').click(); return { ok: true }; }
+  if (it.action === 'now') {
+    try {
+      const np = ((await navApi('getNowPlaying')).nowPlaying || {}).entry || [];
+      const e = Array.isArray(np) ? np[0] : np;
+      return e ? { ok: true, say: `This is ${e.title} by ${e.artist}.` } : { ok: false, say: 'Nothing is playing right now.' };
+    } catch { return { ok: false, say: 'Couldn’t check just now.' }; }
+  }
+  if (!has('apollo')) return { ok: false, say: 'Apollo (music) isn’t installed.' };
+  // music: to the Apollo open on this device, or open Apollo to play it
+  let delivered = false;
+  try {
+    const r = await fetch('/api/echo/bus/send', { method: 'POST', headers: { ...echoHeads(), 'Content-Type': 'application/json' }, body: JSON.stringify(it) });
+    delivered = (await r.json()).delivered;
+  } catch {}
+  if (delivered) return { ok: true, sub: 'In Apollo.' };
+  const url = APPS.apollo + '/#echo=' + encodeURIComponent(JSON.stringify(it));
+  if (it.action !== 'play') return { ok: false, say: 'Apollo isn’t open on this device.', tap: { label: 'Open Apollo', fn: () => window.open(APPS.apollo + '/', 'apollo') } };
+  const w = window.open(url, 'apollo');
+  return w ? { ok: true, sub: 'Opening Apollo…' } : { ok: true, sub: 'Apollo isn’t open yet.', tap: { label: '▶  Play in Apollo', fn: () => window.open(url, 'apollo') } };
+}
+function startEcho(){
+  if (echoOn || !nav || !(has('apollo') || has('phantasos'))) return;
+  echoOn = true;
+  const sc = document.createElement('script'); sc.src = '/api/echo/ui.js';
+  sc.onload = () => EchoUI.init({ headers: echoHeads, mount: document.querySelector('.searchbox .search'), run: echoRun });
+  sc.onerror = () => { echoOn = false; };
+  document.head.appendChild(sc);
+}
+
 function start(){
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
+  startEcho();
   tickClock(); loadStatus(); loadSystem(); loadLive(); loadFresh(); paintChips(); loadAlerts(); loadBackup(); loadBalances(); loadAegis(); loadHome(); paintUpdates();
   setTimeout(() => { if (nav) snapshotIfNeeded().catch(() => {}); }, 8000);
   paintGetStarted();

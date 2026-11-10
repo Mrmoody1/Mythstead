@@ -82,6 +82,18 @@ Subtitles with the same name go with them. Nothing is ever deleted or overwritte
 
 New things appear within a few minutes. To check straight away, click **Scan for new media** in Olympus.
 
+## Voice control (Echo)
+
+Press the **microphone** in the search bar of Olympus or Apollo (or Alt+V) and say what you want:
+
+- "Play my morning playlist", "play some Daft Punk", "play the album Abbey Road", "shuffle my music", "play my liked songs"
+- "Pause", "next song", "go back", "turn it up", "what's playing?"
+- "Open passwords", "scan for new media"
+
+Said in Olympus, music plays in Apollo on the same device (Olympus opens Apollo if it isn't open). In **Settings › Voice** you can switch on **"Hey Olympus"** to talk without pressing anything, choose the microphone, and have the answer spoken back. "Hey Olympus" listens only while Olympus or Apollo is open and on screen.
+
+Echo works on your PC only, with the open-source Vosk recogniser: what you say goes to your Mythstead PC and nowhere else. It knows the names in your own library, so it's quick even on a small PC. On a phone, open Olympus on its Tailscale (https) address; browsers only allow the microphone on secure pages.
+
 ## Add more apps
 
 Add any of these whenever you like. Each shows up in Olympus, works on your phone through Tailscale and is included in the backups:

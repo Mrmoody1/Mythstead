@@ -1173,6 +1173,9 @@ const routes = {
       </div>
 
       <div class="set">
+        <h2>Voice (Echo)</h2>
+        <p>Press the microphone in the search bar (or Alt+V) and say what to play. Commands said in Olympus on this device play here too.</p>
+        <div data-echo-settings>${window.EchoUI ? EchoUI.settingsHtml() : '<p class="sub">Voice control is starting…</p>'}</div>
         <h2>Account</h2>
         <p>To change your password or manage users, use Navidrome's own page.</p>
         <div class="line">
@@ -1871,11 +1874,76 @@ function showLogin(){ $('#app').classList.add('hidden'); $('#login').classList.r
 function showApp(){
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
   applySettings();
+  startEcho();
   getPlaylists().catch(() => {});
   api('getStarred2').then(r => ((r.starred2 && r.starred2.song) || []).forEach(s => starred.add(s.id))).catch(() => {});
   if (!current()) restoreSession();
   render();
 }
+
+/* ---------- Echo: voice control ("play my morning playlist", "pause", "next") ---------- */
+let echoStarted = false;
+const echoHeads = () => auth ? { 'X-Nav-U': auth.username, 'X-Nav-T': auth.t, 'X-Nav-S': auth.s } : {};
+async function echoRun(it){
+  const go = async (songs, shuffle, label) => {
+    if (!songs || !songs.length) return { ok: false, say: `There's nothing in ${label} yet.` };
+    playList(songs, 0, { shuffle });
+    await new Promise(r => setTimeout(r, 400));
+    if (audio.paused) return { ok: true, say: it.say, sub: 'Your browser needs a tap before it plays.', tap: { label: '▶  Play', fn: () => audio.play().catch(() => {}) } };
+    return { ok: true };
+  };
+  switch (it.action) {
+    case 'play': {
+      if (it.kind === 'playlist') { const r = await api('getPlaylist', { id: it.id }); return go(r.playlist.entry, it.shuffle, it.name); }
+      if (it.kind === 'album') return go(await songsOfAlbum(it.id), it.shuffle, it.name);
+      if (it.kind === 'artist') return go(await songsOfArtist(it.id), true, it.name);
+      if (it.kind === 'song') {
+        const r = await api('getSong', { id: it.id }); const song = r.song;
+        let rest = []; try { rest = (await songsOfAlbum(song.albumId)).filter(x => x.id !== song.id); } catch {}
+        return go([song, ...rest], false, it.name);
+      }
+      if (it.kind === 'liked') { const r = await api('getStarred2'); return go((r.starred2 && r.starred2.song) || [], it.shuffle, 'your liked songs'); }
+      if (it.kind === 'all') return go(await allLibrarySongs(), true, 'your library');
+      return { ok: false };
+    }
+    case 'pause': if (!current()) return { ok: false, say: 'Nothing is playing.' }; audio.pause(); return { ok: true };
+    case 'resume': if (!current()) return { ok: false, say: 'Nothing to resume. Try “shuffle my music”.' }; if (!audio.src) loadCurrent(true); else await audio.play().catch(() => {}); return { ok: true };
+    case 'next': if (!current()) return { ok: false, say: 'Nothing is playing.' }; next(); return { ok: true };
+    case 'prev': if (!current()) return { ok: false, say: 'Nothing is playing.' }; prev(); return { ok: true };
+    case 'volume': setVol(Math.round(audio.volume * 100 + it.by * 100)); return { ok: true, say: `Volume ${Math.round(audio.volume * 100)}%.` };
+    case 'now': { const s = current(); return s && !audio.paused ? { ok: true, say: `This is ${s.title} by ${s.artist}.` } : { ok: false, say: 'Nothing is playing right now.' }; }
+    case 'open': return { ok: false, say: 'Open apps from Olympus.' };
+    case 'scan': await api('startScan').catch(() => {}); return { ok: true, say: 'Looking for new music.' };
+  }
+  return { ok: false };
+}
+function startEcho(){
+  if (echoStarted) return; echoStarted = true;
+  const s = document.createElement('script'); s.src = '/api/echo/ui.js';
+  s.onload = () => {
+    EchoUI.init({ headers: echoHeads, mount: document.querySelector('.search'), run: echoRun, bottom: (document.querySelector('footer.player')?.offsetHeight || 92) + 16 });
+    const box = document.querySelector('[data-echo-settings]'); if (box) { box.dataset.bound = '1'; box.innerHTML = EchoUI.settingsHtml(); EchoUI.bindSettings(box); }
+    // A command sent from Olympus on this device (or a link like #echo=...): play it here
+    const h = location.hash.match(/[#&]echo=([^&]+)/);
+    if (h) { try { const it = JSON.parse(decodeURIComponent(h[1])); history.replaceState(null, '', location.hash.replace(/[#&]echo=[^&]+/, '') || '#/'); EchoUI.act(it); } catch {} }
+    (async function wait(){
+      while (auth) {
+        try {
+          const r = await fetch('/api/echo/bus/wait', { headers: echoHeads() });
+          if (r.status === 401 || r.status === 503 || r.status === 404) { await new Promise(x => setTimeout(x, 30000)); continue; }
+          const j = await r.json(); if (j.cmd) EchoUI.act(j.cmd);
+        } catch { await new Promise(x => setTimeout(x, 10000)); }
+      }
+    })();
+  };
+  s.onerror = () => { echoStarted = false; };
+  document.head.appendChild(s);
+}
+// Settings › Voice: hook up its controls whenever the settings page is drawn
+new MutationObserver(() => {
+  const box = document.querySelector('[data-echo-settings]:not([data-bound])');
+  if (box && window.EchoUI) { box.dataset.bound = '1'; box.innerHTML = EchoUI.settingsHtml(); EchoUI.bindSettings(box); }
+}).observe(document.getElementById('view'), { childList: true, subtree: true });
 
 /* ---------- drop songs or album folders onto Apollo: they go to the inbox and are filed for you ---------- */
 {

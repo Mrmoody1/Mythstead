@@ -34,6 +34,7 @@ case "${1:-help}" in
     has apollo || has phantasos && row "$(dot up_svc olympus)" "$HOME_NAME" "$(l "$PORT_OLYMPUS")" "$(u "$TS_OLYMPUS")"
     has apollo    && row "$(dot up_svc apollo)" "$MUSIC_NAME" "$(l "$PORT_APOLLO")" "$(u "$TS_APOLLO")"
     has phantasos && row "$(dot up_svc phantasos)" "$FILMS_NAME" "$(l "$PORT_PHANTASOS")" "$(u "$TS_PHANTASOS")"
+    has apollo    && [ -f /etc/systemd/system/echo.service ] && row "$(dot up_svc echo)" "Echo (voice)" "in $HOME_NAME and $MUSIC_NAME" ""
     has cerberus  && row "$(dot up_ctr cerberus)" "$PASSWORDS_NAME" "$(l "$PORT_CERBERUS")" "$(u "$TS_CERBERUS")"
     has chrysos   && row "$(dot up_ctr chrysos-actual)" "$MONEY_NAME budget" "$(l "$PORT_BUDGET")" "$(u "$TS_BUDGET")" \
                   && row "$(dot up_ctr chrysos-ghostfolio)" "$MONEY_NAME investments" "$(l "$PORT_INVESTMENTS")" "$(u "$TS_INVESTMENTS")"

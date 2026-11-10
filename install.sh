@@ -282,6 +282,7 @@ P_PHA=$(setting PORT_PHANTASOS "$(free_port $PORT_PHANTASOS)")
 P_CER=$(setting PORT_CERBERUS "$(free_port $PORT_CERBERUS)")
 P_BUD=$(setting PORT_BUDGET "$(free_port $PORT_BUDGET)")
 P_INV=$(setting PORT_INVESTMENTS "$(free_port $PORT_INVESTMENTS)")
+P_ECHO=$(setting PORT_ECHO "$(free_port $PORT_ECHO)")
 TOPIC=$(setting NTFY_TOPIC "mythstead-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')")   # private: only you know it
 APPS_LIST=$(IFS=,; echo "${WANT[*]}")$( [ $HAVE_ODYSSEUS = 1 ] && echo ",odysseus" || true )
 # keep the extra apps added later with  mythstead add  (photos, books, …)
@@ -308,6 +309,7 @@ PORT_PHANTASOS=$P_PHA
 PORT_CERBERUS=$P_CER
 PORT_BUDGET=$P_BUD
 PORT_INVESTMENTS=$P_INV
+PORT_ECHO=$P_ECHO
 PORT_NTFY=${PORT_NTFY_FINAL:-$(setting PORT_NTFY $PORT_NTFY)}
 APOLLO_URL=http://127.0.0.1:$P_APO
 PHANTASOS_URL=http://127.0.0.1:$P_PHA
@@ -410,6 +412,12 @@ if [[ " ${WANT[*]} " =~ " chrysos " ]]; then
 fi
 if [[ " ${WANT[*]} " =~ (apollo|phantasos) ]]; then
   run_app "$HOME_NAME (home screen)" "$DEST/apps/olympus/setup.sh"
+fi
+if [[ " ${WANT[*]} " =~ " apollo " ]]; then
+  # voice control is a nice-to-have: if it can't be set up now, everything else carries on
+  say "Setting up Echo (voice control for Olympus and Apollo)"
+  PORT_ECHO=$P_ECHO NAVIDROME_URL=http://127.0.0.1:$PORT_NAVIDROME bash "$DEST/apps/echo/setup.sh" 2>&1 | tee -a "$LOG" \
+    || warn "Voice control didn't finish setting up. Run the setup again to carry on; everything else works without it."
 fi
 
 # ---------- 6. phone addresses ----------
