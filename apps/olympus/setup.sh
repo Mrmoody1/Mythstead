@@ -29,5 +29,10 @@ EOF
 sudo systemctl daemon-reload
 sudo systemctl enable olympus >/dev/null 2>&1
 sudo systemctl restart olympus
-sleep 1
-systemctl is-active --quiet olympus || { echo "Olympus didn't start. See why with:  journalctl -u olympus -n 30 --no-pager"; exit 1; }
+# give it a few seconds (it restarts itself once if something was still holding its port)
+for _ in $(seq 1 12); do sleep 1; systemctl is-active --quiet olympus && break; done
+if ! systemctl is-active --quiet olympus; then
+  echo "Olympus didn't start. This is why:"
+  journalctl -u olympus -n 15 --no-pager -o cat 2>/dev/null | sed 's/^/    /'
+  exit 1
+fi
