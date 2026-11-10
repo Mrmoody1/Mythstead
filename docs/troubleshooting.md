@@ -92,11 +92,14 @@ Open **Argus** (drive health and temperatures) and **Performance** (what's using
 
 ## Voice control (Echo) doesn't work
 
-- **"Voice needs a secure address":** on a phone, open Olympus or Apollo on its Tailscale address (https://…ts.net). Browsers only allow the microphone on secure pages or on the PC itself.
+- **"Voice needs a secure address":** on a phone, open Olympus, Apollo or Phantasos on its Tailscale address (https://…ts.net). Browsers only allow the microphone on secure pages or on the PC itself.
 - **"Can't use the microphone":** allow the microphone for the page (the padlock or tune icon next to the address), then press the microphone again.
 - **"I didn't hear anything":** pick the right microphone in **Settings › Voice** and press **Test**; the bar should move when you speak.
 - **"Echo isn't answering":** run `mythstead status`. If Echo shows ○, run the setup again; it picks up where it left off.
-- **It plays the wrong thing:** say the kind as well: "play the **playlist** Morning", "play the **album** Discovery", "play **songs by** Oasis". New playlists and albums are known within 10 minutes.
+- **It plays the wrong thing:** say the kind as well: "play the **playlist** Morning", "play the **album** Discovery", "play **songs by** Oasis", "put on the **film** Dune". New playlists, albums and films are known within 10 minutes.
+- **It doesn't know my films:** sign in to your films in Phantasos (or in Olympus) once; Echo uses that sign-in to learn the titles.
+- **"Nothing's open in the living room":** on that screen, open Olympus, Apollo or Phantasos and check its name in **Settings › Voice**. A screen that's asleep or has its browser closed can't be reached.
+- **A short word keeps being misheard:** add it under **Your own words** with a longer phrase, for example "film night" → "put on Dune".
 
 ## Windows
 

@@ -947,7 +947,7 @@ body.on-windows .linux-only{display:none !important}
     </div>
 
     <div class="spane hidden" data-pane="voice" role="tabpanel">
-      <p class="note">Press the microphone in the search bar (or Alt+V) and say what you want: "play my morning playlist", "pause", "open passwords". Music plays in Apollo on this device. This is <b>Echo</b>, Mythstead's voice control.</p>
+      <p class="note">Press the microphone in the search bar (or Alt+V) and say what you want: "play my morning playlist", "put on Dune", "open passwords". Music plays in Apollo and films in Phantasos. Name this screen below and you can send things to it from anywhere: "put on Dune in the living room". This is <b>Echo</b>, Mythstead's voice control.</p>
       <div id="echoSet"><p class="note">Voice control isn't running on the PC yet.</p></div>
     </div>
 
@@ -2822,9 +2822,9 @@ async function runSearch(q){
 
 /* ---------- run ---------- */
 let timers = [];
-/* ---------- Echo: voice control. "Play my morning playlist" plays in Apollo on this device ---------- */
+/* ---------- Echo: voice control. "Play my morning playlist" plays in Apollo; "put on Dune in the living room" plays there ---------- */
 let echoOn = false;
-const echoHeads = () => nav ? { 'X-Nav-U': nav.u, 'X-Nav-T': nav.t, 'X-Nav-S': nav.s } : {};
+const echoHeads = () => ({ ...(nav ? { 'X-Nav-U': nav.u, 'X-Nav-T': nav.t, 'X-Nav-S': nav.s } : {}), ...(jfa ? { 'X-Jf-Token': jfa.token } : {}) });
 const ECHO_OPEN = { chrysos: 'budget', kronos: 'x-kronos', argus: 'x-argus', talos: 'x-talos', iris: 'x-iris', aegis: 'aegis' };
 async function echoRun(it){
   if (it.action === 'open') {
@@ -2844,24 +2844,24 @@ async function echoRun(it){
       return e ? { ok: true, say: `This is ${e.title} by ${e.artist}.` } : { ok: false, say: 'Nothing is playing right now.' };
     } catch { return { ok: false, say: 'Couldn’t check just now.' }; }
   }
-  if (!has('apollo')) return { ok: false, say: 'Apollo (music) isn’t installed.' };
-  // music: to the Apollo open on this device, or open Apollo to play it
-  let delivered = false;
-  try {
-    const r = await fetch('/api/echo/bus/send', { method: 'POST', headers: { ...echoHeads(), 'Content-Type': 'application/json' }, body: JSON.stringify(it) });
-    delivered = (await r.json()).delivered;
-  } catch {}
-  if (delivered) return { ok: true, sub: 'In Apollo.' };
-  const url = APPS.apollo + '/#echo=' + encodeURIComponent(JSON.stringify(it));
-  if (it.action !== 'play') return { ok: false, say: 'Apollo isn’t open on this device.', tap: { label: 'Open Apollo', fn: () => window.open(APPS.apollo + '/', 'apollo') } };
-  const w = window.open(url, 'apollo');
-  return w ? { ok: true, sub: 'Opening Apollo…' } : { ok: true, sub: 'Apollo isn’t open yet.', tap: { label: '▶  Play in Apollo', fn: () => window.open(url, 'apollo') } };
+  return { ok: false, say: 'Nothing is playing on this screen.' };
+}
+// The right app isn't open on this screen: open it, and it does the rest.
+// Asked from another screen (say a TV showing Olympus), this screen switches to the app itself.
+function echoOpenApp(app, it, fromElsewhere){
+  const name = app === 'apollo' ? 'Apollo' : 'Phantasos';
+  if (!has(app)) return { ok: false, say: `${name} isn’t installed.` };
+  const url = APPS[app] + '/#echo=' + encodeURIComponent(JSON.stringify(it));
+  if (fromElsewhere) { setTimeout(() => location.assign(url), 1200); return { ok: true, sub: `Opening ${name}…` }; }
+  if (it.action !== 'play' && it.action !== 'open') return { ok: false, say: `${name} isn’t open on this screen.`, tap: { label: 'Open ' + name, fn: () => window.open(APPS[app] + '/', app) } };
+  const w = window.open(url, app);
+  return w ? { ok: true, sub: `Opening ${name}…` } : { ok: true, sub: `${name} isn’t open yet.`, tap: { label: '▶  Play in ' + name, fn: () => window.open(url, app) } };
 }
 function startEcho(){
-  if (echoOn || !nav || !(has('apollo') || has('phantasos'))) return;
+  if (echoOn || !(nav || jfa) || !(has('apollo') || has('phantasos'))) return;
   echoOn = true;
   const sc = document.createElement('script'); sc.src = '/api/echo/ui.js';
-  sc.onload = () => EchoUI.init({ headers: echoHeads, mount: document.querySelector('.searchbox .search'), run: echoRun });
+  sc.onload = () => EchoUI.init({ app: 'olympus', headers: echoHeads, mount: document.querySelector('.searchbox .search'), run: echoRun, openApp: echoOpenApp });
   sc.onerror = () => { echoOn = false; };
   document.head.appendChild(sc);
 }

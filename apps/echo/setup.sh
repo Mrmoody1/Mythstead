@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Echo (voice control) for Olympus and Apollo.
+# Echo (voice control) for Olympus, Apollo and Phantasos.
 #   - Vosk, the open-source speech recogniser (Apache 2.0), in its own Python environment
 #   - Vosk's small English model (about 40 MB download, Apache 2.0)
 #   - runs Echo as a background service that starts with the computer, on this PC only (127.0.0.1)
@@ -8,12 +8,14 @@
 # Options (environment variables):
 #   PORT_ECHO       port for Echo (default 8093, only reachable on this PC)
 #   NAVIDROME_URL   the music server (default http://127.0.0.1:4533)
+#   JELLYFIN_URL    the film server (default http://127.0.0.1:8096)
 set -euo pipefail
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
 OPT=/opt/echo
 PORT="${PORT_ECHO:-8093}"
 NAVIDROME_URL="${NAVIDROME_URL:-http://127.0.0.1:4533}"
+JELLYFIN_URL="${JELLYFIN_URL:-http://127.0.0.1:8096}"
 MODEL_NAME=vosk-model-small-en-us-0.15
 MODEL_URL="https://alphacephei.com/vosk/models/$MODEL_NAME.zip"
 
@@ -45,8 +47,8 @@ mkdir -p "$OPT/web"
 cp "$DIR/server.py" "$OPT/server.py"; cp "$DIR/web/ui.js" "$OPT/web/ui.js"
 sudo tee /etc/systemd/system/echo.service >/dev/null <<EOF
 [Unit]
-Description=Echo voice control for Olympus and Apollo
-After=network-online.target navidrome.service
+Description=Echo voice control for Olympus, Apollo and Phantasos
+After=network-online.target navidrome.service jellyfin.service
 
 [Service]
 User=$USER
@@ -56,9 +58,12 @@ EnvironmentFile=-$HOME/.mythstead/settings.env
 Environment=PORT_ECHO=$PORT
 Environment=ECHO_MODEL=$OPT/model
 Environment=NAVIDROME_URL=$NAVIDROME_URL
+Environment=JELLYFIN_URL=$JELLYFIN_URL
+# your own words and the names of your screens are kept here (/var/lib/echo)
+StateDirectory=echo
 Restart=on-failure
 RestartSec=3
-# it only needs to listen, read its model and ask Navidrome for your library's names
+# it only needs to listen, read its model and ask Navidrome and Jellyfin for your library's names
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only
@@ -74,4 +79,4 @@ for _ in $(seq 1 20); do curl -fsS -m 2 "http://127.0.0.1:$PORT/health" >/dev/nu
 if ! curl -fsS -m 2 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
   echo "✗ Echo didn't start. See why with:  journalctl -u echo -n 30 --no-pager"; exit 1
 fi
-echo "✓ Echo (voice control) is ready: press the microphone in Olympus or Apollo"
+echo "✓ Echo (voice control) is ready: press the microphone in Olympus, Apollo or Phantasos"

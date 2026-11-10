@@ -1,117 +1,205 @@
-/* Echo: voice control, shared by Olympus and Apollo.
+/* Echo: voice control, shared by Olympus, Apollo and Phantasos.
    Press the microphone (or say "Hey Olympus" if that's switched on), say what you want, and Echo does it.
-   The sound goes only to your own Mythstead PC, which works out the words; nothing is sent anywhere else. */
+   The sound goes only to your own Mythstead PC, which works out the words; nothing is sent anywhere else.
+   Name a screen in Settings › Voice ("Living room") and you can send things to it: "put on Dune in the living room". */
 (() => {
   if (window.EchoUI) return;
   const KEY = 'echo.settings';
-  const load = () => { try { return { mode: 'button', speak: true, mic: '', ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { mode: 'button', speak: true, mic: '' }; } };
+  const DEF = { mode: 'button', speak: true, mic: '', text: true, room: '' };
+  const load = () => { try { return { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEF }; } };
   let S = load();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const plain = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const NAME = { apollo: 'Apollo', phantasos: 'Phantasos', olympus: 'Olympus' };
+  const MEDIA = new Set(['apollo', 'phantasos']);
+  const page = Math.random().toString(36).slice(2, 12);       // this open page, so it never sends to itself
 
-  const EXAMPLES = ['Play my morning playlist', 'Play some Daft Punk', 'Shuffle my music', 'Play my liked songs', 'Pause', 'Next song', 'Turn it up', 'What’s playing?', 'Open passwords'];
+  const EXAMPLES = ['Play my morning playlist', 'Play some Daft Punk', 'Put on Dune', 'Play my liked songs in the kitchen', 'Play this in the living room', 'Pause', 'Next song', 'Turn it up', 'What’s playing?', 'Open passwords'];
 
   const CSS = `
-.echo-mic{flex:none;display:grid;place-items:center;width:34px;height:34px;margin-right:-6px;border:0;border-radius:10px;background:transparent;color:var(--muted,#9a958c);cursor:pointer;position:relative}
+.echo-mic{flex:none;display:grid;place-items:center;width:34px;height:34px;margin-left:auto;margin-right:-6px;border:0;border-radius:10px;background:transparent;color:var(--muted,#9a958c);cursor:pointer;position:relative}
 .echo-mic:hover{color:var(--accent,#e0805f);background:var(--hover,#36332f)}
 .echo-mic svg{width:19px;height:19px}
 .echo-mic.on{color:var(--accent,#e0805f)}
+.echo-mic.extra{margin:0;width:40px;height:40px;color:#fff}
 .echo-mic.wake::after{content:'';position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--accent,#e0805f);box-shadow:0 0 0 2px var(--raised,#262522)}
-/* the stage: slides down over the top of the page. Your words (or the answer) on top, then a line with the orb in the middle */
+/* the bar: slides down over the top of the page. What Echo is doing on top (if that's on), the orb on its line below */
 .echo-stage{position:fixed;left:0;right:0;top:0;z-index:200;transform:translateY(-105%);transition:transform .28s cubic-bezier(.2,.8,.2,1);
-  padding:26px 20px 20px;background:var(--bg,#1f1e1c);box-shadow:0 18px 40px rgba(0,0,0,.45);border-bottom:1px solid var(--line,#3a3836);
+  padding:20px 20px 6px;background:radial-gradient(120% 140% at 50% 100%,color-mix(in srgb,var(--accent,#e0805f) 9%,var(--bg,#1f1e1c)),var(--bg,#1f1e1c) 70%);
+  box-shadow:0 18px 40px rgba(0,0,0,.45);border-bottom:1px solid color-mix(in srgb,var(--accent,#e0805f) 28%,var(--line,#3a3836));
   color:var(--text,#e8e4dc);font:inherit;text-align:center;pointer-events:none}
 .echo-stage.show{transform:none;pointer-events:auto}
-.echo-cap{max-width:900px;margin:0 auto;min-height:62px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px}
-.echo-cap b{font-size:clamp(19px,2.6vw,28px);font-weight:500;letter-spacing:.01em;line-height:1.25;overflow-wrap:anywhere}
+.echo-stage.notext{padding-top:8px}
+.echo-stage.notext .echo-line{margin-top:0}
+.echo-stage.notext .echo-cap{display:none}
+.echo-cap{max-width:900px;margin:0 auto;min-height:40px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px}
+.echo-cap b{font-size:clamp(18px,2.4vw,26px);font-weight:500;letter-spacing:.02em;line-height:1.25;overflow-wrap:anywhere}
 .echo-cap small{font-size:13px;color:var(--muted,#9a958c);overflow-wrap:anywhere}
 .echo-cap small q{color:var(--soft,#b8b2a8);quotes:'“' '”'}
-.echo-line{position:relative;height:72px;margin-top:8px}
+.echo-line{position:relative;height:150px;margin-top:-6px}
 .echo-line canvas{position:absolute;inset:0;width:100%;height:100%}
-.echo-orb{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;display:grid;place-items:center;
-  background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--accent,#e0805f) 80%,#fff),var(--accent,#e0805f) 55%,color-mix(in srgb,var(--accent,#e0805f) 70%,#000));
-  box-shadow:0 0 calc(18px + var(--glow,0px)) color-mix(in srgb,var(--accent,#e0805f) 55%,transparent);transform:scale(var(--lvl,1));transition:transform .09s linear,background .3s,box-shadow .3s}
-.echo-orb svg{width:20px;height:20px;color:var(--accent-ink,#1f1e1c)}
-.echo-orb i{position:absolute;inset:-7px;border-radius:50%;border:2px solid transparent}
-.echo-stage.think .echo-orb i{border-top-color:var(--accent,#e0805f);animation:echo-spin .8s linear infinite}
-.echo-stage.ok .echo-orb{background:var(--ok,#7fb98a);box-shadow:0 0 22px color-mix(in srgb,var(--ok,#7fb98a) 50%,transparent)}
-.echo-stage.err .echo-orb{background:var(--line,#3a3836);box-shadow:none} .echo-stage.err .echo-orb svg{color:var(--soft,#b8b2a8)}
-@keyframes echo-spin{to{transform:rotate(360deg)}}
 .echo-go{margin-top:4px;padding:8px 16px;border-radius:10px;border:0;background:var(--accent,#e0805f);color:var(--accent-ink,#1f1e1c);font:inherit;font-weight:600;cursor:pointer}
-.echo-x{position:absolute;top:14px;right:16px;width:32px;height:32px;border:0;border-radius:9px;background:transparent;color:var(--muted,#9a958c);font-size:20px;cursor:pointer}
+.echo-stage.notext .echo-go{position:absolute;right:64px;top:50%;transform:translateY(-50%)}
+.echo-x{position:absolute;top:12px;right:16px;width:32px;height:32px;border:0;border-radius:9px;background:transparent;color:var(--muted,#9a958c);font-size:20px;cursor:pointer}
 .echo-x:hover{background:var(--hover,#36332f);color:var(--text,#e8e4dc)}
 .echo-set{display:flex;flex-direction:column;gap:12px;margin-bottom:18px}
 .echo-set .modes{display:flex;flex-wrap:wrap;gap:8px}
 .echo-set .modes label{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:10px;border:1px solid var(--line,#3a3836);cursor:pointer;font-size:13px}
 .echo-set .modes label:has(input:checked){border-color:var(--accent,#e0805f);color:var(--text,#e8e4dc)}
-.echo-set .modes input{accent-color:var(--accent,#e0805f)}
+.echo-set input[type=radio],.echo-set input[type=checkbox]{accent-color:var(--accent,#e0805f)}
 .echo-set .row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:13px}
-.echo-set select{font:inherit;font-size:13px;padding:7px 10px;border-radius:9px;border:1px solid var(--line,#3a3836);background:var(--bg,#1f1e1c);color:var(--text,#e8e4dc);max-width:100%}
+.echo-set select,.echo-set input[type=text]{font:inherit;font-size:13px;padding:7px 10px;border-radius:9px;border:1px solid var(--line,#3a3836);background:var(--bg,#1f1e1c);color:var(--text,#e8e4dc);max-width:100%;min-width:0}
+.echo-set input[type=text]:focus{outline:none;border-color:var(--accent,#e0805f)}
+.echo-set h4{margin:10px 0 0;font-size:13px;font-weight:600;color:var(--text,#e8e4dc)}
 .echo-set .ex{display:flex;flex-wrap:wrap;gap:6px}
 .echo-set .ex span{padding:4px 10px;border-radius:999px;background:var(--raised,#262522);border:1px solid var(--line,#3a3836);font-size:12px;color:var(--soft,#b8b2a8)}
+.echo-set .ex span.live{border-color:color-mix(in srgb,var(--ok,#7fb98a) 60%,transparent)}
 .echo-set small{color:var(--muted,#9a958c);line-height:1.5}
-.echo-set button[data-echo-test]{font:inherit;font-size:13px;padding:7px 12px;border-radius:9px;border:1px solid var(--line,#3a3836);background:transparent;color:var(--text,#e8e4dc);cursor:pointer}
-.echo-set button[data-echo-test]:hover{border-color:var(--accent,#e0805f)}
+.echo-set .btn{font:inherit;font-size:13px;padding:7px 12px;border-radius:9px;border:1px solid var(--line,#3a3836);background:transparent;color:var(--text,#e8e4dc);cursor:pointer}
+.echo-set .btn:hover{border-color:var(--accent,#e0805f)}
+.echo-set .btn.main{background:var(--accent,#e0805f);border-color:var(--accent,#e0805f);color:var(--accent-ink,#1f1e1c);font-weight:600}
 .echo-set .meter{flex:1;min-width:120px;height:6px;border-radius:3px;background:var(--line,#3a3836);overflow:hidden}
 .echo-set .meter i{display:block;height:100%;width:0;background:var(--accent,#e0805f);transition:width .08s}
-@media (prefers-reduced-motion:reduce){.echo-stage,.echo-orb{transition:none}}
+.echo-set .phr{display:flex;flex-direction:column;gap:6px}
+.echo-set .phr div{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:var(--raised,#262522);border:1px solid var(--line,#3a3836);font-size:13px}
+.echo-set .phr div span{flex:1;min-width:0;overflow-wrap:anywhere}
+.echo-set .phr div em{font-style:normal;color:var(--muted,#9a958c)}
+.echo-set .phr button{flex:none;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--muted,#9a958c);cursor:pointer;font-size:16px}
+.echo-set .phr button:hover{background:var(--hover,#36332f);color:var(--text,#e8e4dc)}
+.echo-set .add{display:flex;flex-wrap:wrap;gap:8px}
+.echo-set .add input{flex:1 1 200px;width:auto}
+.echo-set .add input[data-echo-do]{flex-grow:1.6}
+.echo-set .add button{flex:none}
+.echo-set .msg{font-size:12px;min-height:1em}
+.echo-set .msg.bad{color:var(--bad,#e06a5f)} .echo-set .msg.good{color:var(--ok,#7fb98a)}
+@media (prefers-reduced-motion:reduce){.echo-stage{transition:none}}
 `;
   const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
-  const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-  const HUH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>';
 
   let cfg = null, sheet = null, btn = null, hideT = 0;
+  const allBtns = () => document.querySelectorAll('.echo-mic');
+  const heads = () => ({ ...(cfg && cfg.headers ? cfg.headers() : {}), 'X-Echo-App': (cfg && cfg.app) || '' });
 
-  /* ---------- the stage that shows what Echo is doing ---------- */
-  let wave = { lvl: 0, target: 0, phase: 0, raf: 0, state: 'listen' };
+  /* ---------- the bar and its orb ---------- */
+  const O = { lvl: 0, target: 0, t: 0, raf: 0, state: 'listen', flash: 0, rgb: [224, 128, 95], pts: null };
   function ensureSheet(){
     if (sheet) return sheet;
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     sheet = document.createElement('div'); sheet.className = 'echo-stage'; sheet.setAttribute('role', 'status'); sheet.setAttribute('aria-live', 'polite');
-    sheet.innerHTML = `<div class="echo-cap"></div><div class="echo-line"><canvas></canvas><div class="echo-orb"><i></i>${MIC}</div></div><button class="echo-x" type="button" aria-label="Close">×</button>`;
+    sheet.innerHTML = `<div class="echo-cap"></div><div class="echo-line"><canvas aria-hidden="true"></canvas></div><button class="echo-x" type="button" aria-label="Close">×</button>`;
     sheet.querySelector('.echo-x').onclick = () => { cancel(); hide(); };
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet.classList.contains('show')) { cancel(); hide(); } });
     document.body.appendChild(sheet);
     return sheet;
   }
-  // the line either side of the orb: a calm wave that moves with your voice while listening
-  function drawWave(){
-    const cv = sheet.querySelector('canvas'), dpr = window.devicePixelRatio || 1;
+  function rgbOf(col){
+    const c = document.createElement('canvas').getContext('2d'); c.fillStyle = '#e0805f'; c.fillStyle = col || '#e0805f';
+    const h = c.fillStyle; if (h[0] === '#') return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    const m = h.match(/\d+/g); return m ? m.slice(0, 3).map(Number) : [224, 128, 95];
+  }
+  // a sphere of a few hundred points, spread evenly, each with its own wobble
+  function points(){
+    const n = 560, out = [], g = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < n; i++) {
+      const y = 1 - (i / (n - 1)) * 2, r = Math.sqrt(1 - y * y), a = g * i;
+      out.push({ x: Math.cos(a) * r, y, z: Math.sin(a) * r, k: 0.82 + Math.random() * 0.3, w: Math.random() * 6.3, s: 0.5 + Math.random() * 1.3 });
+    }
+    return out;
+  }
+  // The orb: a glowing sphere of light points in the accent colour, with HUD rings around it and a line out to
+  // each side that moves with your voice. Calm while waiting, alive while you talk, spinning while it thinks.
+  function drawOrb(){
+    const cv = sheet.querySelector('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = cv.clientWidth, h = cv.clientHeight;
-    if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+    if (!w) { O.raf = sheet.classList.contains('show') ? requestAnimationFrame(drawOrb) : 0; return; }
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-    const css = getComputedStyle(sheet);
-    const col = wave.state === 'ok' ? (css.getPropertyValue('--ok').trim() || '#7fb98a') : wave.state === 'err' ? (css.getPropertyValue('--line').trim() || '#3a3836') : (css.getPropertyValue('--accent').trim() || '#e0805f');
-    wave.lvl += (wave.target - wave.lvl) * 0.25; wave.phase += wave.state === 'think' ? 0.22 : 0.12;
-    const mid = h / 2, gap = 40, amp = wave.state === 'listen' ? 4 + Math.min(1, wave.lvl * 9) * (h / 2 - 6) : wave.state === 'think' ? 5 : 0;
+    if (!O.pts) O.pts = points();
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const err = O.state === 'err', think = O.state === 'think';
+    const [r0, g0, b0] = err ? [150, 145, 138] : O.rgb;
+    const col = (a, lift = 0) => `rgba(${Math.round(r0 + (255 - r0) * lift)},${Math.round(g0 + (240 - g0) * lift)},${Math.round(b0 + (220 - b0) * lift)},${a})`;
+    O.lvl += (O.target - O.lvl) * 0.22; O.flash *= 0.94;
+    const v = Math.min(1, O.lvl * 9), speed = calm ? 0.2 : 1;
+    O.t += (think ? 0.05 : 0.012 + v * 0.03) * speed;
+    const cx = w / 2, cy = h / 2, R = Math.min(h * 0.22, 34) * (1 + v * 0.2 + O.flash * 0.1);
+    g.globalCompositeOperation = 'lighter';
+
+    // the lines out to each side
+    const gap = R + 26;
     for (const side of [-1, 1]) {
-      const x0 = w / 2 + side * gap, x1 = side < 0 ? Math.max(16, w / 2 - 520) : Math.min(w - 16, w / 2 + 520);
-      const grad = g.createLinearGradient(x0, 0, x1, 0); grad.addColorStop(0, col); grad.addColorStop(1, 'transparent');
-      g.strokeStyle = grad; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath();
-      const len = Math.abs(x1 - x0);
+      const x0 = cx + side * gap, x1 = side < 0 ? Math.max(14, cx - 560) : Math.min(w - 14, cx + 560), len = Math.abs(x1 - x0);
+      const grad = g.createLinearGradient(x0, 0, x1, 0); grad.addColorStop(0, col(err ? 0.35 : 0.85, 0.15)); grad.addColorStop(1, col(0));
+      const amp = O.state === 'listen' ? 2 + v * (h * 0.32) : think ? 3 : 0;
+      g.strokeStyle = grad; g.lineWidth = 1.6; g.beginPath();
       for (let d = 0; d <= len; d += 3) {
-        const fade = Math.sin(Math.PI * Math.min(1, d / len)) ** 0.8;           // calm at both ends
-        const y = mid + Math.sin(d / 22 - wave.phase) * amp * fade * (0.6 + 0.4 * Math.sin(d / 57 + wave.phase * 0.7));
-        const x = x0 + side * d; d ? g.lineTo(x, y) : g.moveTo(x, y);
+        const fade = Math.sin(Math.PI * Math.min(1, d / len)) ** 0.8;
+        const y = cy + Math.sin(d / 18 - O.t * 6) * amp * fade * (0.55 + 0.45 * Math.sin(d / 53 + O.t * 4));
+        d ? g.lineTo(x0 + side * d, y) : g.moveTo(x0 + side * d, y);
       }
       g.stroke();
+      g.strokeStyle = grad; g.lineWidth = 1; g.beginPath();                    // ticks along the line, like a HUD
+      for (let d = 14; d < len; d += 26) { const tl = d % 104 === 14 ? 7 : 3; g.moveTo(x0 + side * d, cy + 12); g.lineTo(x0 + side * d, cy + 12 + tl); }
+      g.stroke();
+      g.strokeStyle = col(0.7, 0.2); g.lineWidth = 1.4; g.beginPath();          // a small bracket by the orb
+      g.moveTo(x0 + side * 8, cy - 9); g.lineTo(x0, cy - 9); g.lineTo(x0, cy + 9); g.lineTo(x0 + side * 8, cy + 9); g.stroke();
     }
-    wave.raf = sheet.classList.contains('show') ? requestAnimationFrame(drawWave) : 0;
+
+    // the glow
+    let gr = g.createRadialGradient(cx, cy, 0, cx, cy, R * 2.05);
+    gr.addColorStop(0, col(0.42 + v * 0.3 + O.flash * 0.3, 0.2)); gr.addColorStop(0.45, col(0.12 + v * 0.1)); gr.addColorStop(1, col(0));
+    g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R * 2.05, 0, 7); g.fill();
+
+    // the rings, turning different ways
+    const rings = [[R * 1.28, 1, 5, 0.55, 1.4], [R * 1.48, -0.7, 3, 0.35, 1], [R * 1.66, 0.45, 9, 0.28, 2.2]];
+    for (const [rr, dir, seg, a, lw] of rings) {
+      g.strokeStyle = col(a * (err ? 0.6 : 1), 0.1); g.lineWidth = lw;
+      const turn = O.t * dir * (think ? 3 : 1.2);
+      for (let i = 0; i < seg; i++) { const s0 = turn + (i / seg) * Math.PI * 2; g.beginPath(); g.arc(cx, cy, rr, s0, s0 + (Math.PI * 2 / seg) * 0.62); g.stroke(); }
+    }
+    g.strokeStyle = col(0.22); g.lineWidth = 1; g.beginPath();                 // fine ticks on the outer ring
+    for (let i = 0; i < 72; i++) { const an = i / 72 * Math.PI * 2 - O.t * 0.4, r1 = R * 1.8, r2 = r1 + (i % 6 ? 2.5 : 6); g.moveTo(cx + Math.cos(an) * r1, cy + Math.sin(an) * r1); g.lineTo(cx + Math.cos(an) * r2, cy + Math.sin(an) * r2); }
+    g.stroke();
+
+    // the sphere of light points
+    const ay = O.t * 1.3, ax = 0.42 + Math.sin(O.t * 0.7) * 0.18, cy_ = Math.cos(ay), sy = Math.sin(ay), cxx = Math.cos(ax), sxx = Math.sin(ax);
+    for (const p of O.pts) {
+      const jit = 1 + (Math.sin(O.t * 7 + p.w) * 0.5 + 0.5) * v * 0.35 * p.k;
+      let x = p.x * cy_ - p.z * sy, z = p.x * sy + p.z * cy_, y = p.y;
+      const y2 = y * cxx - z * sxx; z = y * sxx + z * cxx; y = y2;
+      const rr = R * p.k * jit, depth = (z + 1) / 2;
+      g.fillStyle = col(0.18 + depth * 0.8, depth * 0.6);
+      const sz = p.s * (0.6 + depth * 0.9);
+      g.fillRect(cx + x * rr - sz / 2, cy + y * rr - sz / 2, sz, sz);
+    }
+    // threads of light inside, like the core of a reactor
+    g.lineWidth = 1.1;
+    for (let i = 0; i < 4; i++) {
+      g.strokeStyle = col(0.35 + v * 0.3, 0.4); g.beginPath();
+      g.ellipse(cx, cy, R * (0.62 - i * 0.08), R * (0.2 + i * 0.05), O.t * (i % 2 ? -1.6 : 1.1) + i, O.t * 2 + i, O.t * 2 + i + 4.2); g.stroke();
+    }
+    // the hot centre
+    gr = g.createRadialGradient(cx, cy, 0, cx, cy, R * 0.55);
+    gr.addColorStop(0, col(0.95, 0.85)); gr.addColorStop(0.35, col(0.55 + v * 0.3, 0.45)); gr.addColorStop(1, col(0));
+    g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R * 0.55, 0, 7); g.fill();
+    g.globalCompositeOperation = 'source-over';
+    O.raf = sheet.classList.contains('show') ? requestAnimationFrame(drawOrb) : 0;
   }
+  // state: listen | think | ok | err. title: what Echo is doing. heard: what it heard you say.
   function show(state, title, sub = '', heard = '', action = null){
     ensureSheet(); clearTimeout(hideT);
-    sheet.className = 'echo-stage show ' + state; wave.state = state; if (state !== 'listen') wave.target = 0;
-    sheet.querySelector('.echo-orb').innerHTML = `<i></i>${state === 'ok' ? TICK : state === 'err' ? HUH : MIC}`;
+    sheet.className = 'echo-stage show ' + state + (S.text ? '' : ' notext');
+    O.rgb = rgbOf(getComputedStyle(sheet).getPropertyValue('--accent').trim());
+    if (state === 'ok' && O.state !== 'ok') O.flash = 1;
+    O.state = state; if (state !== 'listen') O.target = 0;
     sheet.querySelector('.echo-cap').innerHTML = `<b>${esc(title)}</b>${heard || sub ? `<small>${heard ? `<q>${esc(heard)}</q>` : ''}${heard && sub ? ' · ' : ''}${esc(sub)}</small>` : ''}${action ? `<button type="button" class="echo-go">${esc(action.label)}</button>` : ''}`;
-    if (action) sheet.querySelector('.echo-go').onclick = () => { action.fn(); hide(); };
-    if (btn) btn.classList.toggle('on', state === 'listen' || state === 'think');
-    if (!wave.raf) wave.raf = requestAnimationFrame(drawWave);
+    if (action) { const go = sheet.querySelector('.echo-go'); go.onclick = () => { action.fn(); hide(); }; if (!S.text) sheet.appendChild(go); }
+    allBtns().forEach(b => b.classList.toggle('on', state === 'listen' || state === 'think'));
+    if (!O.raf) O.raf = requestAnimationFrame(drawOrb);
   }
-  function hide(after = 0){ clearTimeout(hideT); hideT = setTimeout(() => { if (sheet) sheet.classList.remove('show'); if (btn) btn.classList.remove('on'); }, after); }
-  const level = (v) => {
-    wave.target = v;
-    if (sheet) { const o = sheet.querySelector('.echo-orb'); o.style.setProperty('--lvl', (1 + Math.min(0.35, v * 5)).toFixed(3)); o.style.setProperty('--glow', Math.min(30, v * 400).toFixed(0) + 'px'); }
-  };
+  function hide(after = 0){ clearTimeout(hideT); hideT = setTimeout(() => { if (sheet) { sheet.classList.remove('show'); sheet.querySelectorAll(':scope > .echo-go').forEach(b => b.remove()); } allBtns().forEach(b => b.classList.remove('on')); }, after); }
+  const level = (v) => { O.target = v; };
 
   function chime(up = true){
     try {
@@ -167,7 +255,7 @@
     if (busy) { if (stopNow) stopNow('done'); return; }
     if (S.mode === 'off') { show('err', 'Voice is switched off', 'Switch it on in Settings › Voice.'); hide(4000); return; }
     busy = true; pauseWake();
-    show('listen', 'Listening…', 'Try “' + EXAMPLES[Math.floor(Math.random() * 4)] + '”');
+    show('listen', 'Listening…');
     let m;
     try { m = await openMic(); }
     catch (e) {
@@ -199,7 +287,7 @@
     show('think', 'Working it out…');
     let intent;
     try {
-      const r = await fetch('/api/echo/recognize', { method: 'POST', headers: { ...cfg.headers(), 'Content-Type': 'application/octet-stream' }, body: join(parts).buffer });
+      const r = await fetch('/api/echo/recognize', { method: 'POST', headers: { ...heads(), 'Content-Type': 'application/octet-stream' }, body: join(parts).buffer });
       intent = await r.json();
       if (!r.ok) throw new Error(intent.error || 'Echo isn’t answering');
     } catch (e) {
@@ -209,25 +297,93 @@
     busy = false; resumeWake();
   }
 
-  async function act(intent){
+
+  /* ---------- doing it: here, in another app on this device, or on another screen ---------- */
+  const roomOf = (r) => /^(the|room)\b/i.test(r) || /'s\b/.test(r) ? 'in ' + r : 'in the ' + r.toLowerCase();
+  function wantOf(it){
+    if (it.action === 'play') return it.kind === 'film' || it.kind === 'show' || it.kind === 'episode' ? 'phantasos' : 'apollo';
+    if (['pause', 'resume', 'next', 'prev', 'volume'].includes(it.action)) return MEDIA.has(cfg.app) ? cfg.app : 'any';
+    if (it.action === 'open' && MEDIA.has(it.app)) return it.app;
+    return null;
+  }
+  async function busSend(cmd, want, room){
+    try {
+      const r = await fetch('/api/echo/bus/send', { method: 'POST', headers: { ...heads(), 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd, want, room: room || '', from: page }) });
+      return r.ok ? await r.json() : { delivered: false };
+    } catch { return { delivered: false }; }
+  }
+  async function route(it, viaBus){
+    if (it.action === 'this') {
+      // "play this in the living room": what's on here, moved there
+      if (!it.room) return { ok: false, say: 'Say which screen, like “play this in the living room”.' };
+      const cur = cfg.current && cfg.current();
+      if (!cur) return { ok: false, say: 'Nothing is playing here to move.' };
+      const moved = { ...cur, room: it.room, say: (cur.say_there || 'Playing it.') };
+      const res = await route(moved, viaBus);
+      if (res.ok !== false && res.sent) { try { await cfg.run({ action: 'pause', quiet: true }); } catch {} }
+      return { ...res, say: it.say };
+    }
+    const want = wantOf(it);
+    const mine = it.room && S.room && plain(it.room) === plain(S.room);
+    if (it.room && !mine) {
+      if (!want) return { ok: false, say: 'I can only do that on this screen.' };
+      const cmd = { ...it, say: it.say_there || it.say }; delete cmd.room; delete cmd.heard;
+      const d = await busSend(cmd, want, it.room);
+      if (d.delivered) return { ok: true, sent: true, sub: d.app === 'olympus' ? `Opening ${NAME[want] || 'it'} there…` : '' };
+      return { ok: false, say: `Nothing's open ${roomOf(it.room)} right now.`, sub: `Open Olympus on that screen and name it “${it.room}” in Settings › Voice.` };
+    }
+    if (it.action === 'open' || !want || want === cfg.app) return cfg.run(it);
+    // the other app, open on this device
+    const cmd = { ...it, say: it.say_there || it.say }; delete cmd.room; delete cmd.heard;
+    const d = await busSend(cmd, want, mine ? it.room : '');
+    if (d.delivered) return { ok: true, sent: true, sub: want === 'any' ? '' : `In ${NAME[want]}.` };
+    if (want === 'any') return cfg.run(it);
+    if (cfg.openApp) return cfg.openApp(want, cmd, viaBus);
+    return { ok: false, say: want === 'phantasos' ? 'Open Phantasos to watch that.' : 'Open Apollo to play music.' };
+  }
+  async function act(intent, opts = {}){
+    const heard = opts.viaBus ? '' : intent.heard;
     if (intent.action === 'none') {
-      show('err', intent.say || 'Sorry, I didn’t catch that.', 'Try “' + EXAMPLES[Math.floor(Math.random() * EXAMPLES.length)] + '”', intent.heard);
+      show('err', intent.say || 'Sorry, I didn’t catch that.', '', heard);
       speak(intent.say); hide(6000); return;
     }
     let res;
-    try { res = (await cfg.run(intent)) || {}; } catch (e) { res = { ok: false, say: e.message || 'That didn’t work.' }; }
+    try { res = (await route(intent, opts.viaBus)) || {}; } catch (e) { res = { ok: false, say: e.message || 'That didn’t work.' }; }
     const say = res.say || intent.say || 'Done.';
-    if (res.tap) { show('ok', say, res.sub || '', intent.heard, res.tap); hide(12000); return; }
-    show(res.ok === false ? 'err' : 'ok', say, res.sub || '', intent.heard);
-    speak(say); hide(res.ok === false ? 6000 : 3500);
+    if (res.quiet) return;
+    if (res.tap) { show('ok', say, res.sub || '', heard, res.tap); hide(15000); return; }
+    show(res.ok === false ? 'err' : 'ok', say, res.sub || (opts.viaBus ? 'Asked from another screen' : ''), heard);
+    if (!opts.viaBus) speak(say);
+    hide(res.ok === false ? 6000 : 3500);
   }
+
+  /* ---------- waiting for commands sent to this page (from Olympus, or from another screen) ---------- */
+  let busCtl = null, busOn = false;
+  async function busLoop(){
+    if (busOn || !cfg.app) return; busOn = true;
+    while (busOn) {
+      busCtl = new AbortController();
+      try {
+        const q = new URLSearchParams({ app: cfg.app, page });
+        const r = await fetch('/api/echo/bus/wait?' + q, { headers: heads(), signal: busCtl.signal });
+        if (!r.ok) { await new Promise(x => setTimeout(x, r.status === 401 ? 30000 : 15000)); continue; }
+        const j = await r.json();
+        if (j.cmd) {
+          const { _ack, ...cmd } = j.cmd;
+          if (_ack) fetch('/api/echo/bus/ack?id=' + encodeURIComponent(_ack), { method: 'POST', headers: heads() }).catch(() => {});
+          act(cmd, { viaBus: true });
+        }
+      } catch (e) { if (e.name !== 'AbortError') await new Promise(x => setTimeout(x, 10000)); }
+    }
+  }
+  function busRestart(){ busOn = false; if (busCtl) busCtl.abort(); setTimeout(busLoop, 50); }
 
   /* ---------- "Hey Olympus": listen for just that phrase while this page is open ---------- */
   let wakeOn = false, wakePaused = false, session = Math.random().toString(36).slice(2, 12), ring = [];
   async function startWake(){
     if (wakeOn || S.mode !== 'wake' || document.visibilityState !== 'visible') return;
     let m; try { m = await openMic(); } catch { return; }
-    wakeOn = true; if (btn) { btn.classList.add('wake'); btn.title = 'Listening for “Hey Olympus”. Or press to talk.'; }
+    wakeOn = true; allBtns().forEach(b => { b.classList.add('wake'); b.title = 'Listening for “Hey Olympus”. Or press to talk.'; });
     let pending = [], sending = false;
     m.onFrame = (f) => {
       ring.push(f); let n = ring.reduce((t, p) => t + p.length, 0);
@@ -239,7 +395,7 @@
     async function send(){
       sending = true; const chunk = join(pending); pending = [];
       try {
-        const r = await fetch('/api/echo/wake?session=' + session, { method: 'POST', headers: { ...cfg.headers(), 'Content-Type': 'application/octet-stream' }, body: chunk.buffer });
+        const r = await fetch('/api/echo/wake?session=' + session, { method: 'POST', headers: { ...heads(), 'Content-Type': 'application/octet-stream' }, body: chunk.buffer });
         const j = await r.json();
         if (j.wake && !busy) {
           // keep the last second: what you said straight after "Hey Olympus" may already be in it
@@ -251,7 +407,7 @@
       sending = false;
     }
   }
-  function stopWake(){ wakeOn = false; if (mic) mic.onFrame = null; if (btn) { btn.classList.remove('wake'); btn.title = 'Talk to Echo'; } if (!busy) closeMic(); }
+  function stopWake(){ wakeOn = false; if (mic) mic.onFrame = null; allBtns().forEach(b => { b.classList.remove('wake'); b.title = 'Talk to Echo'; }); if (!busy) closeMic(); }
   function pauseWake(){ wakePaused = true; }
   function resumeWake(){ wakePaused = false; if (S.mode === 'wake') { if (!wakeOn) startWake(); else if (mic && !mic.onFrame) { wakeOn = false; startWake(); } } }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resumeWake(); else if (wakeOn) stopWake(); });
@@ -265,9 +421,25 @@
         <label><input type="radio" name="echoMode" value="wake" ${S.mode === 'wake' ? 'checked' : ''}>Button and “Hey Olympus”</label>
       </div>
       <small>“Hey Olympus” listens while this page is open and on screen, on this device only. What you say goes to your Mythstead PC and nowhere else.</small>
+      <div class="row"><label><input type="checkbox" data-echo-text ${S.text ? 'checked' : ''}> Show what Echo is doing as text</label></div>
       <div class="row"><label><input type="checkbox" data-echo-speak ${S.speak ? 'checked' : ''}> Say the answer out loud</label></div>
       <div class="row">Microphone <select data-echo-mic><option value="">Default microphone</option></select>
-        <button type="button" data-echo-test>Test</button><span class="meter"><i></i></span></div>
+        <button type="button" class="btn" data-echo-test>Test</button><span class="meter"><i></i></span></div>
+
+      <h4>This screen’s name</h4>
+      <small>Give each screen a name, like “Living room” or “Room 1”, then send things to it from anywhere: “put on Dune in the living room”. The name is for this whole device, and it works while Olympus, Apollo or Phantasos is open on it.</small>
+      <div class="row"><input type="text" data-echo-room maxlength="40" placeholder="e.g. Living room" value="${esc(S.room)}" aria-label="This screen’s name">
+        <button type="button" class="btn" data-echo-room-save>Save</button><span class="msg" data-echo-room-msg></span></div>
+      <div class="ex" data-echo-rooms></div>
+
+      <h4>Your own words</h4>
+      <small>Add a word or phrase and what it should do. They work on every screen.</small>
+      <div class="phr" data-echo-phrases><small>Loading…</small></div>
+      <div class="add"><input type="text" data-echo-say maxlength="80" placeholder="When I say… (e.g. bedtime)" aria-label="When I say">
+        <input type="text" data-echo-do maxlength="120" placeholder="Echo does… (e.g. play my sleep playlist in the bedroom)" aria-label="Echo does">
+        <button type="button" class="btn main" data-echo-add>Add</button></div>
+      <span class="msg" data-echo-phr-msg></span>
+
       <div><small>Things to say:</small><div class="ex">${EXAMPLES.map(e => `<span>${esc(e)}</span>`).join('')}</div></div>
     </div>`;
   }
@@ -277,6 +449,7 @@
       if (S.mode === 'wake') openMic().then(resumeWake).catch(() => {});
     });
     root.querySelector('[data-echo-speak]').onchange = (e) => { S.speak = e.target.checked; save(); };
+    root.querySelector('[data-echo-text]').onchange = (e) => { S.text = e.target.checked; save(); };
     const sel = root.querySelector('[data-echo-mic]');
     const fill = async () => {
       try {
@@ -298,25 +471,103 @@
       } catch { b.textContent = 'No microphone'; setTimeout(() => { b.textContent = 'Test'; b.disabled = false; }, 2500); return; }
       b.textContent = 'Test'; b.disabled = false;
     };
+
+    // this screen's name, and the others Echo knows
+    const roomIn = root.querySelector('[data-echo-room]'), roomMsg = root.querySelector('[data-echo-room-msg]'), roomList = root.querySelector('[data-echo-rooms]');
+    const paintRooms = async () => {
+      try {
+        const j = await (await fetch('/api/echo/rooms', { headers: heads() })).json();
+        const rs = (j.rooms || []).filter(r => plain(r.name) !== plain(S.room));
+        roomList.innerHTML = rs.length ? '<small style="width:100%">Your other screens:</small>' + rs.map(r => `<span class="${r.open.length ? 'live' : ''}" title="${r.open.length ? 'Open now: ' + esc(r.open.map(a => NAME[a]).join(', ')) : 'Not open right now'}">${esc(r.name)}${r.open.length ? ' · ' + esc(r.open.map(a => NAME[a]).join(', ')) : ''}</span>`).join('') : '';
+      } catch { roomList.innerHTML = ''; }
+    };
+    const saveRoom = async () => {
+      const v = roomIn.value.replace(/\s+/g, ' ').trim().slice(0, 40);
+      roomMsg.className = 'msg'; roomMsg.textContent = 'Saving…';
+      try {
+        const r = await fetch('/api/echo/screen', { method: 'POST', headers: { ...heads(), 'Content-Type': 'application/json' }, body: JSON.stringify({ name: v }) });
+        const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Couldn’t save that.');
+        S.room = j.name; save(); roomIn.value = j.name;
+        roomMsg.className = 'msg good'; roomMsg.textContent = j.name ? `This screen is “${j.name}” (for Olympus, Apollo and Phantasos on it).` : 'This screen has no name now.';
+      } catch (e) { roomMsg.className = 'msg bad'; roomMsg.textContent = e.message === 'Failed to fetch' ? 'Echo isn’t answering. Check the Mythstead PC is on.' : e.message; }
+      setTimeout(paintRooms, 400);
+    };
+    root.querySelector('[data-echo-room-save]').onclick = saveRoom;
+    roomIn.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); saveRoom(); } };
+    fetch('/api/echo/screen', { headers: heads() }).then(r => r.ok ? r.json() : null).then(j => { if (j && document.activeElement !== roomIn) { S.room = j.name || ''; roomIn.value = S.room; paintRooms(); } }).catch(() => {});
+    paintRooms();
+
+    // your own words
+    const list = root.querySelector('[data-echo-phrases]'), pmsg = root.querySelector('[data-echo-phr-msg]');
+    const sayIn = root.querySelector('[data-echo-say]'), doIn = root.querySelector('[data-echo-do]');
+    let phr = [];
+    const paint = () => {
+      list.innerHTML = phr.length ? phr.map((p, i) => `<div><span>“${esc(p.say)}” <em>→</em> ${esc(p.do)}</span><button type="button" data-del="${i}" aria-label="Remove “${esc(p.say)}”" title="Remove">×</button></div>`).join('')
+        : '<small>None yet. Try “bedtime” → “play my sleep playlist”.</small>';
+      list.querySelectorAll('[data-del]').forEach(b => b.onclick = () => put(phr.filter((_, i) => i !== +b.dataset.del), 'Removed.'));
+    };
+    const put = async (next, ok) => {
+      pmsg.className = 'msg'; pmsg.textContent = 'Saving…';
+      try {
+        const r = await fetch('/api/echo/phrases', { method: 'POST', headers: { ...heads(), 'Content-Type': 'application/json' }, body: JSON.stringify({ phrases: next }) });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error || 'Couldn’t save that.');
+        phr = j.phrases; paint(); pmsg.className = 'msg good'; pmsg.textContent = ok; return true;
+      } catch (e) { pmsg.className = 'msg bad'; pmsg.textContent = e.message === 'Failed to fetch' ? 'Echo isn’t answering. Check the Mythstead PC is on.' : e.message; return false; }
+    };
+    const add = async () => {
+      const say = sayIn.value.trim(), dO = doIn.value.trim();
+      if (!say || !dO) { pmsg.className = 'msg bad'; pmsg.textContent = 'Fill in both: what you’ll say, and what Echo should do.'; return; }
+      if (phr.some(p => plain(p.say) === plain(say))) { pmsg.className = 'msg bad'; pmsg.textContent = `You already have “${say}”.`; return; }
+      if (await put([...phr, { say, do: dO }], `Added. Say “${say}”.`)) { sayIn.value = ''; doIn.value = ''; sayIn.focus(); }
+    };
+    root.querySelector('[data-echo-add]').onclick = add;
+    doIn.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
+    try {
+      const r = await fetch('/api/echo/phrases', { headers: heads() });
+      if (!r.ok) throw 0;
+      phr = (await r.json()).phrases || []; paint();
+    } catch { list.innerHTML = '<small>Echo isn’t answering, so your own words can’t be shown just now.</small>'; }
   }
   function applyMode(){
-    if (btn) btn.hidden = S.mode === 'off';
+    document.querySelectorAll('.echo-mic').forEach(b => { b.hidden = S.mode === 'off'; });
     if (S.mode === 'wake') resumeWake(); else stopWake();
   }
 
-  /* ---------- set up on a page ---------- */
+  /* ---------- set up on a page ----------
+     options: app ('olympus' | 'apollo' | 'phantasos'), headers() (the sign-in to pass on), mount (where the
+     microphone goes: the right of the search box), run(intent) → { ok, say, sub, tap }, current() → what's
+     playing here as an intent (for "play this in the living room"), openApp(app, intent, fromAnotherScreen). */
+  function micButton(){
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'echo-mic'; b.innerHTML = MIC; b.title = 'Talk to Echo'; b.setAttribute('aria-label', 'Talk to Echo');
+    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); listen(); };
+    b.hidden = S.mode === 'off';
+    return b;
+  }
+  // another microphone somewhere else on the page (Phantasos's player, where the search bar is out of sight)
+  function addButton(where){ const b = micButton(); b.classList.add('extra'); where.appendChild(b); return b; }
   function init(options){
     cfg = options; S = load();
-    btn = document.createElement('button');
-    btn.type = 'button'; btn.className = 'echo-mic'; btn.innerHTML = MIC; btn.title = 'Talk to Echo'; btn.setAttribute('aria-label', 'Talk to Echo');
-    btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); listen(); };
+    btn = micButton();
     ensureSheet();
     if (options.mount) options.mount.appendChild(btn);
     applyMode();
     // Alt+V talks, from anywhere on the page
     document.addEventListener('keydown', (e) => { if (e.altKey && (e.key === 'v' || e.key === 'V') && S.mode !== 'off') { e.preventDefault(); listen(); } });
+    fetch('/api/echo/screen', { headers: heads() }).then(r => r.ok ? r.json() : null).then(j => { if (j) { S.room = j.name || ''; save(); } }).catch(() => {});
+    busLoop();
+    // sent here as a link (#echo=…), when Olympus opened this app to do something
+    const h = location.hash.match(/[#&]echo=([^&]+)/);
+    if (h) {
+      try {
+        const it = JSON.parse(decodeURIComponent(h[1]));
+        history.replaceState(null, '', location.pathname + location.search + (location.hash.replace(/[#&]?echo=[^&]+/, '').replace(/^#?$/, '') || '#/'));
+        setTimeout(() => act(it, { viaBus: true }), 300);
+      } catch {}
+    }
     return api;
   }
-  const api = { init, listen, act, settingsHtml, bindSettings, get mode(){ return S.mode; }, show, hide, speak };
+  const api = { init, addButton, listen, act, settingsHtml, bindSettings, get mode(){ return S.mode; }, get room(){ return S.room; }, show, hide, speak };
   window.EchoUI = api;
 })();

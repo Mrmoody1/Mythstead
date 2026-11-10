@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Echo: voice control for Olympus and Apollo. Everything runs on this PC; nothing is sent anywhere else.
+"""Echo: voice control for Olympus, Apollo and Phantasos. Everything runs on this PC; nothing is sent anywhere else.
 
 The browser records a few seconds of speech (16 kHz mono, 16-bit) and posts it here, through Olympus or Apollo.
 Vosk (Apache 2.0) turns it into words. To make that fast and accurate it only listens for the words Echo
-knows: the command words below plus the names in your own music library (playlists, artists, albums, songs).
+knows: the command words below, the names in your own music and film libraries, the names of your screens
+("living room") and any words of your own you've added in Settings › Voice.
 A small parser then turns the words into an action ("play the playlist Morning"), which Olympus or Apollo carries out.
 
 "Hey Olympus" is heard the same way: while it's switched on, the browser streams the microphone here in short
 pieces and Echo listens for just that phrase.
 
-Echo also passes commands between your devices' open pages: say "play my morning playlist" in Olympus and the
-Apollo open on the same device plays it.
+Echo also passes commands between your open pages: say "play my morning playlist" in Olympus and the Apollo
+open on the same device plays it; say "put on Dune in the living room" and the screen named "Living room" plays it.
 
-Only answers on this PC (127.0.0.1); Olympus and Apollo pass requests through, with your music sign-in, which
-Echo checks with Navidrome before doing anything.
+Only answers on this PC (127.0.0.1); Olympus, Apollo and Phantasos pass requests through with your music or
+film sign-in, which Echo checks with Navidrome or Jellyfin before doing anything.
 """
 import difflib
 import hashlib
@@ -31,6 +32,8 @@ from vosk import KaldiRecognizer, Model, SetLogLevel
 PORT = int(os.environ.get("PORT_ECHO", os.environ.get("ECHO_PORT", "8093")))
 MODEL_DIR = os.environ.get("ECHO_MODEL", "/opt/echo/model")
 NAVIDROME = os.environ.get("NAVIDROME_URL", f"http://127.0.0.1:{os.environ.get('PORT_NAVIDROME', '4533')}").rstrip("/")
+JELLYFIN = os.environ.get("JELLYFIN_URL", f"http://127.0.0.1:{os.environ.get('PORT_JELLYFIN', '8096')}").rstrip("/")
+DATA_DIR = os.environ.get("ECHO_DATA") or os.environ.get("STATE_DIRECTORY") or "/var/lib/echo"
 RATE = 16000
 MAX_CLIP = RATE * 2 * 12                      # 12 seconds of speech at most
 WAKE_PHRASE = "hey olympus"
@@ -43,7 +46,8 @@ COMMAND_WORDS = """
 hey olympus play my the a an some songs song music by album albums playlist playlists artist shuffle mix random
 pause stop resume continue carry on next skip this previous back last go volume up down louder quieter turn it
 what's what is playing this who sang liked favourite favourites favorites loved everything all library
-open show me scan for new media check films film movie and of in on to from please can you could would
+open show me scan for new media check films film movie movies and of in on to from please can you could would
+put watch start stick episode series tv now this pc computer screen room here
 """.split()
 APPS = {  # what you might call each app → its key in Olympus
     "apollo": "apollo", "music": "apollo", "phantasos": "phantasos", "films": "phantasos", "movies": "phantasos",
@@ -56,12 +60,28 @@ APPS = {  # what you might call each app → its key in Olympus
 COMMAND_WORDS += [w for k in APPS for w in k.split()]
 
 
+ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def say_number(n):
+    n = int(n)
+    if n < 20:
+        return ONES[n]
+    if n < 100:
+        return TENS[n // 10] + ("" if n % 10 == 0 else " " + ONES[n % 10])
+    if n < 10000 and n % 100 and 1900 <= n <= 2099:                  # 2049 → twenty forty nine
+        return say_number(n // 100) + " " + (("oh " + ONES[n % 100]) if n % 100 < 10 else say_number(n % 100))
+    return " ".join(ONES[int(d)] for d in str(n))
+
+
 def plain(text):
-    """Small letters, numbers and single spaces: how names are compared and how they go to Vosk."""
+    """Small letters, numbers as words and single spaces: how names are compared and how they go to Vosk."""
     text = text.lower().replace("&", " and ").replace("’", "'")
     text = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", text)                   # (Remastered 2009), [Live]
     text = re.sub(r"\s-\s.*(remaster|version|mix|edit|live|mono|stereo).*$", "", text)
     text = re.sub(r"[^a-z0-9' ]+", " ", text)
+    text = re.sub(r"\b\d{1,4}\b", lambda m: " " + say_number(m.group()) + " ", text)
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -78,23 +98,49 @@ def subsonic(u, t, s, method, **params):
     return body
 
 
+def jellyfin(token, path, **params):
+    q = ("?" + urllib.parse.urlencode(params)) if params else ""
+    req = urllib.request.Request(f"{JELLYFIN}{path}{q}", headers={"X-Emby-Token": token, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.load(r)
+
+
 def signed_in(h):
-    """The caller's Navidrome sign-in (passed through by Olympus or Apollo), checked with Navidrome."""
-    u, t, s = h.get("X-Nav-U", ""), h.get("X-Nav-T", ""), h.get("X-Nav-S", "")
-    if not (u and t and s) or len(u + t + s) > 300:
+    """Who's asking: their music sign-in (Navidrome) and/or film sign-in (Jellyfin), each checked with its server.
+    Passed through by Olympus, Apollo or Phantasos. None if neither checks out."""
+    who = {"nav": None, "jf": None}
+    u, t, s_ = h.get("X-Nav-U", ""), h.get("X-Nav-T", ""), h.get("X-Nav-S", "")
+    if u and t and s_ and len(u + t + s_) <= 300:
+        key = hashlib.sha256(f"{u}\0{t}\0{s_}".encode()).hexdigest()
+        if time.time() - _auth_ok.get(key, 0) < 600:
+            who["nav"] = (u, t, s_)
+        else:
+            try:
+                subsonic(u, t, s_, "ping")
+                _auth_ok[key] = time.time()
+                who["nav"] = (u, t, s_)
+            except Exception:
+                pass
+    tok = h.get("X-Jf-Token", "")
+    if tok and len(tok) <= 200 and re.fullmatch(r"[A-Za-z0-9-]+", tok):
+        key = "jf:" + hashlib.sha256(tok.encode()).hexdigest()
+        hit = _auth_ok.get(key)
+        if hit and time.time() - hit[0] < 600:
+            who["jf"] = (tok, hit[1])
+        else:
+            try:
+                me = jellyfin(tok, "/Users/Me")
+                _auth_ok[key] = (time.time(), me["Id"])
+                who["jf"] = (tok, me["Id"])
+            except Exception:
+                pass
+    if not who["nav"] and not who["jf"]:
         return None
-    key = hashlib.sha256(f"{u}\0{t}\0{s}".encode()).hexdigest()
-    if time.time() - _auth_ok.get(key, 0) < 600:
-        return (u, t, s)
-    try:
-        subsonic(u, t, s, "ping")
-    except Exception:
-        return None
-    _auth_ok[key] = time.time()
-    return (u, t, s)
+    who["id"] = who["nav"][0] if who["nav"] else "jf:" + who["jf"][1]
+    return who
 
 
-def library(cred):
+def music(cred):
     """Playlists, artists, albums and songs, each as (plain name, id, display name, extra). Kept 10 minutes."""
     u = cred[0]
     with _lock:
@@ -120,25 +166,118 @@ def library(cred):
                 break
     except Exception:
         pass
+    with _lock:
+        _libs[u] = lib
+    return lib
+
+
+def films(jf):
+    """Films and shows from Jellyfin, as (plain name, id, display name, year). Kept 10 minutes."""
+    tok, uid = jf
+    key = "jf:" + uid
+    with _lock:
+        lib = _libs.get(key)
+        if lib and time.time() - lib["at"] < 600:
+            return lib
+    lib = {"at": time.time(), "film": [], "show": []}
+    try:
+        got = jellyfin(tok, f"/Users/{uid}/Items", Recursive="true", IncludeItemTypes="Movie,Series", Fields="ProductionYear", Limit=6000)
+        for it in got.get("Items", []):
+            kind = "film" if it.get("Type") == "Movie" else "show"
+            lib[kind].append((plain(it.get("Name", "")), it["Id"], it.get("Name", ""), str(it.get("ProductionYear") or "")))
+    except Exception:
+        pass
+    with _lock:
+        _libs[key] = lib
+    return lib
+
+
+def library(who):
+    """Everything Echo can name for this person: their music, their films, your screens and your own words."""
+    lib = {"playlist": [], "artist": [], "album": [], "song": [], "film": [], "show": []}
+    if who.get("nav"):
+        lib.update({k: v for k, v in music(who["nav"]).items() if k in lib})
+    if who.get("jf"):
+        lib.update({k: v for k, v in films(who["jf"]).items() if k in lib})
+    lib["rooms"] = rooms_known()
+    lib["phrases"] = phrases()
     words = set(COMMAND_WORDS)
-    for kind in ("playlist", "artist", "album", "song"):
+    for kind in ("playlist", "artist", "album", "song", "film", "show"):
         for name, *_ in lib[kind]:
             if name and len(name.split()) <= 8:
                 words.add(name)
     for _, _, _, artist in lib["album"] + lib["song"]:
         if artist:
             words.add(plain(artist))
+    for name in lib["rooms"]:
+        words.add(plain(name))
+    for p in lib["phrases"]:
+        words.add(plain(p["say"]))
+        words.add(plain(p["do"]))
     lib["grammar"] = json.dumps(sorted(w for w in words if w) + ["[unk]"])
-    with _lock:
-        _libs[u] = lib
     return lib
+
+
+# ---------- what's saved: your own words, and the names your screens have been given ----------
+_data_lock = threading.Lock()
+
+
+def _load():
+    try:
+        with open(os.path.join(DATA_DIR, "echo.json")) as f:
+            d = json.load(f)
+            return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save(d):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp = os.path.join(DATA_DIR, "echo.json.tmp")
+    with open(tmp, "w") as f:
+        json.dump(d, f, indent=1)
+    os.replace(tmp, os.path.join(DATA_DIR, "echo.json"))
+
+
+def phrases():
+    return [p for p in _load().get("phrases", []) if isinstance(p, dict) and p.get("say") and p.get("do")]
+
+
+def screens():
+    """device address → the name it was given in Settings › Voice ("Living room")."""
+    d = _load().get("screens", {})
+    return {k: v for k, v in d.items() if isinstance(k, str) and isinstance(v, str) and v} if isinstance(d, dict) else {}
+
+
+def rooms_known():
+    """Every screen name given, newest first."""
+    out = []
+    for r in reversed(list(screens().values())):
+        if plain(r) not in [plain(x) for x in out]:
+            out.append(r)
+    return out[:40]
+
+
+def name_screen(dev, name):
+    with _data_lock:
+        d = _load()
+        sc = screens()
+        sc.pop(dev, None)
+        if name:
+            sc[dev] = name                              # newest last
+        d["screens"] = dict(list(sc.items())[-60:])
+        _save(d)
 
 
 # ---------- understanding what was said ----------
 FILLER = re.compile(r"^(?:(?:hey )?olympus\s*)?(?:(?:please|can you|could you|would you)\s+)*")
 
 
-def best(lib, kinds, want, artist=None):
+KIND_ORDER = {"playlist": 0, "artist": 0.01, "album": 0.02, "song": 0.03, "film": 0.005, "show": 0.015}
+MUSIC, FILMS = ("playlist", "artist", "album", "song"), ("film", "show")
+
+
+def best(lib, kinds, want, artist=None, prefer=None):
     """The closest name to what was said, among the given kinds. (score, kind, entry) or None."""
     want = plain(want)
     if not want:
@@ -156,46 +295,135 @@ def best(lib, kinds, want, artist=None):
                 score = max(score, 0.8)
             if artist and entry[3]:
                 score = score * 0.7 + 0.3 * difflib.SequenceMatcher(None, plain(artist), plain(entry[3])).ratio()
-            score -= {"playlist": 0, "artist": 0.01, "album": 0.02, "song": 0.03}[kind]   # ties: the bigger thing
+            score -= KIND_ORDER[kind]                                    # ties: the bigger thing
+            if prefer and kind not in prefer:
+                score -= 0.04                                            # in Phantasos, films first; elsewhere, music
             if not top or score > top[0]:
                 top = (score, kind, entry)
     return top if top and top[0] >= 0.72 else None
 
 
-def understand(text, lib):
-    """Words → an action. Every action carries 'say': a short reply that can be spoken back."""
+def room_of(name):
+    """'in the living room' → how to say it back: 'in the living room', 'in room one', 'in Ellie's room'."""
+    low = name.strip()
+    if re.match(r"(?i)(room\b|the\b)|.*'s\b", low):
+        return "in " + (low if re.match(r"(?i)the\b|room\b", low) else low)
+    return "in the " + low.lower()
+
+
+def split_room(t, rooms):
+    """Take a screen's name off the end ('... in the living room') or the start ('in the kitchen, play ...')."""
+    if not rooms:
+        return t, None
+    names = {plain(r): r for r in rooms}
+    words = t.split()
+    for i in range(len(words) - 1, 0, -1):
+        if words[i] not in ("in", "on", "to", "into"):
+            continue
+        tail = re.sub(r"^the ", "", " ".join(words[i + 1:]))
+        tail = re.sub(r" (?:now|please)$", "", tail)
+        for key, room in names.items():
+            k = re.sub(r"^the ", "", key)
+            if tail == k or (len(tail) > 3 and difflib.SequenceMatcher(None, tail, k).ratio() >= 0.86):
+                return " ".join(words[:i]).strip(), room
+    # "in the" can get lost: a screen's name right at the end still counts, as long as something comes before it
+    for key, room in sorted(names.items(), key=lambda kv: -len(kv[0])):
+        k = re.sub(r"^the ", "", key)
+        if t.endswith(" " + k):
+            before = re.sub(r"(?: (?:in|on|to|into))?(?: the)?$", "", t[: -len(k) - 1]).strip()
+            if before and before not in ("play", "put on", "watch", "shuffle", "start", "put", "open", "show me"):   # not "play kitchen", which may be a playlist
+                return before, room
+    m = re.match(r"(?:in|on) (?:the )?(.+?) (?=(?:play|put|watch|pause|stop|resume|next|skip|shuffle|turn|start)\b)", t)
+    if m:
+        for key, room in names.items():
+            if difflib.SequenceMatcher(None, m.group(1), re.sub(r"^the ", "", key)).ratio() >= 0.86:
+                return t[m.end():].strip(), room
+    return t, None
+
+
+def understand(text, lib, app=None):
+    """Words → an action. Every action carries 'say': a short reply that can be spoken back, and 'room' when
+    it's meant for another screen ("... in the living room")."""
     heard = plain(text).replace("[unk]", "").strip()
     t = re.sub(r"\s+", " ", heard)
     t = re.sub(r"^(?:\S+ ){0,2}olympus\b\s*", "", t)          # "hey olympus", or a misheard "hey" before it
+    t = re.sub(r"^(?:on|from) this (?:pc|computer|screen|device|one)\s*", "", t)
     t = FILLER.sub("", t).strip()
-    t = re.sub(r"\s+please$", "", t)
+    t = re.sub(r"\s+(?:please|now)$", "", t)
+    t, room = split_room(t, lib.get("rooms", []))
+    t = re.sub(r"\s+(?:please|now|right now)$", "", t)
+    # your own words: "bedtime" → "play my sleep playlist in the bedroom"
+    for p in lib.get("phrases", []):
+        said = plain(p["say"])
+        if said and (t == said or (len(said) > 4 and difflib.SequenceMatcher(None, t, said).ratio() >= 0.88)):
+            t = FILLER.sub("", plain(p["do"])).strip()
+            t2, room2 = split_room(t, lib.get("rooms", []))
+            if room2 and not room:
+                t, room = t2, room2
+            break
+    t = FILLER.sub("", t).strip()
+    out = parse(t, heard, lib, app, room)
+    if room and out["action"] != "none":
+        out["room"] = room
+        out["say_there"] = out.get("say", "")            # what the other screen shows: without "in the living room"
+        if out.get("say"):
+            out["say"] = re.sub(r"\.$", "", out["say"]) + " " + room_of(room) + "."
+    return out
+
+
+def parse(t, heard, lib, app, room=None):
     if not t:
-        return {"action": "none", "heard": heard, "say": "I'm listening. Try “play my morning playlist”."}
+        return {"action": "none", "heard": heard, "say": "I'm listening."}
+    prefer = FILMS if app == "phantasos" else MUSIC
 
     def is_(*patterns):
         return any(re.fullmatch(p, t) for p in patterns)
 
-    if is_(r"(?:pause|stop)(?: (?:the )?(?:music|it|this|playing))?"):
+    if is_(r"(?:pause|stop)(?: (?:the )?(?:music|it|this|playing|film|movie|show|tv))?"):
         return {"action": "pause", "say": "Paused."}
-    if is_(r"(?:resume|continue|carry on|play|unpause)(?: (?:the )?(?:music|it))?"):
+    # "play this in the living room": whatever's on this screen, moved to another one
+    if is_(r"(?:play|put|watch|move|send|stick|put on|continue) (?:this|that)(?: (?:film|movie|show|song|music|one|episode|programme))?(?: on)?") \
+            or (room and is_(r"play ?list(?: (?:film|movie|show|song|music|one))?")):    # "play this" can sound like "playlist"
+        return {"action": "this", "say": "Playing it."}
+    if is_(r"(?:resume|continue|carry on|play|unpause)(?: (?:the )?(?:music|it|film|movie|show))?"):
         return {"action": "resume", "say": "Playing."}
-    if is_(r"(?:next|skip)(?: (?:song|track|this|one|this song))?", r"play (?:the )?next(?: song)?"):
+    if is_(r"(?:next|skip)(?: (?:song|track|this|one|this song|episode))?", r"play (?:the )?next(?: song| episode)?"):
         return {"action": "next", "say": "Next."}
     if is_(r"(?:previous|go back|back|last)(?: (?:song|track|one))?", r"play (?:the )?(?:previous|last) (?:song|one)"):
         return {"action": "prev", "say": "Going back."}
-    if is_(r"(?:volume up|louder|turn it up|turn up(?: the)?(?: volume| music)?)"):
+    if is_(r"(?:volume up|louder|turn it up|turn up(?: the)?(?: volume| music| tv)?)"):
         return {"action": "volume", "by": 0.15, "say": "Louder."}
-    if is_(r"(?:volume down|quieter|turn it down|turn down(?: the)?(?: volume| music)?)"):
+    if is_(r"(?:volume down|quieter|turn it down|turn down(?: the)?(?: volume| music| tv)?)"):
         return {"action": "volume", "by": -0.15, "say": "Quieter."}
-    if is_(r"(?:what's|what is|what|who is|who's|who) (?:this|playing|this song|singing|is playing|song is this)(?: song| now| right now)?",
-           r"who sang this(?: song)?", r"what (?:song|music) is (?:this|playing)", r"(?:what's|what is) (?:on|playing now)"):
+    if is_(r"(?:what's|what is|what|who is|who's|who) (?:this|playing|this song|singing|is playing|song is this|on)(?: song| now| right now)?",
+           r"who sang this(?: song)?", r"what (?:song|music|film|movie|show) is (?:this|playing|on)", r"(?:what's|what is) (?:on|playing now)"):
         return {"action": "now", "say": ""}
     if is_(r"(?:scan for new media|check (?:my |the )?(?:library|media)|scan (?:my |the )?(?:library|media))"):
         return {"action": "scan", "say": "Checking your library."}
-    m = re.fullmatch(r"(?:open|show(?: me)?|go to) (?:my |the )?(.+)", t)
+    m = re.fullmatch(r"(?:open|show(?: me)?|go to|start) (?:my |the )?(.+)", t)
     if m and plain(m.group(1)) in APPS:
-        app = APPS[plain(m.group(1))]
-        return {"action": "open", "app": app, "say": f"Opening {app.capitalize()}."}
+        app_ = APPS[plain(m.group(1))]
+        return {"action": "open", "app": app_, "say": f"Opening {app_.capitalize()}."}
+    # "put a film on", "put movies on": open Phantasos to choose
+    if is_(r"(?:put|stick) (?:a |some |the )?(?:film|movie|films|movies|tv|telly|something)s? on",
+           r"(?:put on|watch) (?:a |some )?(?:film|movie|films|movies|tv|telly|something)"):
+        return {"action": "open", "app": "phantasos", "say": "Opening your films."}
+
+    # films and shows: "put on Dune", "watch the film Dune", "play Severance", "put Dune on"
+    m = re.fullmatch(r"(?:put on|watch|start|play|stick on|put|stick) (?:the |a )?(film|movie|show|series|tv show|episode of)? ?(.+?)(?: on)?", t)
+    if m and re.match(r"(?:put|watch|start|stick)\b", t) or (m and m.group(1)):
+        kind_word, title = m.group(1), m.group(2)
+        kinds = ["film"] if kind_word in ("film", "movie") else ["show"] if kind_word else list(FILMS)
+        title = re.sub(r"^(?:the )?(?:next )?(?:episode of )", "", title)
+        hit = best(lib, kinds, title) or (best(lib, kinds, "the " + title) if not title.startswith("the ") else None)
+        if hit:
+            _, kind, (name, ident, display, year) = hit
+            say = f"Putting on {display}." if kind == "film" else f"Putting on {display}."
+            return {"action": "play", "kind": kind, "id": ident, "name": display, "say": say}
+        if kind_word or re.match(r"(?:put|watch|stick)\b", t):
+            if not (lib.get("film") or lib.get("show")):
+                return {"action": "none", "heard": heard, "say": "Sign in to your films in Phantasos or Olympus first."}
+            return {"action": "none", "heard": heard, "say": f"I couldn't find {title} in your films."}
 
     shuffle = False
     m = re.fullmatch(r"(?:shuffle|mix)(?: (.*))?", t)
@@ -206,8 +434,8 @@ def understand(text, lib):
         if m:
             rest = m.group(1)
         else:
-            # no "play" heard (it can be lost right after "Hey Olympus"): only a name that clearly matches your music
-            hit = best(lib, ["playlist", "artist", "album", "song"], re.sub(r"^my ", "", t))
+            # no "play" heard (it can be lost right after "Hey Olympus"): only a name that clearly matches
+            hit = best(lib, list(MUSIC + FILMS), re.sub(r"^my ", "", t), prefer=prefer)
             liked = re.fullmatch(r"(?:my )?(?:liked|loved|favourite|favorite)(?: songs| ones| music)?", t)
             if not liked and not (hit and hit[0] >= 0.85):
                 return {"action": "none", "heard": heard, "say": "Sorry, I didn't catch that."}
@@ -218,7 +446,7 @@ def understand(text, lib):
     if re.fullmatch(r"(?:my |the )?(?:liked|loved|favourite|favorite)(?: songs| ones| music)?|my favourites|my favorites", rest):
         return {"action": "play", "kind": "liked", "shuffle": shuffle, "say": "Playing your liked songs."}
 
-    kinds, artist = ["playlist", "artist", "album", "song"], None
+    kinds, artist = list(MUSIC + FILMS), None
     m = re.fullmatch(r"(?:my |the )?(?:playlist )?(.+?) playlist|(?:my |the )?playlist (.+)", rest)
     if m:
         kinds, rest = ["playlist"], (m.group(1) or m.group(2))
@@ -235,10 +463,12 @@ def understand(text, lib):
                 if m:
                     kinds, rest, artist = ["song", "album"], m.group(1), m.group(2)
     rest = re.sub(r"^my ", "", rest)
-    hit = best(lib, kinds, rest, artist) or (best(lib, kinds, "the " + rest, artist) if not rest.startswith("the ") else None)
+    hit = best(lib, kinds, rest, artist, prefer) or (best(lib, kinds, "the " + rest, artist, prefer) if not rest.startswith("the ") else None)
     if not hit:
-        return {"action": "none", "heard": heard, "say": f"I couldn't find {rest} in your music."}
+        return {"action": "none", "heard": heard, "say": f"I couldn't find {rest} in your music." if not shuffle and kinds != list(MUSIC + FILMS) or not (lib.get("film") or lib.get("show")) else f"I couldn't find {rest}."}
     _, kind, (name, ident, display, by) = hit
+    if kind in FILMS:
+        return {"action": "play", "kind": kind, "id": ident, "name": display, "say": f"Putting on {display}."}
     if kind == "artist":
         shuffle = True
     verb = "Shuffling" if shuffle and kind != "artist" else "Playing"
@@ -280,13 +510,55 @@ def wake_feed(session, pcm):
     return False
 
 
-# ---------- passing commands to the player on the same device ----------
-_waiting, _bus_lock = {}, threading.Condition()
+# ---------- passing commands between open pages: the same device, or a named screen ----------
+# Each open Olympus, Apollo or Phantasos waits here (long-poll) with its device, its screen name and which app it is.
+_waiters, _bus_lock = {}, threading.Condition()     # slot → {dev, room, app, page, at, cmd}
+MEDIA = {"apollo", "phantasos"}
 
 
 def device(h, peer):
     fwd = (h.get("X-Forwarded-For") or "").split(",")[0].strip()
     return fwd or peer
+
+
+_acks = {}                                           # ack id → time: the page really got it
+
+
+def deliver(cmd, dev, room, want, sender):
+    """Hand a command to the right open page. want: 'apollo', 'phantasos' or 'any' (pause/next... for whatever's
+    playing). With a screen name, an open Olympus on that screen will do: it opens the app there.
+    The page confirms it got it; a page that was just closed (its request still hanging here) can't, so the
+    command goes to the next one instead of being lost."""
+    tried = set()
+    for _ in range(4):
+        with _bus_lock:
+            here = [w for w in _waiters.values() if w["page"] != sender and w["cmd"] is None and (w["page"] or id(w)) not in tried
+                    and ((room and plain(w["room"]) == plain(room)) or (not room and w["dev"] == dev))]
+            here.sort(key=lambda w: -w["at"])
+            if want == "any":
+                got = [w for w in here if w["app"] in MEDIA]
+            else:
+                got = [w for w in here if w["app"] == want][:1]
+                if not got and room:
+                    got = [w for w in here if w["app"] == "olympus"][:1]
+            if not got:
+                return {"delivered": False, "app": None}
+            ids = []
+            for w in got:
+                ack = os.urandom(8).hex()
+                ids.append(ack)
+                w["cmd"] = {**cmd, "_ack": ack}
+            _bus_lock.notify_all()
+            end = time.time() + 3
+            while time.time() < end and not all(a in _acks for a in ids):
+                _bus_lock.wait(end - time.time())
+            ok = [w for w, a in zip(got, ids) if _acks.pop(a, None)]
+            for k in [k for k, t in _acks.items() if time.time() - t > 60]:
+                del _acks[k]
+        if ok:
+            return {"delivered": True, "app": ok[0]["app"]}
+        tried.update((w["page"] or id(w)) for w in got)
+    return {"delivered": False, "app": None}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -316,7 +588,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/health":
             return self._json({"ok": True})
         if url.path == "/ui.js":
-            # the microphone button, listening panel and Settings › Voice, shared by Olympus and Apollo
+            # the microphone button, listening bar and Settings › Voice, shared by Olympus, Apollo and Phantasos
             body = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "ui.js"), "rb").read()
             self.send_response(200)
             self.send_header("Content-Type", "application/javascript; charset=utf-8")
@@ -324,70 +596,138 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()
             return self.wfile.write(body)
-        cred = signed_in(self.headers)
-        if not cred:
-            return self._json({"error": "sign in to your music first"}, 401)
+        who = signed_in(self.headers)
+        if not who:
+            return self._json({"error": "sign in to your music or films first"}, 401)
+        q = urllib.parse.parse_qs(url.query)
+        arg = lambda k, n=60: (q.get(k) or [""])[0].strip()[:n]
         if url.path == "/bus/wait":
-            # an open Apollo waits here for commands spoken on the same device
+            # an open page waits here for commands meant for it
+            app, page = arg("app", 12), arg("page", 40)
+            if app not in ("apollo", "phantasos", "olympus"):
+                return self._json({"error": "bad request"}, 400)
             dev = device(self.headers, self.client_address[0])
-            me = object()
+            room = screens().get(dev, "")
+            slot = object()
             with _bus_lock:
-                _waiting.setdefault(dev, {})[me] = None
+                for k in [k for k, w in _waiters.items() if w["page"] == page and page]:
+                    _waiters[k]["cmd"] = {"action": "_replaced"}        # the same page asking again
+                _bus_lock.notify_all()
+                _waiters[slot] = {"dev": dev, "room": room, "app": app,
+                                  "page": page, "at": time.time(), "cmd": None}
                 end = time.time() + 25
-                while _waiting[dev].get(me) is None and time.time() < end:
+                while _waiters[slot]["cmd"] is None and time.time() < end:
                     _bus_lock.wait(end - time.time())
-                cmd = _waiting[dev].pop(me, None)
-                if not _waiting[dev]:
-                    del _waiting[dev]
-            return self._json({"cmd": cmd} if cmd else {})
+                cmd = _waiters.pop(slot)["cmd"]
+            return self._json({"cmd": cmd} if cmd and cmd.get("action") != "_replaced" else {})
+        if url.path == "/rooms":
+            with _bus_lock:
+                live = {}
+                for w in _waiters.values():
+                    if w["room"]:
+                        live.setdefault(plain(w["room"]), set()).add(w["app"])
+            return self._json({"rooms": [{"name": r, "open": sorted(live.get(plain(r), []))} for r in rooms_known()]})
+        if url.path == "/screen":
+            return self._json({"name": screens().get(device(self.headers, self.client_address[0]), "")})
+        if url.path == "/phrases":
+            return self._json({"phrases": phrases()})
         if url.path == "/vocab":
-            lib = library(cred)
-            return self._json({k: len(lib[k]) for k in ("playlist", "artist", "album", "song")})
+            lib = library(who)
+            return self._json({k: len(lib[k]) for k in ("playlist", "artist", "album", "song", "film", "show")})
         self._json({"error": "not found"}, 404)
 
     def do_POST(self):
         url = urllib.parse.urlsplit(self.path)
         q = urllib.parse.parse_qs(url.query)
-        cred = signed_in(self.headers)
-        if not cred:
+        who = signed_in(self.headers)
+        if not who:
             self._body(MAX_CLIP)
-            return self._json({"error": "sign in to your music first"}, 401)
+            return self._json({"error": "sign in to your music or films first"}, 401)
+        app = (self.headers.get("X-Echo-App") or "")[:12]
         if url.path == "/recognize":
             pcm = self._body(MAX_CLIP)
             if pcm is None:
                 return self._json({"error": "too long"}, 413)
-            lib = library(cred)
+            lib = library(who)
             text = hear(pcm, lib["grammar"])
-            intent = understand(text, lib)
+            intent = understand(text, lib, app)
             intent["heard"] = text.replace("[unk]", "").strip()
             return self._json(intent)
         if url.path == "/understand":
-            # typed words, for testing and for the search box
+            # typed words, for testing and for checking your own words
             try:
                 text = json.loads(self._body(4096) or b"{}").get("text", "")
             except ValueError:
                 text = ""
-            return self._json(understand(text, library(cred)))
+            return self._json(understand(text, library(who), app))
         if url.path == "/wake":
             pcm = self._body(RATE * 2 * 3)
             session = (q.get("session") or [""])[0][:64]
             if pcm is None or not session:
                 return self._json({"error": "bad request"}, 400)
-            return self._json({"wake": wake_feed(f"{cred[0]}:{session}", pcm)})
+            return self._json({"wake": wake_feed(f"{who['id']}:{session}", pcm)})
         if url.path == "/bus/send":
             try:
-                cmd = json.loads(self._body(8192) or b"{}")
+                msg = json.loads(self._body(8192) or b"{}")
+                cmd, want = msg["cmd"], msg.get("want") or "any"
+                assert isinstance(cmd, dict) and want in ("apollo", "phantasos", "any")
+            except (ValueError, KeyError, AssertionError):
+                return self._json({"error": "bad request"}, 400)
+            room = str(msg.get("room") or "")[:60]
+            return self._json(deliver(cmd, device(self.headers, self.client_address[0]), room, want, str(msg.get("from") or "")[:40]))
+        if url.path == "/screen":
+            # this device's name, for every app open on it
+            try:
+                name = re.sub(r"\s+", " ", str(json.loads(self._body(1024) or b"{}").get("name", ""))).strip()[:40]
             except ValueError:
                 return self._json({"error": "bad request"}, 400)
+            if name and not re.search(r"[A-Za-z]", name):
+                return self._json({"error": "Use a name with letters, like “Room 1”."}, 422)
             dev = device(self.headers, self.client_address[0])
+            if name and any(plain(v) == plain(name) for k, v in screens().items() if k != dev):
+                return self._json({"error": f"Another screen is already called “{name}”."}, 409)
+            try:
+                name_screen(dev, name)
+            except OSError:
+                return self._json({"error": "Echo couldn't save that on the PC"}, 500)
             with _bus_lock:
-                players = _waiting.get(dev) or {}
-                for k in players:
-                    if players[k] is None:
-                        players[k] = cmd
-                delivered = bool(players)
+                for w in _waiters.values():
+                    if w["dev"] == dev:
+                        w["room"] = name
+            return self._json({"name": name})
+        if url.path == "/bus/ack":
+            ack = (q.get("id") or [""])[0][:32]
+            self._body(1024)
+            with _bus_lock:
+                _acks[ack] = time.time()
                 _bus_lock.notify_all()
-            return self._json({"delivered": delivered})
+            return self._json({"ok": True})
+        if url.path == "/phrases":
+            # your own words, shared by every screen: [{"say": "bedtime", "do": "play my sleep playlist"}]
+            try:
+                items = json.loads(self._body(32768) or b"{}").get("phrases", [])
+                assert isinstance(items, list) and len(items) <= 60
+            except (ValueError, AssertionError, AttributeError):
+                return self._json({"error": "bad request"}, 400)
+            clean, lib = [], library(who)
+            for p in items:
+                say_, do = str(p.get("say", "")).strip()[:80], str(p.get("do", "")).strip()[:120]
+                if not plain(say_) or not plain(do):
+                    continue
+                if any(plain(c["say"]) == plain(say_) for c in clean):
+                    continue
+                lib["phrases"] = []
+                if understand(do, lib, app)["action"] == "none":
+                    return self._json({"error": f"Echo doesn't understand “{do}” yet. Try something like “play my morning playlist”."}, 422)
+                clean.append({"say": say_, "do": do})
+            with _data_lock:
+                d = _load()
+                d["phrases"] = clean
+                try:
+                    _save(d)
+                except OSError:
+                    return self._json({"error": "Echo couldn't save that on the PC"}, 500)
+            return self._json({"phrases": clean})
         self._json({"error": "not found"}, 404)
 
 

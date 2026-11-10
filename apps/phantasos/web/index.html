@@ -716,6 +716,8 @@ const routes = {
         <div class="line"><a class="ghost small" href="#/downloads">${icon('dl')}Manage downloads</a></div></div>
       <div class="set"><h2>Subtitles</h2>
         <label class="field" style="max-width:340px">When a film has subtitles<select data-subs>${[['auto','Use Jellyfin\'s default'],['off','Start with them off'],['on','Always turn them on']].map(([v, l]) => `<option value="${v}" ${settings.subs === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      <div class="set"><h2>Voice (Echo)</h2><p>Press the microphone in the search bar (or Alt+V) and say what you want: “put on Dune”, “pause”, “next episode”.</p>
+        <div data-echo-settings>${window.EchoUI ? '' : '<p>Voice control isn’t running on the PC yet.</p>'}</div></div>
       <div class="set"><h2>Library &amp; account</h2><p>Add libraries, scan for new files, change your password or add other people in Jellyfin's dashboard.</p>
         <div class="line"><a class="ghost small" href="${esc(jfUrl)}" target="_blank" rel="noopener">Open Jellyfin</a>
         <button class="ghost small danger" data-logout>${icon('logout')}Sign out</button></div></div>
@@ -739,6 +741,7 @@ async function render(){
     if (seq !== renderSeq) return;
     view().innerHTML = html;
     paintDl();
+    if (name === 'settings' && typeof bindEchoSettings === 'function') bindEchoSettings();
     if (name !== 'search') $('#scroller').scrollTop = 0;
   } catch (e) {
     if (seq !== renderSeq || !auth) return;
@@ -1462,11 +1465,66 @@ async function showApp(){
   applySettings();
   try { views = await api.views(); paintLibNav(); } catch {}
   render();
+  startEcho();
   // anything that was mid-download when Phantasos closed carries on
   Object.values(dls).forEach(d => { if (d.status === 'downloading') d.status = 'queued'; });
   saveDls(); resumeQueue(); syncPending();
   if (remote) pollRemote();
   const room = store.get('troom'); if (room) { together.code = room; tPost({}).then(v => { together.v = v.v; together.offset = v.now * 1000 - Date.now(); paintTogether(v); runLoop(); }).catch(() => { together.code = null; store.del('troom'); }); }
+}
+
+/* ---------- Echo: voice control. "Put on Dune", "pause", "next episode", "play this in the living room" ---------- */
+let echoStarted = false;
+const echoHeads = () => auth ? { 'X-Jf-Token': auth.token } : {};
+const playing = () => session && !playerEl.classList.contains('hidden');
+async function echoRun(it){
+  const started = async (label) => {
+    await new Promise(r => setTimeout(r, 1500));
+    if (video.paused && playing()) return { ok: true, say: it.say, sub: 'Your browser needs a tap before it plays.', tap: { label: '▶  Play', fn: () => video.play().catch(() => {}) } };
+    return { ok: true };
+  };
+  switch (it.action) {
+    case 'play':
+      if (it.kind === 'film' || it.kind === 'show' || it.kind === 'episode') {
+        try { await playItem(it.id, it.at != null ? { startAt: it.at } : { resume: true }); } catch { return { ok: false, say: `Couldn’t start ${it.name || 'that'}.` }; }
+        return started();
+      }
+      return { ok: false, say: 'Open Apollo to play music.' };
+    case 'pause': if (!playing()) return { ok: false, say: 'Nothing is playing.' }; video.pause(); return { ok: true, quiet: !!it.quiet };
+    case 'resume': if (!playing()) return { ok: false, say: 'Nothing to carry on with. Try “put on” and a film.' }; await video.play().catch(() => {}); return started();
+    case 'next':
+      if (!playing()) return { ok: false, say: 'Nothing is playing.' };
+      if (session.item.Type !== 'Episode') return { ok: false, say: 'That’s a film, so there’s no next episode.' };
+      await playNextEpisode(); return { ok: true, say: 'Next episode.' };
+    case 'prev': if (!playing()) return { ok: false, say: 'Nothing is playing.' }; video.currentTime = Math.max(0, video.currentTime - 30); return { ok: true, say: 'Back 30 seconds.' };
+    case 'volume': video.volume = Math.max(0, Math.min(1, video.volume + it.by)); video.muted = false; return { ok: true, say: `Volume ${Math.round(video.volume * 100)}%.` };
+    case 'now': return playing() ? { ok: true, say: `This is ${titleOf(session.item)}.` } : { ok: false, say: 'Nothing is on right now.' };
+    case 'open': return it.app === 'phantasos' ? (location.hash = '#/home', { ok: true, say: 'Here are your films.' }) : { ok: false, say: 'Open apps from Olympus.' };
+    case 'scan': try { await fetch('/jf/Library/Refresh', { method: 'POST', headers: { Authorization: authHeader() } }); } catch {} return { ok: true, say: 'Looking for new films.' };
+  }
+  return { ok: false };
+}
+// what's on here, for "play this in the living room"
+function echoCurrent(){
+  if (!playing()) return null;
+  const it = session.item;
+  return { action: 'play', kind: it.Type === 'Episode' ? 'episode' : 'film', id: it.Id, name: titleOf(it), at: video.currentTime || 0, say_there: `Putting on ${titleOf(it)}.` };
+}
+function startEcho(){
+  if (echoStarted) return; echoStarted = true;
+  const s = document.createElement('script'); s.src = '/api/echo/ui.js';
+  s.onload = () => {
+    EchoUI.init({ app: 'phantasos', headers: echoHeads, mount: document.querySelector('.top .search'), run: echoRun, current: echoCurrent });
+    const pt = document.getElementById('pTogether');          // and in the player, where the search bar is out of sight
+    if (pt) pt.before(EchoUI.addButton(pt.parentNode));
+    bindEchoSettings();
+  };
+  s.onerror = () => { echoStarted = false; };
+  document.head.appendChild(s);
+}
+function bindEchoSettings(){
+  const box = document.querySelector('[data-echo-settings]:not([data-bound])');
+  if (box && window.EchoUI) { box.dataset.bound = '1'; box.innerHTML = EchoUI.settingsHtml(); EchoUI.bindSettings(box); }
 }
 
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});

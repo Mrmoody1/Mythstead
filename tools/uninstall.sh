@@ -57,7 +57,7 @@ for u in $UNITS; do
   sudo rm -f "/etc/systemd/system/$base.service" "/etc/systemd/system/$base.timer"
 done
 sudo rm -f /usr/lib/systemd/system-sleep/aegis-switch
-sudo rm -rf /opt/echo        # voice control: the program and its speech model, no data of yours
+sudo rm -rf /opt/echo /var/lib/echo   # voice control: the program, its speech model, your own words and screen names
 sudo systemctl daemon-reload; done_
 
 # 3. Docker apps

@@ -413,10 +413,10 @@ fi
 if [[ " ${WANT[*]} " =~ (apollo|phantasos) ]]; then
   run_app "$HOME_NAME (home screen)" "$DEST/apps/olympus/setup.sh"
 fi
-if [[ " ${WANT[*]} " =~ " apollo " ]]; then
+if [[ " ${WANT[*]} " =~ " apollo " || " ${WANT[*]} " =~ " phantasos " ]]; then
   # voice control is a nice-to-have: if it can't be set up now, everything else carries on
-  say "Setting up Echo (voice control for Olympus and Apollo)"
-  PORT_ECHO=$P_ECHO NAVIDROME_URL=http://127.0.0.1:$PORT_NAVIDROME bash "$DEST/apps/echo/setup.sh" 2>&1 | tee -a "$LOG" \
+  say "Setting up Echo (voice control for Olympus, Apollo and Phantasos)"
+  PORT_ECHO=$P_ECHO NAVIDROME_URL=http://127.0.0.1:$PORT_NAVIDROME JELLYFIN_URL=http://127.0.0.1:$PORT_JELLYFIN bash "$DEST/apps/echo/setup.sh" 2>&1 | tee -a "$LOG" \
     || warn "Voice control didn't finish setting up. Run the setup again to carry on; everything else works without it."
 fi
 

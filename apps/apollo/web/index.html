@@ -1900,41 +1900,36 @@ async function echoRun(it){
       if (it.kind === 'song') {
         const r = await api('getSong', { id: it.id }); const song = r.song;
         let rest = []; try { rest = (await songsOfAlbum(song.albumId)).filter(x => x.id !== song.id); } catch {}
-        return go([song, ...rest], false, it.name);
+        const res = await go([song, ...rest], false, it.name);
+        if (it.at > 3) { const seek = () => { try { audio.currentTime = it.at; } catch {} }; audio.readyState ? seek() : audio.addEventListener('loadedmetadata', seek, { once: true }); }
+        return res;
       }
       if (it.kind === 'liked') { const r = await api('getStarred2'); return go((r.starred2 && r.starred2.song) || [], it.shuffle, 'your liked songs'); }
       if (it.kind === 'all') return go(await allLibrarySongs(), true, 'your library');
       return { ok: false };
     }
-    case 'pause': if (!current()) return { ok: false, say: 'Nothing is playing.' }; audio.pause(); return { ok: true };
+    case 'pause': if (!current()) return { ok: false, say: 'Nothing is playing.' }; audio.pause(); return { ok: true, quiet: !!it.quiet };
     case 'resume': if (!current()) return { ok: false, say: 'Nothing to resume. Try “shuffle my music”.' }; if (!audio.src) loadCurrent(true); else await audio.play().catch(() => {}); return { ok: true };
     case 'next': if (!current()) return { ok: false, say: 'Nothing is playing.' }; next(); return { ok: true };
     case 'prev': if (!current()) return { ok: false, say: 'Nothing is playing.' }; prev(); return { ok: true };
     case 'volume': setVol(Math.round(audio.volume * 100 + it.by * 100)); return { ok: true, say: `Volume ${Math.round(audio.volume * 100)}%.` };
     case 'now': { const s = current(); return s && !audio.paused ? { ok: true, say: `This is ${s.title} by ${s.artist}.` } : { ok: false, say: 'Nothing is playing right now.' }; }
-    case 'open': return { ok: false, say: 'Open apps from Olympus.' };
+    case 'open': return it.app === 'apollo' ? { ok: true, say: 'Apollo’s open.' } : { ok: false, say: 'Open apps from Olympus.' };
     case 'scan': await api('startScan').catch(() => {}); return { ok: true, say: 'Looking for new music.' };
   }
   return { ok: false };
+}
+// what's playing here, for "play this in the living room"
+function echoCurrent(){
+  const s = current(); if (!s) return null;
+  return { action: 'play', kind: 'song', id: s.id, name: s.title, by: s.artist, at: audio.currentTime || 0, say_there: `Playing ${s.title} by ${s.artist}.` };
 }
 function startEcho(){
   if (echoStarted) return; echoStarted = true;
   const s = document.createElement('script'); s.src = '/api/echo/ui.js';
   s.onload = () => {
-    EchoUI.init({ headers: echoHeads, mount: document.querySelector('.search'), run: echoRun, bottom: (document.querySelector('footer.player')?.offsetHeight || 92) + 16 });
+    EchoUI.init({ app: 'apollo', headers: echoHeads, mount: document.querySelector('.search'), run: echoRun, current: echoCurrent });
     const box = document.querySelector('[data-echo-settings]'); if (box) { box.dataset.bound = '1'; box.innerHTML = EchoUI.settingsHtml(); EchoUI.bindSettings(box); }
-    // A command sent from Olympus on this device (or a link like #echo=...): play it here
-    const h = location.hash.match(/[#&]echo=([^&]+)/);
-    if (h) { try { const it = JSON.parse(decodeURIComponent(h[1])); history.replaceState(null, '', location.hash.replace(/[#&]echo=[^&]+/, '') || '#/'); EchoUI.act(it); } catch {} }
-    (async function wait(){
-      while (auth) {
-        try {
-          const r = await fetch('/api/echo/bus/wait', { headers: echoHeads() });
-          if (r.status === 401 || r.status === 503 || r.status === 404) { await new Promise(x => setTimeout(x, 30000)); continue; }
-          const j = await r.json(); if (j.cmd) EchoUI.act(j.cmd);
-        } catch { await new Promise(x => setTimeout(x, 10000)); }
-      }
-    })();
   };
   s.onerror = () => { echoStarted = false; };
   document.head.appendChild(s);

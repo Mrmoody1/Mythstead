@@ -41,7 +41,7 @@ _ECHO_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def echo_pass(handler):
-    """Send /api/echo/... to Echo with the caller's music sign-in and address (so it knows which device spoke)."""
+    """Send /api/echo/... to Echo with the caller's sign-in and address (so it knows which device spoke)."""
     n = int(handler.headers.get("Content-Length") or 0)
     if n > 600_000:
         handler.rfile.read(n)
@@ -50,7 +50,7 @@ def echo_pass(handler):
     body = handler.rfile.read(n) if n else None
     req = urllib.request.Request(ECHO_URL + handler.path[len("/api/echo"):], data=body if handler.command == "POST" else None,
                                  method=handler.command)
-    for key in ("X-Nav-U", "X-Nav-T", "X-Nav-S", "Content-Type"):
+    for key in ("X-Nav-U", "X-Nav-T", "X-Nav-S", "X-Jf-Token", "X-Echo-App", "Content-Type"):
         if handler.headers.get(key):
             req.add_header(key, handler.headers[key])
     req.add_header("X-Forwarded-For", (handler.headers.get("X-Forwarded-For") or handler.client_address[0]).split(",")[0].strip())

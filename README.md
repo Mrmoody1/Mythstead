@@ -84,15 +84,22 @@ New things appear within a few minutes. To check straight away, click **Scan for
 
 ## Voice control (Echo)
 
-Press the **microphone** in the search bar of Olympus or Apollo (or Alt+V) and say what you want:
+Press the **microphone** on the right of the search bar in Olympus, Apollo or Phantasos (or Alt+V) and say what you want:
 
 - "Play my morning playlist", "play some Daft Punk", "play the album Abbey Road", "shuffle my music", "play my liked songs"
+- "Put on Dune", "watch Severance", "put a film on", "next episode"
 - "Pause", "next song", "go back", "turn it up", "what's playing?"
 - "Open passwords", "scan for new media"
 
-Said in Olympus, music plays in Apollo on the same device (Olympus opens Apollo if it isn't open). In **Settings › Voice** you can switch on **"Hey Olympus"** to talk without pressing anything, choose the microphone, and have the answer spoken back. "Hey Olympus" listens only while Olympus or Apollo is open and on screen.
+Music plays in Apollo and films in Phantasos; said in Olympus, it opens the right app if it isn't open.
 
-Echo works on your PC only, with the open-source Vosk recogniser: what you say goes to your Mythstead PC and nowhere else. It knows the names in your own library, so it's quick even on a small PC. On a phone, open Olympus on its Tailscale (https) address; browsers only allow the microphone on secure pages.
+**Screens.** In **Settings › Voice**, give a device a name, like "Living room" or "Room 1". Then send things to it from anywhere: "put on Dune in the living room", "play my morning playlist in the kitchen", "pause in room 1". To move what's playing, say "play this in the living room". The named screen needs Olympus, Apollo or Phantasos open; if only Olympus is open (on a TV, say), it switches to the right app and starts it.
+
+**Your own words.** Also in **Settings › Voice**: add a word or phrase and what it does, like "bedtime" → "play my sleep playlist in the bedroom". They work on every screen.
+
+You can also switch on **"Hey Olympus"** to talk without pressing anything, choose the microphone, hide the text in the bar, and have the answer spoken back. "Hey Olympus" listens only while one of the apps is open and on screen.
+
+Echo works on your PC only, with the open-source Vosk recogniser: what you say goes to your Mythstead PC and nowhere else. It knows the names in your own music and films, so it's quick even on a small PC. On a phone, open the apps on their Tailscale (https) address; browsers only allow the microphone on secure pages.
 
 ## Add more apps
 
