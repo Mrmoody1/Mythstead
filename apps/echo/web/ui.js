@@ -24,14 +24,15 @@
 .echo-mic.on{color:var(--accent,#e0805f)}
 .echo-mic.extra{margin:0;width:40px;height:40px;color:#fff}
 .echo-mic.wake::after{content:'';position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--accent,#e0805f);box-shadow:0 0 0 2px var(--raised,#262522)}
-/* the bar: a slim strip pinned to the top of the window (it stays put when you scroll). A small orb, what Echo is
-   doing next to it (if that's on), and a thin line running out to each side that moves with your voice */
-.echo-stage{position:fixed;left:0;right:0;top:0;z-index:200;height:46px;transform:translateY(-110%);transition:transform .24s cubic-bezier(.2,.8,.2,1);
-  display:flex;align-items:center;justify-content:center;padding:0 48px;box-sizing:border-box;
-  background:color-mix(in srgb,var(--bg,#1f1e1c) 94%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
-  box-shadow:0 6px 20px rgba(0,0,0,.35);border-bottom:1px solid color-mix(in srgb,var(--accent,#e0805f) 30%,var(--line,#3a3836));
-  color:var(--text,#e8e4dc);font:inherit;pointer-events:none}
-.echo-stage.show{transform:none;pointer-events:auto}
+/* the bar: a small panel at the top of the page, centred over the page's content. It's part of the page, so it
+   scrolls away with everything else. A small orb, what Echo is doing next to it (if that's on), and a thin line each side that moves with your voice */
+.echo-stage{position:absolute;top:var(--echo-y,12px);left:var(--echo-x,50%);width:var(--echo-w,560px);max-width:calc(100vw - 24px);z-index:200;height:44px;
+  transform:translate(-50%,-140%);opacity:0;transition:transform .24s cubic-bezier(.2,.8,.2,1),opacity .2s;
+  display:flex;align-items:center;justify-content:center;padding:0 40px 0 14px;box-sizing:border-box;border-radius:14px;
+  background:color-mix(in srgb,var(--panel,#2a2826) 92%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border:1px solid color-mix(in srgb,var(--accent,#e0805f) 30%,var(--line,#3a3836));box-shadow:0 10px 30px rgba(0,0,0,.4);
+  color:var(--text,#e8e4dc);font:inherit;pointer-events:none;overflow:hidden}
+.echo-stage.show{transform:translate(-50%,0);opacity:1;pointer-events:auto}
 .echo-stage canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .echo-row{position:relative;display:flex;align-items:center;gap:12px;min-width:0;max-width:100%}
 .echo-dot{flex:none;width:30px;height:30px}
@@ -41,7 +42,7 @@
 .echo-cap small{font-size:12px;color:var(--muted,#9a958c);overflow:hidden;text-overflow:ellipsis}
 .echo-cap small q{color:var(--soft,#b8b2a8);quotes:'“' '”'}
 .echo-go{flex:none;padding:4px 11px;border-radius:8px;border:0;background:var(--accent,#e0805f);color:var(--accent-ink,#1f1e1c);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
-.echo-x{position:absolute;top:50%;right:10px;transform:translateY(-50%);width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--muted,#9a958c);font-size:18px;line-height:1;cursor:pointer}
+.echo-x{position:absolute;top:50%;right:6px;transform:translateY(-50%);width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--muted,#9a958c);font-size:18px;line-height:1;cursor:pointer}
 .echo-x:hover{background:var(--hover,#36332f);color:var(--text,#e8e4dc)}
 .echo-set{display:flex;flex-direction:column;gap:12px;margin-bottom:18px}
 .echo-set .modes{display:flex;flex-wrap:wrap;gap:8px}
@@ -73,7 +74,7 @@
 .echo-set .add button{flex:none}
 .echo-set .msg{font-size:12px;min-height:1em}
 .echo-set .msg.bad{color:var(--bad,#e06a5f)} .echo-set .msg.good{color:var(--ok,#7fb98a)}
-@media (max-width:560px){.echo-cap small{display:none}.echo-stage{padding:0 40px 0 14px}}
+@media (max-width:560px){.echo-cap small{display:none}}
 @media (prefers-reduced-motion:reduce){.echo-stage{transition:none}}
 `;
   const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
@@ -131,7 +132,7 @@
 
     // the lines out to each side
     for (const side of [-1, 1]) {
-      const x0 = side < 0 ? leftEnd : rightStart, x1 = side < 0 ? Math.max(10, x0 - 620) : Math.min(w - 46, x0 + 620), len = Math.abs(x1 - x0);
+      const x0 = side < 0 ? leftEnd : rightStart, x1 = side < 0 ? 14 : w - 40, len = Math.abs(x1 - x0);
       if (len < 20) continue;
       const grad = g.createLinearGradient(x0, 0, x1, 0); grad.addColorStop(0, col(err ? 0.35 : 0.8, 0.15)); grad.addColorStop(1, col(0));
       const amp = O.state === 'listen' ? 1 + v * (h * 0.3) : think ? 1.5 : 0;
@@ -188,8 +189,36 @@
     O.raf = sheet.classList.contains('show') ? requestAnimationFrame(drawOrb) : 0;
   }
   // state: listen | think | ok | err. title: what Echo is doing. heard: what it heard you say.
+  // Put it in the page itself (whichever part scrolls), at the top of what's on screen now, centred over the page's
+  // own content (not the side bar). Then it scrolls away with the rest of the page.
+  function scroller(el){
+    for (let n = el && el.parentElement; n && n !== document.body; n = n.parentElement) {
+      const o = getComputedStyle(n).overflowY;
+      if (o === 'auto' || o === 'scroll') return n;
+    }
+    return null;
+  }
+  function place(){
+    const el = cfg && cfg.mount && (cfg.mount.closest('header, .top, .searchbox') || cfg.mount);
+    const sc = scroller(el);
+    const host = sc || document.body;
+    if (sheet.parentElement !== host) {
+      if (sc && getComputedStyle(sc).position === 'static') sc.style.position = 'relative';
+      host.appendChild(sheet);
+    }
+    const hr = sc ? sc.getBoundingClientRect() : { left: 0, top: 0 };
+    const top = sc ? sc.scrollTop : (window.scrollY || document.documentElement.scrollTop);
+    sheet.style.setProperty('--echo-y', Math.round(top + 12) + 'px');
+    const box = el && el.getBoundingClientRect();
+    if (box && box.width > 300) {
+      sheet.style.setProperty('--echo-x', Math.round(box.left - hr.left + (sc ? sc.scrollLeft : window.scrollX) + box.width / 2) + 'px');
+      sheet.style.setProperty('--echo-w', Math.round(Math.min(620, box.width - 32)) + 'px');
+    } else { sheet.style.removeProperty('--echo-x'); sheet.style.removeProperty('--echo-w'); }
+  }
+  addEventListener('resize', () => { if (sheet && sheet.classList.contains('show')) place(); });
   function show(state, title, sub = '', heard = '', action = null){
     ensureSheet(); clearTimeout(hideT);
+    if (!sheet.classList.contains('show')) place();
     sheet.className = 'echo-stage show ' + state + (S.text ? '' : ' notext');
     O.rgb = rgbOf(getComputedStyle(sheet).getPropertyValue('--accent').trim());
     if (state === 'ok' && O.state !== 'ok') O.flash = 1;
