@@ -24,24 +24,24 @@
 .echo-mic.on{color:var(--accent,#e0805f)}
 .echo-mic.extra{margin:0;width:40px;height:40px;color:#fff}
 .echo-mic.wake::after{content:'';position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--accent,#e0805f);box-shadow:0 0 0 2px var(--raised,#262522)}
-/* the bar: slides down over the top of the page. What Echo is doing on top (if that's on), the orb on its line below */
-.echo-stage{position:fixed;left:0;right:0;top:0;z-index:200;transform:translateY(-105%);transition:transform .28s cubic-bezier(.2,.8,.2,1);
-  padding:20px 20px 6px;background:radial-gradient(120% 140% at 50% 100%,color-mix(in srgb,var(--accent,#e0805f) 9%,var(--bg,#1f1e1c)),var(--bg,#1f1e1c) 70%);
-  box-shadow:0 18px 40px rgba(0,0,0,.45);border-bottom:1px solid color-mix(in srgb,var(--accent,#e0805f) 28%,var(--line,#3a3836));
-  color:var(--text,#e8e4dc);font:inherit;text-align:center;pointer-events:none}
+/* the bar: a slim strip pinned to the top of the window (it stays put when you scroll). A small orb, what Echo is
+   doing next to it (if that's on), and a thin line running out to each side that moves with your voice */
+.echo-stage{position:fixed;left:0;right:0;top:0;z-index:200;height:46px;transform:translateY(-110%);transition:transform .24s cubic-bezier(.2,.8,.2,1);
+  display:flex;align-items:center;justify-content:center;padding:0 48px;box-sizing:border-box;
+  background:color-mix(in srgb,var(--bg,#1f1e1c) 94%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  box-shadow:0 6px 20px rgba(0,0,0,.35);border-bottom:1px solid color-mix(in srgb,var(--accent,#e0805f) 30%,var(--line,#3a3836));
+  color:var(--text,#e8e4dc);font:inherit;pointer-events:none}
 .echo-stage.show{transform:none;pointer-events:auto}
-.echo-stage.notext{padding-top:8px}
-.echo-stage.notext .echo-line{margin-top:0}
+.echo-stage canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.echo-row{position:relative;display:flex;align-items:center;gap:12px;min-width:0;max-width:100%}
+.echo-dot{flex:none;width:30px;height:30px}
+.echo-cap{display:flex;align-items:baseline;gap:8px;min-width:0;white-space:nowrap}
 .echo-stage.notext .echo-cap{display:none}
-.echo-cap{max-width:900px;margin:0 auto;min-height:40px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px}
-.echo-cap b{font-size:clamp(18px,2.4vw,26px);font-weight:500;letter-spacing:.02em;line-height:1.25;overflow-wrap:anywhere}
-.echo-cap small{font-size:13px;color:var(--muted,#9a958c);overflow-wrap:anywhere}
+.echo-cap b{font-size:14px;font-weight:500;letter-spacing:.01em;overflow:hidden;text-overflow:ellipsis}
+.echo-cap small{font-size:12px;color:var(--muted,#9a958c);overflow:hidden;text-overflow:ellipsis}
 .echo-cap small q{color:var(--soft,#b8b2a8);quotes:'“' '”'}
-.echo-line{position:relative;height:150px;margin-top:-6px}
-.echo-line canvas{position:absolute;inset:0;width:100%;height:100%}
-.echo-go{margin-top:4px;padding:8px 16px;border-radius:10px;border:0;background:var(--accent,#e0805f);color:var(--accent-ink,#1f1e1c);font:inherit;font-weight:600;cursor:pointer}
-.echo-stage.notext .echo-go{position:absolute;right:64px;top:50%;transform:translateY(-50%)}
-.echo-x{position:absolute;top:12px;right:16px;width:32px;height:32px;border:0;border-radius:9px;background:transparent;color:var(--muted,#9a958c);font-size:20px;cursor:pointer}
+.echo-go{flex:none;padding:4px 11px;border-radius:8px;border:0;background:var(--accent,#e0805f);color:var(--accent-ink,#1f1e1c);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.echo-x{position:absolute;top:50%;right:10px;transform:translateY(-50%);width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--muted,#9a958c);font-size:18px;line-height:1;cursor:pointer}
 .echo-x:hover{background:var(--hover,#36332f);color:var(--text,#e8e4dc)}
 .echo-set{display:flex;flex-direction:column;gap:12px;margin-bottom:18px}
 .echo-set .modes{display:flex;flex-wrap:wrap;gap:8px}
@@ -73,6 +73,7 @@
 .echo-set .add button{flex:none}
 .echo-set .msg{font-size:12px;min-height:1em}
 .echo-set .msg.bad{color:var(--bad,#e06a5f)} .echo-set .msg.good{color:var(--ok,#7fb98a)}
+@media (max-width:560px){.echo-cap small{display:none}.echo-stage{padding:0 40px 0 14px}}
 @media (prefers-reduced-motion:reduce){.echo-stage{transition:none}}
 `;
   const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
@@ -87,7 +88,7 @@
     if (sheet) return sheet;
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     sheet = document.createElement('div'); sheet.className = 'echo-stage'; sheet.setAttribute('role', 'status'); sheet.setAttribute('aria-live', 'polite');
-    sheet.innerHTML = `<div class="echo-cap"></div><div class="echo-line"><canvas aria-hidden="true"></canvas></div><button class="echo-x" type="button" aria-label="Close">×</button>`;
+    sheet.innerHTML = `<canvas aria-hidden="true"></canvas><div class="echo-row"><span class="echo-dot"></span><div class="echo-cap"></div></div><button class="echo-x" type="button" aria-label="Close">×</button>`;
     sheet.querySelector('.echo-x').onclick = () => { cancel(); hide(); };
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet.classList.contains('show')) { cancel(); hide(); } });
     document.body.appendChild(sheet);
@@ -100,7 +101,7 @@
   }
   // a sphere of a few hundred points, spread evenly, each with its own wobble
   function points(){
-    const n = 560, out = [], g = Math.PI * (3 - Math.sqrt(5));
+    const n = 220, out = [], g = Math.PI * (3 - Math.sqrt(5));
     for (let i = 0; i < n; i++) {
       const y = 1 - (i / (n - 1)) * 2, r = Math.sqrt(1 - y * y), a = g * i;
       out.push({ x: Math.cos(a) * r, y, z: Math.sin(a) * r, k: 0.82 + Math.random() * 0.3, w: Math.random() * 6.3, s: 0.5 + Math.random() * 1.3 });
@@ -123,27 +124,27 @@
     O.lvl += (O.target - O.lvl) * 0.22; O.flash *= 0.94;
     const v = Math.min(1, O.lvl * 9), speed = calm ? 0.2 : 1;
     O.t += (think ? 0.05 : 0.012 + v * 0.03) * speed;
-    const cx = w / 2, cy = h / 2, R = Math.min(h * 0.22, 34) * (1 + v * 0.2 + O.flash * 0.1);
+    const box = sheet.getBoundingClientRect(), dot = sheet.querySelector('.echo-dot').getBoundingClientRect(), row = sheet.querySelector('.echo-row').getBoundingClientRect();
+    const cx = dot.left - box.left + dot.width / 2, cy = h / 2, R = 7.5 * (1 + v * 0.25 + O.flash * 0.15);
+    const leftEnd = cx - 22, rightStart = Math.max(cx + 22, row.right - box.left + 14);
     g.globalCompositeOperation = 'lighter';
 
     // the lines out to each side
-    const gap = R + 26;
     for (const side of [-1, 1]) {
-      const x0 = cx + side * gap, x1 = side < 0 ? Math.max(14, cx - 560) : Math.min(w - 14, cx + 560), len = Math.abs(x1 - x0);
-      const grad = g.createLinearGradient(x0, 0, x1, 0); grad.addColorStop(0, col(err ? 0.35 : 0.85, 0.15)); grad.addColorStop(1, col(0));
-      const amp = O.state === 'listen' ? 2 + v * (h * 0.32) : think ? 3 : 0;
-      g.strokeStyle = grad; g.lineWidth = 1.6; g.beginPath();
+      const x0 = side < 0 ? leftEnd : rightStart, x1 = side < 0 ? Math.max(10, x0 - 620) : Math.min(w - 46, x0 + 620), len = Math.abs(x1 - x0);
+      if (len < 20) continue;
+      const grad = g.createLinearGradient(x0, 0, x1, 0); grad.addColorStop(0, col(err ? 0.35 : 0.8, 0.15)); grad.addColorStop(1, col(0));
+      const amp = O.state === 'listen' ? 1 + v * (h * 0.3) : think ? 1.5 : 0;
+      g.strokeStyle = grad; g.lineWidth = 1.2; g.beginPath();
       for (let d = 0; d <= len; d += 3) {
         const fade = Math.sin(Math.PI * Math.min(1, d / len)) ** 0.8;
-        const y = cy + Math.sin(d / 18 - O.t * 6) * amp * fade * (0.55 + 0.45 * Math.sin(d / 53 + O.t * 4));
+        const y = cy + Math.sin(d / 14 - O.t * 6) * amp * fade * (0.55 + 0.45 * Math.sin(d / 47 + O.t * 4));
         d ? g.lineTo(x0 + side * d, y) : g.moveTo(x0 + side * d, y);
       }
       g.stroke();
-      g.strokeStyle = grad; g.lineWidth = 1; g.beginPath();                    // ticks along the line, like a HUD
-      for (let d = 14; d < len; d += 26) { const tl = d % 104 === 14 ? 7 : 3; g.moveTo(x0 + side * d, cy + 12); g.lineTo(x0 + side * d, cy + 12 + tl); }
+      g.lineWidth = 1; g.beginPath();                                          // ticks along the line, like a HUD
+      for (let d = 12; d < len; d += 22) { const tl = d % 88 === 12 ? 4 : 2; g.moveTo(x0 + side * d, cy + 8); g.lineTo(x0 + side * d, cy + 8 + tl); }
       g.stroke();
-      g.strokeStyle = col(0.7, 0.2); g.lineWidth = 1.4; g.beginPath();          // a small bracket by the orb
-      g.moveTo(x0 + side * 8, cy - 9); g.lineTo(x0, cy - 9); g.lineTo(x0, cy + 9); g.lineTo(x0 + side * 8, cy + 9); g.stroke();
     }
 
     // the glow
@@ -152,14 +153,14 @@
     g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R * 2.05, 0, 7); g.fill();
 
     // the rings, turning different ways
-    const rings = [[R * 1.28, 1, 5, 0.55, 1.4], [R * 1.48, -0.7, 3, 0.35, 1], [R * 1.66, 0.45, 9, 0.28, 2.2]];
+    const rings = [[R * 1.32, 1, 5, 0.6, 1], [R * 1.6, -0.7, 3, 0.4, 0.8], [R * 1.85, 0.45, 9, 0.3, 1.2]];
     for (const [rr, dir, seg, a, lw] of rings) {
       g.strokeStyle = col(a * (err ? 0.6 : 1), 0.1); g.lineWidth = lw;
       const turn = O.t * dir * (think ? 3 : 1.2);
       for (let i = 0; i < seg; i++) { const s0 = turn + (i / seg) * Math.PI * 2; g.beginPath(); g.arc(cx, cy, rr, s0, s0 + (Math.PI * 2 / seg) * 0.62); g.stroke(); }
     }
     g.strokeStyle = col(0.22); g.lineWidth = 1; g.beginPath();                 // fine ticks on the outer ring
-    for (let i = 0; i < 72; i++) { const an = i / 72 * Math.PI * 2 - O.t * 0.4, r1 = R * 1.8, r2 = r1 + (i % 6 ? 2.5 : 6); g.moveTo(cx + Math.cos(an) * r1, cy + Math.sin(an) * r1); g.lineTo(cx + Math.cos(an) * r2, cy + Math.sin(an) * r2); }
+    for (let i = 0; i < 36; i++) { const an = i / 36 * Math.PI * 2 - O.t * 0.4, r1 = R * 2.05, r2 = r1 + (i % 6 ? 1.2 : 2.5); g.moveTo(cx + Math.cos(an) * r1, cy + Math.sin(an) * r1); g.lineTo(cx + Math.cos(an) * r2, cy + Math.sin(an) * r2); }
     g.stroke();
 
     // the sphere of light points
@@ -170,12 +171,12 @@
       const y2 = y * cxx - z * sxx; z = y * sxx + z * cxx; y = y2;
       const rr = R * p.k * jit, depth = (z + 1) / 2;
       g.fillStyle = col(0.18 + depth * 0.8, depth * 0.6);
-      const sz = p.s * (0.6 + depth * 0.9);
+      const sz = p.s * (0.35 + depth * 0.55);
       g.fillRect(cx + x * rr - sz / 2, cy + y * rr - sz / 2, sz, sz);
     }
     // threads of light inside, like the core of a reactor
-    g.lineWidth = 1.1;
-    for (let i = 0; i < 4; i++) {
+    g.lineWidth = 0.7;
+    for (let i = 0; i < 3; i++) {
       g.strokeStyle = col(0.35 + v * 0.3, 0.4); g.beginPath();
       g.ellipse(cx, cy, R * (0.62 - i * 0.08), R * (0.2 + i * 0.05), O.t * (i % 2 ? -1.6 : 1.1) + i, O.t * 2 + i, O.t * 2 + i + 4.2); g.stroke();
     }
@@ -194,11 +195,11 @@
     if (state === 'ok' && O.state !== 'ok') O.flash = 1;
     O.state = state; if (state !== 'listen') O.target = 0;
     sheet.querySelector('.echo-cap').innerHTML = `<b>${esc(title)}</b>${heard || sub ? `<small>${heard ? `<q>${esc(heard)}</q>` : ''}${heard && sub ? ' · ' : ''}${esc(sub)}</small>` : ''}${action ? `<button type="button" class="echo-go">${esc(action.label)}</button>` : ''}`;
-    if (action) { const go = sheet.querySelector('.echo-go'); go.onclick = () => { action.fn(); hide(); }; if (!S.text) sheet.appendChild(go); }
+    if (action) { const go = sheet.querySelector('.echo-go'); go.onclick = () => { action.fn(); hide(); }; if (!S.text) sheet.querySelector('.echo-row').appendChild(go); }
     allBtns().forEach(b => b.classList.toggle('on', state === 'listen' || state === 'think'));
     if (!O.raf) O.raf = requestAnimationFrame(drawOrb);
   }
-  function hide(after = 0){ clearTimeout(hideT); hideT = setTimeout(() => { if (sheet) { sheet.classList.remove('show'); sheet.querySelectorAll(':scope > .echo-go').forEach(b => b.remove()); } allBtns().forEach(b => b.classList.remove('on')); }, after); }
+  function hide(after = 0){ clearTimeout(hideT); hideT = setTimeout(() => { if (sheet) { sheet.classList.remove('show'); sheet.querySelectorAll('.echo-row > .echo-go').forEach(b => b.remove()); } allBtns().forEach(b => b.classList.remove('on')); }, after); }
   const level = (v) => { O.target = v; };
 
   function chime(up = true){
