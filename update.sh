@@ -71,8 +71,16 @@ for svc in apollo phantasos olympus; do
   for _ in $(seq 1 12); do sleep 1; systemctl is-active --quiet "$svc" && break; done
   if systemctl is-active --quiet "$svc"; then ok "$svc"
   else
-    FAILED+=("$svc"); warn "$svc didn't start. This is why:"
-    journalctl -u "$svc" -n 12 --no-pager -o cat 2>/dev/null | sed 's/^/      /' | tee -a "$LOG"
+    FAILED+=("$svc")
+    if journalctl -u "$svc" -n 15 --no-pager -o cat 2>/dev/null | grep -q "Address already in use"; then
+      # something else has its port: say what, in plain words
+      case $svc in olympus) P=${PORT_OLYMPUS:-8097};; apollo) P=${PORT_APOLLO:-8090};; phantasos) P=${PORT_PHANTASOS:-8095};; esac
+      warn "$svc didn't start: something else is using its port ($P). This is what:"
+      sudo ss -ltnp "sport = :$P" 2>/dev/null | tail -n +2 | sed 's/^/      /' | tee -a "$LOG"
+    else
+      warn "$svc didn't start. This is why:"
+      journalctl -u "$svc" -n 12 --no-pager -o cat 2>/dev/null | sed 's/^/      /' | tee -a "$LOG"
+    fi
   fi
 done
 

@@ -25,7 +25,15 @@ sudo mkdir -p "$OPT" && sudo chown "$USER:$USER" "$OPT"
 # ---------- Python environment with Vosk ----------
 if [ ! -x "$OPT/venv/bin/python" ] || ! "$OPT/venv/bin/python" -c "import vosk" 2>/dev/null; then
   echo "▸ Installing the speech recogniser (Vosk)"
-  python3 -m venv "$OPT/venv" 2>/dev/null || { sudo apt-get install -y -qq python3-venv >/dev/null; python3 -m venv "$OPT/venv"; }
+  # Ubuntu and Mint leave out the part of Python that makes these environments: add it first
+  if ! python3 -c "import ensurepip" 2>/dev/null; then
+    PYV=$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')
+    sudo apt-get install -y -qq "python$PYV-venv" python3-venv >/dev/null 2>&1 \
+      || { sudo apt-get update -qq >/dev/null 2>&1; sudo apt-get install -y -qq "python$PYV-venv" python3-venv >/dev/null 2>&1; } \
+      || { echo "✗ Couldn't add python$PYV-venv. Run:  sudo apt install python$PYV-venv  then the update again."; exit 1; }
+  fi
+  rm -rf "$OPT/venv"
+  python3 -m venv "$OPT/venv" || { echo "✗ Couldn't make Echo's Python environment."; exit 1; }
   "$OPT/venv/bin/pip" install -q --upgrade pip >/dev/null 2>&1 || true
   "$OPT/venv/bin/pip" install -q "vosk==0.3.45" || { echo "✗ Couldn't install Vosk. Check the internet connection and run the setup again."; exit 1; }
 fi
