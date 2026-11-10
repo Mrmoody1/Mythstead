@@ -17,23 +17,28 @@
 .echo-mic svg{width:19px;height:19px}
 .echo-mic.on{color:var(--accent,#e0805f)}
 .echo-mic.wake::after{content:'';position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--accent,#e0805f);box-shadow:0 0 0 2px var(--raised,#262522)}
-.echo-sheet{position:fixed;left:50%;bottom:28px;z-index:200;transform:translate(-50%,24px);opacity:0;pointer-events:none;width:min(460px,calc(100vw - 32px));
-  display:flex;align-items:center;gap:16px;padding:16px 18px;border-radius:20px;background:var(--panel,#2a2826);border:1px solid var(--line,#3a3836);
-  box-shadow:0 18px 50px rgba(0,0,0,.45);color:var(--text,#e8e4dc);font:inherit;transition:opacity .18s,transform .18s}
-.echo-sheet.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
-.echo-orb{flex:none;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;position:relative;background:color-mix(in srgb,var(--accent,#e0805f) 18%,transparent)}
-.echo-orb i{position:absolute;inset:0;border-radius:50%;border:2px solid var(--accent,#e0805f);transform:scale(var(--lvl,1));opacity:.55;transition:transform .08s linear}
-.echo-orb svg{width:22px;height:22px;color:var(--accent,#e0805f)}
-.echo-sheet.think .echo-orb i{border-color:transparent;border-top-color:var(--accent,#e0805f);opacity:1;animation:echo-spin .8s linear infinite}
-.echo-sheet.ok .echo-orb{background:color-mix(in srgb,var(--ok,#7fb98a) 20%,transparent)} .echo-sheet.ok .echo-orb svg,.echo-sheet.ok .echo-orb i{color:var(--ok,#7fb98a);border-color:var(--ok,#7fb98a)}
-.echo-sheet.err .echo-orb i{opacity:0}
+/* the stage: slides down over the top of the page. Your words (or the answer) on top, then a line with the orb in the middle */
+.echo-stage{position:fixed;left:0;right:0;top:0;z-index:200;transform:translateY(-105%);transition:transform .28s cubic-bezier(.2,.8,.2,1);
+  padding:26px 20px 20px;background:var(--bg,#1f1e1c);box-shadow:0 18px 40px rgba(0,0,0,.45);border-bottom:1px solid var(--line,#3a3836);
+  color:var(--text,#e8e4dc);font:inherit;text-align:center;pointer-events:none}
+.echo-stage.show{transform:none;pointer-events:auto}
+.echo-cap{max-width:900px;margin:0 auto;min-height:62px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px}
+.echo-cap b{font-size:clamp(19px,2.6vw,28px);font-weight:500;letter-spacing:.01em;line-height:1.25;overflow-wrap:anywhere}
+.echo-cap small{font-size:13px;color:var(--muted,#9a958c);overflow-wrap:anywhere}
+.echo-cap small q{color:var(--soft,#b8b2a8);quotes:'“' '”'}
+.echo-line{position:relative;height:72px;margin-top:8px}
+.echo-line canvas{position:absolute;inset:0;width:100%;height:100%}
+.echo-orb{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--accent,#e0805f) 80%,#fff),var(--accent,#e0805f) 55%,color-mix(in srgb,var(--accent,#e0805f) 70%,#000));
+  box-shadow:0 0 calc(18px + var(--glow,0px)) color-mix(in srgb,var(--accent,#e0805f) 55%,transparent);transform:scale(var(--lvl,1));transition:transform .09s linear,background .3s,box-shadow .3s}
+.echo-orb svg{width:20px;height:20px;color:var(--accent-ink,#1f1e1c)}
+.echo-orb i{position:absolute;inset:-7px;border-radius:50%;border:2px solid transparent}
+.echo-stage.think .echo-orb i{border-top-color:var(--accent,#e0805f);animation:echo-spin .8s linear infinite}
+.echo-stage.ok .echo-orb{background:var(--ok,#7fb98a);box-shadow:0 0 22px color-mix(in srgb,var(--ok,#7fb98a) 50%,transparent)}
+.echo-stage.err .echo-orb{background:var(--line,#3a3836);box-shadow:none} .echo-stage.err .echo-orb svg{color:var(--soft,#b8b2a8)}
 @keyframes echo-spin{to{transform:rotate(360deg)}}
-.echo-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.echo-txt b{font-size:15px;font-weight:600}
-.echo-txt span{font-size:12.5px;color:var(--muted,#9a958c);overflow-wrap:anywhere}
-.echo-txt q{font-size:13px;color:var(--soft,#b8b2a8);quotes:'“' '”'}
-.echo-go{margin-top:6px;align-self:flex-start;padding:7px 14px;border-radius:10px;border:0;background:var(--accent,#e0805f);color:var(--accent-ink,#1f1e1c);font:inherit;font-weight:600;cursor:pointer}
-.echo-x{flex:none;align-self:flex-start;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--muted,#9a958c);font-size:18px;cursor:pointer}
+.echo-go{margin-top:4px;padding:8px 16px;border-radius:10px;border:0;background:var(--accent,#e0805f);color:var(--accent-ink,#1f1e1c);font:inherit;font-weight:600;cursor:pointer}
+.echo-x{position:absolute;top:14px;right:16px;width:32px;height:32px;border:0;border-radius:9px;background:transparent;color:var(--muted,#9a958c);font-size:20px;cursor:pointer}
 .echo-x:hover{background:var(--hover,#36332f);color:var(--text,#e8e4dc)}
 .echo-set{display:flex;flex-direction:column;gap:12px;margin-bottom:18px}
 .echo-set .modes{display:flex;flex-wrap:wrap;gap:8px}
@@ -49,7 +54,7 @@
 .echo-set button[data-echo-test]:hover{border-color:var(--accent,#e0805f)}
 .echo-set .meter{flex:1;min-width:120px;height:6px;border-radius:3px;background:var(--line,#3a3836);overflow:hidden}
 .echo-set .meter i{display:block;height:100%;width:0;background:var(--accent,#e0805f);transition:width .08s}
-@media (prefers-reduced-motion:reduce){.echo-orb i{transition:none}.echo-sheet{transition:none}}
+@media (prefers-reduced-motion:reduce){.echo-stage,.echo-orb{transition:none}}
 `;
   const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -57,26 +62,56 @@
 
   let cfg = null, sheet = null, btn = null, hideT = 0;
 
-  /* ---------- the panel that shows what Echo is doing ---------- */
+  /* ---------- the stage that shows what Echo is doing ---------- */
+  let wave = { lvl: 0, target: 0, phase: 0, raf: 0, state: 'listen' };
   function ensureSheet(){
     if (sheet) return sheet;
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
-    sheet = document.createElement('div'); sheet.className = 'echo-sheet'; sheet.setAttribute('role', 'status'); sheet.setAttribute('aria-live', 'polite');
-    sheet.innerHTML = `<div class="echo-orb"><i></i>${MIC}</div><div class="echo-txt"></div><button class="echo-x" type="button" aria-label="Close">×</button>`;
+    sheet = document.createElement('div'); sheet.className = 'echo-stage'; sheet.setAttribute('role', 'status'); sheet.setAttribute('aria-live', 'polite');
+    sheet.innerHTML = `<div class="echo-cap"></div><div class="echo-line"><canvas></canvas><div class="echo-orb"><i></i>${MIC}</div></div><button class="echo-x" type="button" aria-label="Close">×</button>`;
     sheet.querySelector('.echo-x').onclick = () => { cancel(); hide(); };
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet.classList.contains('show')) { cancel(); hide(); } });
     document.body.appendChild(sheet);
     return sheet;
   }
+  // the line either side of the orb: a calm wave that moves with your voice while listening
+  function drawWave(){
+    const cv = sheet.querySelector('canvas'), dpr = window.devicePixelRatio || 1;
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const css = getComputedStyle(sheet);
+    const col = wave.state === 'ok' ? (css.getPropertyValue('--ok').trim() || '#7fb98a') : wave.state === 'err' ? (css.getPropertyValue('--line').trim() || '#3a3836') : (css.getPropertyValue('--accent').trim() || '#e0805f');
+    wave.lvl += (wave.target - wave.lvl) * 0.25; wave.phase += wave.state === 'think' ? 0.22 : 0.12;
+    const mid = h / 2, gap = 40, amp = wave.state === 'listen' ? 4 + Math.min(1, wave.lvl * 9) * (h / 2 - 6) : wave.state === 'think' ? 5 : 0;
+    for (const side of [-1, 1]) {
+      const x0 = w / 2 + side * gap, x1 = side < 0 ? Math.max(16, w / 2 - 520) : Math.min(w - 16, w / 2 + 520);
+      const grad = g.createLinearGradient(x0, 0, x1, 0); grad.addColorStop(0, col); grad.addColorStop(1, 'transparent');
+      g.strokeStyle = grad; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath();
+      const len = Math.abs(x1 - x0);
+      for (let d = 0; d <= len; d += 3) {
+        const fade = Math.sin(Math.PI * Math.min(1, d / len)) ** 0.8;           // calm at both ends
+        const y = mid + Math.sin(d / 22 - wave.phase) * amp * fade * (0.6 + 0.4 * Math.sin(d / 57 + wave.phase * 0.7));
+        const x = x0 + side * d; d ? g.lineTo(x, y) : g.moveTo(x, y);
+      }
+      g.stroke();
+    }
+    wave.raf = sheet.classList.contains('show') ? requestAnimationFrame(drawWave) : 0;
+  }
   function show(state, title, sub = '', heard = '', action = null){
     ensureSheet(); clearTimeout(hideT);
-    sheet.className = 'echo-sheet show ' + state;
+    sheet.className = 'echo-stage show ' + state; wave.state = state; if (state !== 'listen') wave.target = 0;
     sheet.querySelector('.echo-orb').innerHTML = `<i></i>${state === 'ok' ? TICK : state === 'err' ? HUH : MIC}`;
-    sheet.querySelector('.echo-txt').innerHTML = `<b>${esc(title)}</b>${heard ? `<q>${esc(heard)}</q>` : ''}${sub ? `<span>${esc(sub)}</span>` : ''}${action ? `<button type="button" class="echo-go">${esc(action.label)}</button>` : ''}`;
+    sheet.querySelector('.echo-cap').innerHTML = `<b>${esc(title)}</b>${heard || sub ? `<small>${heard ? `<q>${esc(heard)}</q>` : ''}${heard && sub ? ' · ' : ''}${esc(sub)}</small>` : ''}${action ? `<button type="button" class="echo-go">${esc(action.label)}</button>` : ''}`;
     if (action) sheet.querySelector('.echo-go').onclick = () => { action.fn(); hide(); };
     if (btn) btn.classList.toggle('on', state === 'listen' || state === 'think');
+    if (!wave.raf) wave.raf = requestAnimationFrame(drawWave);
   }
   function hide(after = 0){ clearTimeout(hideT); hideT = setTimeout(() => { if (sheet) sheet.classList.remove('show'); if (btn) btn.classList.remove('on'); }, after); }
-  const level = (v) => { if (sheet) sheet.querySelector('.echo-orb').style.setProperty('--lvl', (1 + Math.min(0.45, v * 6)).toFixed(3)); };
+  const level = (v) => {
+    wave.target = v;
+    if (sheet) { const o = sheet.querySelector('.echo-orb'); o.style.setProperty('--lvl', (1 + Math.min(0.35, v * 5)).toFixed(3)); o.style.setProperty('--glow', Math.min(30, v * 400).toFixed(0) + 'px'); }
+  };
 
   function chime(up = true){
     try {
@@ -277,7 +312,6 @@
     btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); listen(); };
     ensureSheet();
     if (options.mount) options.mount.appendChild(btn);
-    if (options.bottom) sheet.style.bottom = options.bottom + 'px';     // above a player bar
     applyMode();
     // Alt+V talks, from anywhere on the page
     document.addEventListener('keydown', (e) => { if (e.altKey && (e.key === 'v' || e.key === 'V') && S.mode !== 'off') { e.preventDefault(); listen(); } });
