@@ -118,7 +118,7 @@ Add any of these whenever you like. Each shows up in Olympus, works on your phon
 
 **The apps:** new versions download by themselves each night. When some are ready, the Settings gear in Olympus gets a dot: open **Settings › Apps** and tap **Update all**. (Or `mythstead update-apps`.)
 
-**Mythstead itself:** members get each new version on Patreon. Download the zip, then run `mythstead update ~/Downloads/mythstead-x.y.z.zip`.
+**Mythstead itself:** members get each new version on Patreon. Download the zip, then run `mythstead update ~/Downloads/mythstead-x.y.z.zip`. It only swaps in the new version and restarts the apps (no questions, nothing reinstalled, settings and data kept), and takes a minute or two. If anything's not right afterwards, `mythstead rollback` puts the previous version back. On Windows, unzip the new version and double-click **Mythstead Setup**: it sees Mythstead is already there and just updates it.
 
 ## Help
 

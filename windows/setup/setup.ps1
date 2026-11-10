@@ -231,6 +231,18 @@ $vbs = Join-Path ([Environment]::GetFolderPath('Startup')) 'Mythstead.vbs'
 Copy-Item -Force (Join-Path $Here 'keepalive.vbs') $vbs
 Start-Process -FilePath 'wscript.exe' -ArgumentList "`"$vbs`"" -WindowStyle Hidden
 
+# ======================================================================= already installed? then this is just an update
+# new files in, apps restarted: no questions, no reinstall, settings and data kept
+$updated = $false
+$inst = Run 'wsl.exe' "-d $Distro -u mythstead -- test -f /home/mythstead/.mythstead/settings.env" 1
+if ($inst.code -eq 0) {
+    Say 'Updating Mythstead…' 'Your settings, music, films and passwords stay as they are. A minute or two.'
+    $r = Run 'wsl.exe' "-d $Distro -u mythstead -- bash /home/mythstead/mythstead-src/update.sh" 30
+    if ($r.code -ne 0) { Stop-Setup 'The update didn''t finish.' 'Run Mythstead Setup again. If it stops here again, send the details file to support.' }
+    $updated = $true
+}
+
+if (-not $updated) {
 # ======================================================================= 5. the questions, in the browser
 Say 'Opening the setup page in your browser…'
 # WSL shows its own welcome window the first time; it isn't needed for Mythstead
@@ -283,6 +295,7 @@ if (-not $pageHost) { Stop-Setup 'The setup page didn''t start.' 'Run Mythstead 
 Log "Setup page is up on $pageHost"
 $url = "http://${pageHost}:8099/#t=$token"
 Start-Process $url
+}
 
 # ======================================================================= 6. Start menu, desktop and the uninstaller
 $icoDest = Join-Path $Local 'mythstead.ico'; Copy-Item -Force (Join-Path $Here 'mythstead.ico') $icoDest
@@ -318,6 +331,13 @@ if (-not (Test-Path (Join-Path $Local 'asked-sleep'))) {
     }
 }
 
+if ($updated) {
+    Say 'Mythstead is up to date.' 'Opening Olympus. Press Ctrl+Shift+R there if it still looks the same.'
+    Start-Process 'http://localhost:8097/'
+    Pump 5000
+    $form.Close()
+    return
+}
 Say 'The setup page is open in your browser.' "Finish there. If you closed it by mistake, click Open it again.`nThis window closes by itself when setup is done."
 $btn.Text = 'Open it again'; $btn.Visible = $true
 $script:BtnMode = 'reopen'; $script:SetupUrl = $url

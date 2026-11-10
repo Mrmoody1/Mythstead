@@ -117,8 +117,20 @@ case "${1:-help}" in
     T=$(mktemp -d); unzip -q "$ZIP" -d "$T" || exit 1
     NEW=$(dirname "$(find "$T" -maxdepth 2 -name install.sh | head -1)")
     [ -f "$NEW/install.sh" ] || { echo "That zip doesn't look like a Mythstead download."; exit 1; }
-    echo "Updating to $(grep -oP '^MYTHSTEAD_VERSION="\K[^"]+' "$NEW/mythstead.conf"). Your settings and data are kept."
-    bash "$NEW/install.sh"; rm -rf "$T" ;;
+    if [ -f "$NEW/update.sh" ]; then bash "$NEW/update.sh"; RC=$?
+    else echo "Updating to $(grep -oP '^MYTHSTEAD_VERSION="\K[^"]+' "$NEW/mythstead.conf"). Your settings and data are kept."; bash "$NEW/install.sh"; RC=$?; fi
+    rm -rf "$T"; exit $RC ;;
+  rollback)
+    # put back the version that was there before the last update
+    P="$HOME/.mythstead/previous"
+    [ -d "$P/apps" ] || { echo "There's no earlier version kept on this PC."; exit 1; }
+    V=$(grep -oP '^MYTHSTEAD_VERSION="\K[^"]+' "$P/mythstead.conf" 2>/dev/null)
+    echo "Putting back version ${V:-before the last update}. Your settings and data are kept."
+    rsync -a --delete --exclude 'apps/olympus/chrysos.json' "$P/" "$HOME/mythstead/" || exit 1
+    [ -f "$HOME/.mythstead/previous-settings.env" ] && cp "$HOME/.mythstead/previous-settings.env" "$HOME/.mythstead/settings.env"
+    for svc in apollo phantasos olympus; do systemctl cat "$svc.service" >/dev/null 2>&1 && sudo systemctl restart "$svc"; done
+    systemctl cat echo.service >/dev/null 2>&1 && { cp "$HOME/mythstead/apps/echo/server.py" /opt/echo/server.py; cp "$HOME/mythstead/apps/echo/web/ui.js" /opt/echo/web/ui.js; sudo systemctl restart echo; }
+    echo "Done. Refresh Olympus (Ctrl+Shift+R)." ;;
   move) exec bash "$DEST/tools/move.sh" "${@:2}" ;;
   fix)
     # Phone addresses that weren't ready during setup (Tailscale's https takes a few minutes to switch on)
@@ -158,7 +170,8 @@ ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
   mythstead trading212      connect Trading 212 to ${MONEY_NAME} investments
   mythstead balances        turn on "Update balances" in ${HOME_NAME}
   mythstead sync            sync Trading 212 now  (also: sync --dry-run | --repair)
-  mythstead update FILE     install a new version from its zip
+  mythstead update FILE     install a new version from its zip (just the update, no reinstall)
+  mythstead rollback        put back the version you had before the last update
   mythstead logs [app]      recent log lines (olympus, apollo, phantasos, cerberus…)
 EOF
     ;;
