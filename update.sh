@@ -60,6 +60,9 @@ done
 
 # ---------- 4. restart the apps, so they run the new version ----------
 set -a; . "$SETTINGS"; set +a
+# two apps given the same port (an older installer could do that): say so plainly
+DUP=$(grep -E '^PORT_(OLYMPUS|APOLLO|PHANTASOS|ECHO|CERBERUS|BUDGET|INVESTMENTS)=' "$SETTINGS" | cut -d= -f2 | sort | uniq -d | head -1)
+[ -n "$DUP" ] && warn "Two apps are set to use the same port ($DUP): $(grep -E "^PORT_[A-Z]+=$DUP\$" "$SETTINGS" | cut -d= -f1 | sed 's/PORT_//' | tr 'A-Z\n' 'a-z ')- only one of them can run. Send this to support."
 has(){ [[ ",${MYTHSTEAD_APPS:-}," == *",$1,"* ]]; }
 unit(){ systemctl cat "$1.service" >/dev/null 2>&1; }
 say "Restarting the apps"

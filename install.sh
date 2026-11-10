@@ -280,13 +280,22 @@ fi
 
 # ---------- 3. settings ----------
 say "Saving settings"
-P_OLY=$(setting PORT_OLYMPUS "$(free_port $PORT_OLYMPUS)")
-P_APO=$(setting PORT_APOLLO "$(free_port $PORT_APOLLO)")
-P_PHA=$(setting PORT_PHANTASOS "$(free_port $PORT_PHANTASOS)")
-P_CER=$(setting PORT_CERBERUS "$(free_port $PORT_CERBERUS)")
-P_BUD=$(setting PORT_BUDGET "$(free_port $PORT_BUDGET)")
-P_INV=$(setting PORT_INVESTMENTS "$(free_port $PORT_INVESTMENTS)")
-P_ECHO=$(setting PORT_ECHO "$(free_port $PORT_ECHO)")
+# each app gets its own port: the one it already has, else the first free one that no other app has been given
+TAKEN=" "
+pick(){ # VAR SETTING DEFAULT
+  local v; v=$(setting "$2" "")
+  if [ -z "$v" ] || [[ "$TAKEN" == *" $v "* ]]; then
+    v=$3; while port_used "$v" || [[ "$TAKEN" == *" $v "* ]]; do v=$((v + 1)); done
+  fi
+  TAKEN="$TAKEN$v "; printf -v "$1" '%s' "$v"
+}
+pick P_OLY PORT_OLYMPUS "$PORT_OLYMPUS"
+pick P_APO PORT_APOLLO "$PORT_APOLLO"
+pick P_PHA PORT_PHANTASOS "$PORT_PHANTASOS"
+pick P_CER PORT_CERBERUS "$PORT_CERBERUS"
+pick P_BUD PORT_BUDGET "$PORT_BUDGET"
+pick P_INV PORT_INVESTMENTS "$PORT_INVESTMENTS"
+pick P_ECHO PORT_ECHO "$PORT_ECHO"
 TOPIC=$(setting NTFY_TOPIC "mythstead-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')")   # private: only you know it
 APPS_LIST=$(IFS=,; echo "${WANT[*]}")$( [ $HAVE_ODYSSEUS = 1 ] && echo ",odysseus" || true )
 # keep the extra apps added later with  mythstead add  (photos, books, …)
