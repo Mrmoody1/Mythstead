@@ -106,7 +106,7 @@ h2{margin:0;font-size:20px}
 .ep .cv img{position:relative;z-index:1}
 .ep .cv .prog,.ep .cv .seen{z-index:2}
 .card .ph{position:absolute;inset:0;display:flex;align-items:flex-end;padding:12px;color:var(--accent);font-weight:700;font-size:14px;word-break:break-word}
-.card .ti{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .ti{font-weight:500;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;line-height:1.35;overflow-wrap:anywhere}   /* up to three lines, so long titles can be read */
 .card .me2{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .prog{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(0,0,0,.5)}
 .prog span{display:block;height:100%;background:var(--accent)}
@@ -509,14 +509,14 @@ function posterCard(it){
       ${played ? `<span class="seen" title="Watched">${icon('check')}</span>` : ''}
       ${it.UserData && it.UserData.IsFavorite ? `<span class="seen fav" title="Favourite">${icon('heart')}</span>` : ''}
       ${pct(it) > 1 && !played ? `<span class="prog"><span style="width:${pct(it)}%"></span></span>` : ''}</div>
-    <span class="ti">${esc(titleOf(it))}</span><span class="me2">${esc(subOf(it))}</span></a>`;
+    <span class="ti" title="${esc(titleOf(it))}">${esc(titleOf(it))}</span><span class="me2">${esc(subOf(it))}</span></a>`;
 }
 function landCard(it, { resume=false } = {}){
   return `<button class="card land" data-play="${esc(it.Id)}" ${resume ? 'data-resume="1"' : ''} aria-label="Play ${esc(titleOf(it))}">
     <div class="cv"><span class="ph">${esc(titleOf(it))}</span>${imgTag(landOf(it), titleOf(it))}
       <span class="playov"><span>${icon('play')}</span></span>
       ${pct(it) > 1 ? `<span class="prog"><span style="width:${pct(it)}%"></span></span>` : ''}</div>
-    <span class="ti" style="text-align:left">${esc(titleOf(it))}</span>
+    <span class="ti" style="text-align:left" title="${esc(titleOf(it))}">${esc(titleOf(it))}</span>
     <span class="me2" style="text-align:left">${esc(it.Type === 'Episode' ? subOf(it) : (left(it) || subOf(it)))}</span></button>`;
 }
 const rowOf = (title, items, kind='poster', link='') => items.length ? `<section class="sec">

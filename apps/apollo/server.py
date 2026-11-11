@@ -10,6 +10,7 @@ Settings (environment variables):
 """
 import http.client
 import http.server
+import json
 import os
 import urllib.error
 import urllib.request
@@ -107,6 +108,8 @@ class ApolloHandler(http.server.SimpleHTTPRequestHandler):
             return echo_pass(self)
         if self.path in ("/api/inbox/file", "/api/inbox/name"):
             return self._to_olympus()
+        if self.path in ("/api/library/edit", "/api/library/remove"):
+            return self._library()
         if self._is_proxied():
             return self._proxy()
         self.send_error(405)
@@ -148,6 +151,32 @@ class ApolloHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Connection", "close")
         super().end_headers()
         self.wfile.write(body)
+
+    def _library(self):
+        """Fix a song's or album's details (the file is retagged and moved) or remove songs. Admin only."""
+        import library_edit as L
+        n = int(self.headers.get("Content-Length") or 0)
+        try:
+            body = json.loads(self.rfile.read(n) if 0 < n < 200_000 else b"{}")
+            cred = (self.headers["X-Nav-U"], self.headers["X-Nav-T"], self.headers["X-Nav-S"])
+            ids = [str(i) for i in body.get("ids") or []][:500]
+            if self.path.endswith("/edit"):
+                out = L.edit(cred, ids, body.get("title"), body.get("artist"), body.get("album"), body.get("year"))
+            else:
+                out = L.remove(cred, ids)
+            code = 200
+        except L.Refused as e:
+            out, code = {"error": str(e)}, e.code
+        except (KeyError, ValueError, TypeError):
+            out, code = {"error": "Sign in to Apollo again, then try once more."}, 400
+        except Exception as e:
+            out, code = {"error": f"That didn't work: {str(e)[:160]}"}, 500
+        data = json.dumps(out).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def end_headers(self):
         if not self._is_proxied():

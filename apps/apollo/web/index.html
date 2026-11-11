@@ -83,7 +83,7 @@ h2{margin:0;font-size:20px}
 .big.mosaic{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;overflow:hidden}
 .big.mosaic img{width:100%;height:100%;object-fit:cover}
 .mixtag{position:absolute;left:10px;top:10px;padding:3px 8px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;letter-spacing:.06em;text-transform:uppercase}
-.card .ti{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .ti{font-weight:500;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;line-height:1.35;overflow-wrap:anywhere}   /* up to three lines, so long titles can be read */
 .card .me2{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card .fab{position:absolute;right:20px;top:calc(12px + (100% - 24px) * 0);}
 .cvplay{position:absolute;right:10px;bottom:10px;width:44px;height:44px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;opacity:0;transform:translateY(6px);transition:.15s;box-shadow:0 6px 16px rgba(0,0,0,.4)}
@@ -276,6 +276,14 @@ input[type=range]:hover::-moz-range-thumb{opacity:1}
 
 /* dialog */
 dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);padding:24px;width:min(380px,calc(100vw - 32px))}
+dialog.eddlg{width:min(460px,calc(100vw - 32px))}
+.eddlg form{display:flex;flex-direction:column;gap:12px}
+.eddlg h3{margin:0}
+.eddlg .sub{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
+.eddlg .msg{margin:0;min-height:1em;font-size:13px;color:#e06a5f}
+.eddlg .msg.ok{color:var(--muted)}
+.primary.danger{background:#e06a5f;border-color:#e06a5f;color:#fff}
+.artsongs .sechead{display:flex;align-items:baseline;gap:12px}
 dialog::backdrop{background:rgba(0,0,0,.55)}
 dialog form{display:flex;flex-direction:column;gap:16px}
 dialog h3{margin:0;font-size:16px}
@@ -471,6 +479,34 @@ dialog .primary{padding:0 22px}
   </form>
 </dialog>
 
+<dialog id="edDlg" class="eddlg">
+  <form method="dialog" id="edForm">
+    <h3 id="edTitle">Fix song details</h3>
+    <p class="sub" id="edSub"></p>
+    <label class="field" id="edTitleRow"><span>Song</span><input name="title" autocomplete="off" maxlength="200"></label>
+    <label class="field"><span>Artist</span><input name="artist" autocomplete="off" maxlength="200" list="edArtists"></label>
+    <label class="field"><span>Album</span><input name="album" autocomplete="off" maxlength="200" list="edAlbums"></label>
+    <label class="field" style="max-width:130px"><span>Year</span><input name="year" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+    <datalist id="edArtists"></datalist><datalist id="edAlbums"></datalist>
+    <p class="msg" id="edMsg" aria-live="polite"></p>
+    <div class="row">
+      <button type="button" class="ghost" id="edCancel">Cancel</button>
+      <button type="submit" class="primary" id="edOk">Save</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="rmDlg" class="eddlg">
+  <form method="dialog">
+    <h3 id="rmTitle">Remove song</h3>
+    <p class="sub" id="rmSub"></p>
+    <p class="msg" id="rmMsg" aria-live="polite"></p>
+    <div class="row">
+      <button type="button" class="ghost" id="rmCancel">Cancel</button>
+      <button type="button" class="primary danger" id="rmOk">Delete from the PC</button>
+    </div>
+  </form>
+</dialog>
+
 <script>
 (() => {
 'use strict';
@@ -503,6 +539,7 @@ const ICONS = {
   more: `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>`,
   pin: P('<path d="M9 4h6l-1 6 4 4H6l4-4zM12 14v7"/>'),
   trash: P('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
+  edit: P('<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13 7l4 4"/>'),
   next2: P('<path d="M4 6h10M4 12h10M4 18h6M16 14l4 3-4 3z"/>'),
   remove: P('<path d="M5 12h14"/>'),
   check: P('<path d="M5 12l5 5 9-10"/>', 'width="18" height="18"'),
@@ -718,14 +755,14 @@ function albumCard(a){
   return `<a class="card" href="#/album/${encodeURIComponent(a.id)}">
     <div class="cv">${art(a.coverArt || a.id, a.name)}
       <button class="cvplay" data-play-album="${esc(a.id)}" aria-label="Play ${esc(a.name)}">${icon('playBig')}</button></div>
-    <span class="ti">${esc(a.name)}</span>
+    <span class="ti" title="${esc(a.name)}">${esc(a.name)}</span>
     <span class="me2">${esc(a.artist || '')}${a.year ? ' · ' + a.year : ''}</span>
   </a>`;
 }
 function artistCard(a){
   return `<a class="card round" href="#/artist/${encodeURIComponent(a.id)}">
     <div class="cv">${art(a.coverArt || ('ar-' + a.id), a.name)}</div>
-    <span class="ti">${esc(a.name)}</span>
+    <span class="ti" title="${esc(a.name)}">${esc(a.name)}</span>
     <span class="me2">${a.albumCount != null ? a.albumCount + (a.albumCount === 1 ? ' album' : ' albums') : 'Artist'}</span>
   </a>`;
 }
@@ -734,7 +771,7 @@ function playlistCard(p){
   const by = isMine(p) ? (p.public ? 'Shared · ' : '') : `by ${p.owner} · `;
   return `<a class="card" href="#/playlist/${encodeURIComponent(p.id)}">
     <div class="cv">${art(p.coverArt, p.name)}</div>
-    <span class="ti">${esc(p.name)}</span>
+    <span class="ti" title="${esc(p.name)}">${esc(p.name)}</span>
     <span class="me2">${esc(by)}${p.songCount || 0} songs</span>
   </a>`;
 }
@@ -876,7 +913,7 @@ function mixCard(m){
   return `<a class="card" href="#/mix/${m.key}">
     <div class="cv mosaic">${mosaic(m.songs, 150)}<span class="mixtag">Mix</span>
       <button class="cvplay" data-play-mix="${m.key}" aria-label="Play ${esc(m.name)}">${icon('playBig')}</button></div>
-    <span class="ti">${esc(m.name)}</span><span class="me2">${esc(m.sub)}</span></a>`;
+    <span class="ti" title="${esc(m.name)}">${esc(m.name)}</span><span class="me2">${esc(m.sub)}</span></a>`;
 }
 function mixSection(mixes){
   if (mixes && !mixes.length) return '';
@@ -945,6 +982,9 @@ const routes = {
   async artist(id){
     const r = await api('getArtist', { id });
     const a = r.artist; const albums = a.album || [];
+    // every song of theirs, album by album (newest album first, in track order)
+    const lists = await Promise.all(albums.map(al => api('getAlbum', { id: al.id }).then(x => (x.album && x.album.song) || []).catch(() => [])));
+    const songs = lists.flatMap((l, i) => l.slice().sort((x, y) => (x.discNumber || 1) - (y.discNumber || 1) || (x.track || 0) - (y.track || 0)));
     return `<section class="hero round">
         <div class="big">${art(a.coverArt || ('ar-' + a.id), a.name, 500)}</div>
         <div class="meta"><span class="kind">Artist</span><h1>${esc(a.name)}</h1>
@@ -954,7 +994,8 @@ const routes = {
         <button class="bigplay" data-play-artist="${esc(a.id)}" aria-label="Play ${esc(a.name)}">${icon('playBig')}</button>
         <button class="ibtn" data-play-artist="${esc(a.id)}" data-shuffle="1" aria-label="Shuffle ${esc(a.name)}">${icon('shuffle')}</button>
       </div>
-      <section class="sec"><h2>Albums</h2><div class="grid">${albums.map(albumCard).join('')}</div></section>`;
+      <section class="sec"><h2>Albums</h2><div class="grid">${albums.map(albumCard).join('')}</div></section>
+      ${songs.length ? `<section class="sec artsongs"><div class="sechead"><h2>Songs</h2><span class="sub">${songs.length}</span></div>${trackTable(songs, { showAlbum: true })}</section>` : ''}`;
   },
 
   async album(id){
@@ -1705,6 +1746,87 @@ async function createPlaylistFlow(songIds=[], suggested=''){
   return r.playlist && r.playlist.id;
 }
 
+/* ---------- fixing the library: a song in the wrong album, a compilation you don't want ---------- */
+let adminP = null;
+function isAdmin(){
+  if (!adminP) adminP = api('getUser', { username: auth.username }).then(r => !!(r.user && r.user.adminRole)).catch(() => false);
+  return adminP;
+}
+const navHeads = () => ({ 'X-Nav-U': auth.username, 'X-Nav-T': auth.t, 'X-Nav-S': auth.s, 'Content-Type': 'application/json' });
+async function libraryCall(path, body){
+  const r = await fetch('/api/library/' + path, { method: 'POST', headers: navHeads(), body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'That didn’t work.');
+  return j;
+}
+// after a change Navidrome looks at the folders again; wait for it, then show where things went
+async function afterRescan(go){
+  for (let i = 0; i < 40; i++) {
+    await new Promise(r => setTimeout(r, i < 3 ? 700 : 1500));
+    try { const st = (await api('getScanStatus')).scanStatus; if (!st || !st.scanning) break; } catch { break; }
+  }
+  try { await go(); } catch { render(); }
+}
+async function fillSuggestions(){
+  try {
+    const r = await api('getArtists');
+    const names = ((r.artists && r.artists.index) || []).flatMap(ix => ix.artist || []).map(a => a.name);
+    $('#edArtists').innerHTML = names.slice(0, 800).map(n => `<option value="${esc(n)}">`).join('');
+    const al = await api('getAlbumList2', { type: 'alphabeticalByName', size: 500 });
+    $('#edAlbums').innerHTML = ((al.albumList2 && al.albumList2.album) || []).map(a => `<option value="${esc(a.name)}">${esc(a.artist || '')}</option>`).join('');
+  } catch {}
+}
+function editSongs(songs, ctx={}){
+  const one = songs.length === 1 ? songs[0] : null, f = $('#edForm'), dlg = $('#edDlg');
+  $('#edTitle').textContent = ctx.album ? 'Fix album details' : one ? 'Fix song details' : `Fix ${songs.length} songs`;
+  $('#edSub').textContent = ctx.album
+    ? 'Every song on this album moves to the artist and album you type. Pick an album you already have to put them together.'
+    : 'The song moves to the artist and album you type. Pick ones you already have from the list, or type new ones.';
+  $('#edTitleRow').hidden = !one;
+  const same = (k) => songs.every(x => (x[k] || '') === (songs[0][k] || '')) ? (songs[0][k] || '') : '';
+  f.title.value = one ? one.title || '' : '';
+  f.artist.value = ctx.album ? (same('albumArtist') || same('artist')) : same('artist');
+  f.album.value = same('album'); f.year.value = same('year') || '';
+  $('#edMsg').textContent = ''; $('#edMsg').className = 'msg'; $('#edOk').disabled = false;
+  fillSuggestions();
+  $('#edCancel').onclick = () => dlg.close();
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const body = { ids: songs.map(x => x.id), artist: f.artist.value.trim(), album: f.album.value.trim(), year: f.year.value.trim() };
+    if (one) body.title = f.title.value.trim();
+    if (!body.artist || !body.album || (one && !body.title)) { $('#edMsg').textContent = 'Fill in the song, the artist and the album.'; return; }
+    $('#edOk').disabled = true; $('#edMsg').className = 'msg ok'; $('#edMsg').textContent = 'Moving…';
+    try { await libraryCall('edit', body); }
+    catch (e) { $('#edMsg').className = 'msg'; $('#edMsg').textContent = e.message; $('#edOk').disabled = false; return; }
+    dlg.close(); toast('Saved. Apollo is updating…');
+    afterRescan(async () => {
+      // go to the album it's in now
+      const r = await api('search3', { query: body.album, albumCount: 20, artistCount: 0, songCount: 0 });
+      const al = ((r.searchResult3 && r.searchResult3.album) || []).find(a => a.name.toLowerCase() === body.album.toLowerCase() && (a.artist || '').toLowerCase() === body.artist.toLowerCase());
+      if (al) location.hash = '#/album/' + encodeURIComponent(al.id); else render();
+      toast(`Now in ${body.album} by ${body.artist}`);
+    });
+  };
+  dlg.showModal(); (one ? f.title : f.artist).focus();
+}
+function removeSongs(songs, ctx={}){
+  const one = songs.length === 1 ? songs[0] : null, dlg = $('#rmDlg');
+  $('#rmTitle').textContent = ctx.album ? 'Remove album' : one ? 'Remove song' : `Remove ${songs.length} songs`;
+  $('#rmSub').textContent = (ctx.album ? `All ${songs.length} songs on “${songs[0].album}”` : one ? `“${one.title}” by ${one.artist}` : `${songs.length} songs`) +
+    ' will be deleted from the PC. This can’t be undone.';
+  $('#rmMsg').textContent = ''; $('#rmOk').disabled = false;
+  $('#rmCancel').onclick = () => dlg.close();
+  $('#rmOk').onclick = async () => {
+    $('#rmOk').disabled = true;
+    try { await libraryCall('remove', { ids: songs.map(x => x.id) }); }
+    catch (e) { $('#rmMsg').textContent = e.message; $('#rmOk').disabled = false; return; }
+    dlg.close(); toast(ctx.album ? 'Album removed' : 'Removed');
+    const artistId = songs[0].artistId;
+    afterRescan(async () => { if (ctx.album && artistId) location.hash = '#/artist/' + encodeURIComponent(artistId); else render(); });
+  };
+  dlg.showModal();
+}
+
 /* ---------- the ⋯ menu ---------- */
 const menu = $('#menu');
 let menuAnchor = null;
@@ -1738,6 +1860,11 @@ async function openSongMenu(anchor, songs, ctx={}){
   if (CAN_OFFLINE) {
     if (one && isDl(one.id)) html += item('trash', 'Remove download', async () => { await removeSongDownload(one.id); toast('Download removed'); });
     else if (one) html += item('dl', 'Download', () => { downloadSongs([one]); });
+  }
+  if (await isAdmin() && !ctx.inQueue && ctx.playlistId == null) {
+    html += `<hr>`;
+    html += item('edit', ctx.album ? 'Fix album details…' : one ? 'Fix song details…' : `Fix details of ${songs.length} songs…`, () => editSongs(songs, ctx));
+    html += item('trash', ctx.album ? 'Remove album…' : one ? 'Remove song…' : `Remove ${songs.length} songs…`, () => removeSongs(songs, ctx));
   }
   html += `<hr><div class="lbl">Add ${one ? 'song' : songs.length + ' songs'} to playlist</div>`;
   html += item('add', 'New playlist…', async () => { await createPlaylistFlow(ids); });
