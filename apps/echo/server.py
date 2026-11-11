@@ -666,7 +666,8 @@ _kokoro = {"at": 0, "voices": []}
 
 def kokoro_voices():
     """Kokoro's English voices (British first), from its own program. Asked again every minute."""
-    if time.time() - _kokoro["at"] < 60:
+    # a list is kept for a minute; "not answering" only for a few seconds (it takes a moment to start)
+    if time.time() - _kokoro["at"] < (60 if _kokoro["voices"] else 5):
         return _kokoro["voices"]
     try:
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(KOKORO_URL + "/info", timeout=3) as r:

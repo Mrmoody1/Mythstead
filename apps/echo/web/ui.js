@@ -587,7 +587,8 @@
       if (daniel && !S.voicePicked && (S.voice === 'cori' || /^en_GB-cori-/.test(S.voice))) { S.voice = daniel.id; save(); }
       const short = { cori: mine.find(v => /^en_GB-cori-/.test(v.id)), northern: mine.find(v => /northern_english_male/.test(v.id)) };
       if (short[S.voice]) { S.voice = short[S.voice].id; save(); }
-      if (S.voice !== 'browser' && mine.length && !mine.some(v => v.id === S.voice)) { S.voice = (daniel || mine[0]).id; save(); }
+      if (S.voice !== 'browser' && !/^kokoro-/.test(S.voice) && mine.length && !mine.some(v => v.id === S.voice)) { S.voice = (daniel || mine[0]).id; save(); }
+      if (/^kokoro-/.test(S.voice) && !daniel) say('Daniel and the other Kokoro voices aren’t running on the PC right now, so Cori speaks for now. Run the update again, or see Troubleshooting.', true);
       vSel.innerHTML = mine.map(v => `<option value="${esc(v.id)}" ${S.voice === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('') +
         `<option value="browser" ${S.voice === 'browser' ? 'selected' : ''}>Your browser’s voice</option>`;
       if (!mine.length) say('Echo’s own voice isn’t set up on the PC yet, so your browser’s voice is used. Run the update again.', true);
@@ -753,7 +754,8 @@
   function init(options){
     cfg = options; S = load();
     // the old default voice (Cori) becomes the new one (Daniel); a voice you chose yourself stays
-    if (!S.voicePicked && (S.voice === 'cori' || /^en_GB-cori-/.test(S.voice || ''))) { S.voice = 'kokoro-bm_daniel'; save(); }
+    // once, when Kokoro arrives: whichever Piper voice was in use moves to Daniel (pick another any time after)
+    if (!S.kokoro) { S.kokoro = 1; if (!/^kokoro-/.test(S.voice || '') && S.voice !== 'browser') S.voice = 'kokoro-bm_daniel'; save(); }
     btn = micButton();
     ensureSheet();
     if (options.mount) options.mount.appendChild(btn);
