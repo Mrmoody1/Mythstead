@@ -209,9 +209,22 @@ def films_household():
         lib = _libs.get("jf:household")
         if lib and time.time() - lib["at"] < 600:
             return lib
-    lib = {"at": time.time(), "film": [], "show": []}
+    lib = {"at": time.time(), "film": [], "show": [], "error": ""}
+    q = dict(Recursive="true", IncludeItemTypes="Movie,Series", Fields="ProductionYear", Limit=6000)
+    got = {}
     try:
-        got = jellyfin(key, "/Items", Recursive="true", IncludeItemTypes="Movie,Series", Fields="ProductionYear", Limit=6000)
+        got = jellyfin(key, "/Items", **q)                      # newer Jellyfin
+    except Exception as e:
+        lib["error"] = f"/Items: {e}"
+    if not got.get("Items"):
+        try:                                                    # older Jellyfin wants a user: ask as the first admin
+            users = jellyfin(key, "/Users")
+            admin = next((u for u in users if (u.get("Policy") or {}).get("IsAdministrator")), users[0] if users else None)
+            if admin:
+                got = jellyfin(key, f"/Users/{admin['Id']}/Items", **q)
+        except Exception as e:
+            lib["error"] += f" /Users: {e}"
+    try:
         for it in got.get("Items", []):
             kind = "film" if it.get("Type") == "Movie" else "show"
             lib[kind].append((plain(it.get("Name", "")), it["Id"], it.get("Name", ""), str(it.get("ProductionYear") or "")))
@@ -431,6 +444,8 @@ def understand(text, lib, app=None):
         t = re.sub(r"^(?:\S+ ){0,2}olympus\b\s*", "", t)
     t = re.sub(r"^(?:on|from) this (?:pc|computer|screen|device|one)\s*", "", t)
     t = FILLER.sub("", t).strip()
+    t = re.sub(r"^(?:(?:me|uh|um|er|and|so|ok|okay|right|just|now|yeah|i|i'd like to|can i|let's)\s+)+(?=(?:play|put|watch|pause|stop|open|shuffle|next|skip|turn|what|start)\b)", "", t)
+    t = re.sub(r"^play play\b", "play", t)
     t = re.sub(r"\s+(?:please|now)$", "", t)
     t, room = split_room(t, lib.get("rooms", []))
     t = re.sub(r"\s+(?:please|now|right now)$", "", t)
@@ -727,7 +742,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"phrases": phrases()})
         if url.path == "/vocab":
             lib = library(who)
-            return self._json({k: len(lib[k]) for k in ("playlist", "artist", "album", "song", "film", "show")})
+            out = {k: len(lib[k]) for k in ("playlist", "artist", "album", "song", "film", "show")}
+            out["film_source"] = "your sign-in" if who.get("jf") else ("household key" if os.path.exists(os.path.expanduser("~/.mythstead/jellyfin-key")) else "none")
+            hh = _libs.get("jf:household")
+            if hh and hh.get("error") and not (hh["film"] or hh["show"]):
+                out["film_error"] = hh["error"][:200]
+            return self._json(out)
         self._json({"error": "not found"}, 404)
 
     def do_POST(self):
