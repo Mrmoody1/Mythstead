@@ -168,6 +168,9 @@ def edit(cred, ids, title=None, artist=None, album=None, year=None):
         if os.path.realpath(dst) != os.path.realpath(src):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.move(src, dst)
+            lrc = os.path.splitext(src)[0] + ".lrc"                 # its lyrics go with it
+            if os.path.exists(lrc) and not os.path.exists(os.path.splitext(dst)[0] + ".lrc"):
+                shutil.move(lrc, os.path.splitext(dst)[0] + ".lrc")
             # the cover goes too, but only when the whole album has moved (not one song out of a compilation)
             old = os.path.dirname(src)
             left = [f for f in os.listdir(old) if os.path.splitext(f)[1].lower() in AUDIO]
@@ -197,8 +200,34 @@ def remove(cred, ids):
     done = []
     for f in files:
         os.remove(f)
+        try:
+            os.remove(os.path.splitext(f)[0] + ".lrc")                # and its lyrics
+        except OSError:
+            pass
         tidy_folders(os.path.dirname(f), music)
         done.append(f"removed {os.path.relpath(f, music)}")
     log(done)
     rescan(cred)
     return {"ok": True, "removed": len(done)}
+
+
+def lyrics(cred, sid):
+    """Lyrics for one song, found now and saved next to it (any signed-in listener can ask)."""
+    try:
+        s = sub(cred, "getSong", id=sid).get("song") or {}
+    except Refused:
+        raise Refused("Sign in to Apollo again.", 401)
+    music = music_dir()
+    path = locate(s, music)
+    lrc = os.path.splitext(path)[0] + ".lrc"
+    if os.path.exists(lrc):
+        text = open(lrc, encoding="utf-8", errors="replace").read()
+    else:
+        text = tidy.lrclib(s.get("artist") or "", s.get("title") or "", s.get("album") or "", s.get("duration"))
+        if not text:
+            return {"lyrics": None}
+        with open(lrc, "w", encoding="utf-8") as f:
+            f.write(text.strip() + "\n")
+        log([f"lyrics  {os.path.relpath(lrc, music)}"])
+        rescan(cred)
+    return {"lyrics": text}

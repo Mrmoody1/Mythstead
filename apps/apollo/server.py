@@ -108,7 +108,7 @@ class ApolloHandler(http.server.SimpleHTTPRequestHandler):
             return echo_pass(self)
         if self.path in ("/api/inbox/file", "/api/inbox/name"):
             return self._to_olympus()
-        if self.path in ("/api/library/edit", "/api/library/remove"):
+        if self.path in ("/api/library/edit", "/api/library/remove", "/api/library/lyrics"):
             return self._library()
         if self._is_proxied():
             return self._proxy()
@@ -160,7 +160,9 @@ class ApolloHandler(http.server.SimpleHTTPRequestHandler):
             body = json.loads(self.rfile.read(n) if 0 < n < 200_000 else b"{}")
             cred = (self.headers["X-Nav-U"], self.headers["X-Nav-T"], self.headers["X-Nav-S"])
             ids = [str(i) for i in body.get("ids") or []][:500]
-            if self.path.endswith("/edit"):
+            if self.path.endswith("/lyrics"):
+                out = L.lyrics(cred, str(body.get("id", ""))[:64])
+            elif self.path.endswith("/edit"):
                 out = L.edit(cred, ids, body.get("title"), body.get("artist"), body.get("album"), body.get("year"))
             else:
                 out = L.remove(cred, ids)

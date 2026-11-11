@@ -127,6 +127,7 @@ def notify(message):
 KEY_FILE = os.path.expanduser("~/.mythstead/acoustid-key")
 ACOUSTID = os.environ.get("ACOUSTID_URL", "https://api.acoustid.org/v2/lookup")
 COVER_ART = os.environ.get("COVER_ART_URL", "https://coverartarchive.org")
+LRCLIB = os.environ.get("LRCLIB_URL", "https://lrclib.net")       # free, open lyrics (synced when they have them)
 UA = {"User-Agent": "Apollo-home-music/1.0 (personal home server)"}
 MIN_SCORE = 0.75
 
@@ -487,6 +488,108 @@ def missing_covers(music, quiet=False, limit=25, force=False):
     return found
 
 
+def song_info(path, music):
+    """(artist, title, album, seconds) for a song: its own details, else Artist/Album/NN Title from the folders."""
+    t = tags(path) if shutil.which("ffprobe") else {}
+    rel = os.path.relpath(path, music).split(os.sep)
+    stem = re.sub(r"^\d+(?:-\d+)?\s*[-.]?\s*", "", os.path.splitext(rel[-1])[0])
+    artist = t.get("artist") or t.get("album_artist") or (rel[0] if len(rel) > 2 else "")
+    title = t.get("title") or stem
+    album = t.get("album") or re.sub(r"\s*\(\d{4}\)$", "", rel[-2] if len(rel) > 2 else "")
+    secs = duration(path) if shutil.which("ffprobe") else None
+    return artist.strip(), title.strip(), album.strip(), secs
+
+
+def lrclib(artist, title, album, secs):
+    """Lyrics from LRCLIB: synced (.lrc with times) when it has them, else the plain words. None if it has neither."""
+    q = {"artist_name": artist, "track_name": title}
+    if album:
+        q["album_name"] = album
+    if secs:
+        q["duration"] = str(int(round(secs)))
+    tries = [f"{LRCLIB}/api/get?" + urllib.parse.urlencode(q),
+             f"{LRCLIB}/api/search?" + urllib.parse.urlencode({"artist_name": artist, "track_name": title})]
+    for url in tries:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=MB_UA), timeout=20) as r:
+                d = json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                continue
+            raise
+        for hit in (d if isinstance(d, list) else [d]):
+            if not isinstance(hit, dict):
+                continue
+            if secs and hit.get("duration") and abs(hit["duration"] - secs) > 6:
+                continue                                          # a different version (live, remix…)
+            if plain(hit.get("trackName", title)) != plain(title):
+                continue
+            if hit.get("syncedLyrics"):
+                return hit["syncedLyrics"]
+            if hit.get("plainLyrics"):
+                return hit["plainLyrics"]
+            if hit.get("instrumental"):
+                return "[00:00.00] ♪ Instrumental"
+    return None
+
+
+def lyrics_for(path, music):
+    """Find and save the lyrics for one song next to it (Song.lrc). Returns the text, or None."""
+    artist, title, album, secs = song_info(path, music)
+    if not (artist and title):
+        return None
+    text = lrclib(artist, title, album, secs)
+    if text:
+        with open(os.path.splitext(path)[0] + ".lrc", "w", encoding="utf-8") as f:
+            f.write(text.strip() + "\n")
+    return text
+
+
+def missing_lyrics(music, quiet=False, limit=100, force=False):
+    """Songs with no lyrics get them from LRCLIB, saved as a .lrc file next to the song (Navidrome reads those).
+    Each song is looked up once a month (unless asked by hand), at most 100 a run. Never replaces lyrics you have."""
+    state_file = os.path.expanduser("~/.mythstead/lyrics-tried.json")
+    try:
+        tried = {} if force else json.load(open(state_file))
+    except (OSError, ValueError):
+        tried = {}
+    now, n, found, have, none, problem = time.time(), 0, 0, 0, 0, ""
+    for root, dirs, files in os.walk(music):
+        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        for f in sorted(files):
+            if os.path.splitext(f)[1].lower() not in AUDIO:
+                continue
+            path = os.path.join(root, f)
+            if os.path.exists(os.path.splitext(path)[0] + ".lrc"):
+                have += 1; continue
+            if now - tried.get(path, 0) < 30 * 86400 or n >= limit:
+                continue
+            n += 1
+            try:
+                got = lyrics_for(path, music)
+            except Exception as e:
+                problem = f"couldn't reach LRCLIB ({str(getattr(e, 'reason', '') or e)[:60]})"
+                break
+            tried[path] = now
+            if got:
+                found += 1
+                if not quiet or force:
+                    print(f"✓ Lyrics for {os.path.relpath(path, music)}")
+            else:
+                none += 1
+            time.sleep(0.25)
+    try:
+        os.makedirs(os.path.dirname(state_file), exist_ok=True)
+        json.dump(tried, open(state_file, "w"))
+    except OSError:
+        pass
+    if force:
+        print(f"Songs: {have + n} · already had lyrics: {have} · looked up: {n} · found: {found}" + (f" · not in LRCLIB: {none}" if none else ""))
+        if problem:
+            print(f"✗ Stopped early: {problem}. Check the internet connection and run it again; it carries on where it stopped.")
+    return found
+
+
 def connect():
     import getpass
     print("This lets Apollo recognise songs that come with no details, by how they sound.")
@@ -562,6 +665,7 @@ def main():
     ap.add_argument("--quiet", action="store_true", help="only print when something happens")
     ap.add_argument("--connect", action="store_true", help="turn on song recognition (one-time AcoustID key)")
     ap.add_argument("--covers", action="store_true", help="find covers for albums in the library that have none")
+    ap.add_argument("--lyrics", action="store_true", help="find lyrics for songs in the library that have none")
     ap.add_argument("--name", metavar="SONG", help="a song in the inbox you've said what it is (with --artist and --title)")
     ap.add_argument("--artist", default="")
     ap.add_argument("--title", default="")
@@ -574,6 +678,14 @@ def main():
     media = a.media.rstrip("/")
     inbox = os.path.join(media, "inbox")
     music = (a.music or os.path.join(media, "music")).rstrip("/")
+    if a.lyrics:
+        if not os.path.isdir(music):
+            print(f"No music folder at {music}."); return 1
+        print("Looking up lyrics (about 4 songs a second)…")
+        found = missing_lyrics(music, limit=100000, force=True)
+        if found:
+            print("Apollo shows them after its next scan ('Scan for new media' in Olympus), or straight away when you open a song's lyrics.")
+        return 0
     if a.covers:
         if not os.path.isdir(music):
             print(f"No music folder at {music}. Use  --media  with the folder your films and music are in."); return 1
@@ -677,6 +789,7 @@ def main():
             print(f"· Left in inbox: {l}")
     if not a.dry_run and os.path.isdir(music):
         missing_covers(music, a.quiet)                            # albums with no cover: find one
+        missing_lyrics(music, a.quiet)                            # songs with no lyrics: find them
     if not moved and not left and not a.quiet:
         print("No music in the inbox.")
     if moved and not a.dry_run:

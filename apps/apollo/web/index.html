@@ -1291,7 +1291,7 @@ const current = () => player.queue[player.i];
 
 function shuffled(arr){ const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
-function playList(songs, start=0, { shuffle=false } = {}){
+function playList(songs, start=0, { shuffle=false, from=null } = {}){
   if (!songs || !songs.length) return;
   let q = songs.slice();
   if (shuffle || player.shuffle) {
@@ -1302,8 +1302,9 @@ function playList(songs, start=0, { shuffle=false } = {}){
     if (shuffle && !player.shuffle) setShuffle(true);
   }
   player.queue = q; player.i = start;
-  const h = document.querySelector('#view h1');
-  player.from = { name: h ? h.textContent.trim() : 'your queue', href: location.hash };
+  // where it was started: the page's heading (an album, a playlist), but not the home page's greeting
+  const h = document.querySelector('#view h1'), route = (location.hash.split('/')[1] || 'home').split('?')[0];
+  player.from = { name: from || (route === 'home' ? 'Home' : h ? h.textContent.trim() : 'your queue'), href: location.hash };
   loadCurrent(true);
 }
 
@@ -1550,6 +1551,14 @@ async function fetchLyrics(s){
     const v = r.lyrics && r.lyrics.value;
     if (v && v.trim()) return parseLrc(v);
   } catch {}
+  // 4) none saved yet: the PC looks them up now (LRCLIB) and keeps them next to the song for next time
+  if (!offline) {
+    try {
+      const r = await fetch('/api/library/lyrics', { method: 'POST', headers: navHeads(), body: JSON.stringify({ id: s.id }) });
+      const j = await r.json();
+      if (r.ok && j.lyrics && j.lyrics.trim()) return parseLrc(j.lyrics);
+    } catch {}
+  }
   return null;
 }
 async function lyricsFor(s){
@@ -1578,7 +1587,7 @@ async function loadLyrics(){
   if (current() !== s) return;
   lyr = got;
   if (!got || !got.lines.some(l => l.v)) {
-    box.innerHTML = `<div class="none"><b>No lyrics for this song</b><span>Navidrome shows lyrics saved inside the song file, or a matching <code>.lrc</code> file next to it. A free tool called LRCGET can fetch them for your whole library.</span></div>`;
+    box.innerHTML = `<div class="none"><b>No lyrics for this song</b><span>Apollo looked in LRCLIB, the free lyrics library, and it doesn’t have this one. Instrumentals, rare tracks and some live versions often aren’t there.</span></div>`;
     $('#fLyrBtn').title = 'No lyrics'; return;
   }
   box.classList.add(got.synced ? 'synced' : 'plain');
@@ -2014,7 +2023,7 @@ const echoHeads = () => auth ? { 'X-Nav-U': auth.username, 'X-Nav-T': auth.t, 'X
 async function echoRun(it){
   const go = async (songs, shuffle, label) => {
     if (!songs || !songs.length) return { ok: false, say: `There's nothing in ${label} yet.` };
-    playList(songs, 0, { shuffle });
+    playList(songs, 0, { shuffle, from: label || 'Echo' });
     await new Promise(r => setTimeout(r, 400));
     if (audio.paused) return { ok: true, say: it.say, sub: 'Your browser needs a tap before it plays.', tap: { label: '▶  Play', fn: () => audio.play().catch(() => {}) } };
     return { ok: true };
