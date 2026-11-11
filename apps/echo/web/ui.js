@@ -409,10 +409,13 @@
   function busRestart(){ busOn = false; if (busCtl) busCtl.abort(); setTimeout(busLoop, 50); }
 
   /* ---------- "Hey Olympus": listen for just that phrase while this page is open ---------- */
-  let wakeOn = false, wakePaused = false, session = Math.random().toString(36).slice(2, 12), ring = [];
+  let wakeOn = false, wakeStarting = false, wakePaused = false, session = Math.random().toString(36).slice(2, 12), ring = [];
   async function startWake(){
-    if (wakeOn || S.mode !== 'wake' || document.visibilityState !== 'visible') return;
-    let m; try { m = await openMic(); } catch { return; }
+    if (wakeOn || wakeStarting || S.mode !== 'wake' || document.visibilityState !== 'visible') return;
+    wakeStarting = true;                                    // only one listener per page, even if asked twice at once
+    let m; try { m = await openMic(); } catch { wakeStarting = false; return; }
+    wakeStarting = false;
+    if (wakeOn || S.mode !== 'wake') return;
     wakeOn = true; allBtns().forEach(b => { b.classList.add('wake'); b.title = 'Listening for “Hey Olympus”. Or press to talk.'; });
     let pending = [], sending = false;
     m.onFrame = (f) => {

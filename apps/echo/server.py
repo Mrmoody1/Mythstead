@@ -478,6 +478,8 @@ def parse(t, heard, lib, app, room=None):
 
 
 def hear(pcm, grammar):
+    if len(pcm) % 2:
+        pcm = pcm[:-1]
     rec = KaldiRecognizer(MODEL, RATE, grammar)
     rec.AcceptWaveform(pcm)
     return json.loads(rec.FinalResult()).get("text", "")
@@ -489,25 +491,35 @@ WAKE_GRAMMAR = json.dumps([WAKE_PHRASE, "olympus", "hey", "[unk]"])
 
 
 def wake_feed(session, pcm):
+    """One listener per open page. Vosk crashes the whole of Echo if one listener is fed from two requests at once
+    (a slow moment, two tabs), so each has its own lock and a piece that arrives while the last is still being
+    heard is skipped: the next one carries on."""
+    if len(pcm) % 2:
+        pcm = pcm[:-1]                                   # 16-bit samples: never half of one
     with _wake_lock:
-        for k in [k for k, v in _wake.items() if time.time() - v["at"] > 60]:
+        for k in [k for k, v in _wake.items() if time.time() - v["at"] > 60 and not v["lock"].locked()]:
             del _wake[k]
         w = _wake.get(session)
         if not w:
             rec = KaldiRecognizer(MODEL, RATE, WAKE_GRAMMAR)
             rec.SetWords(True)
-            w = _wake[session] = {"rec": rec, "at": time.time()}
+            w = _wake[session] = {"rec": rec, "at": time.time(), "lock": threading.Lock()}
         w["at"] = time.time()
-    rec = w["rec"]
-    done = rec.AcceptWaveform(pcm)
-    res = json.loads(rec.Result() if done else rec.PartialResult())
-    text = res.get("text") or res.get("partial") or ""
-    if WAKE_PHRASE in text:
-        words = res.get("result") or []
-        confident = not words or min((x.get("conf", 1) for x in words if x.get("word") in ("hey", "olympus")), default=1) >= 0.6
-        rec.Reset()
-        return confident
-    return False
+    if not w["lock"].acquire(blocking=False):
+        return False
+    try:
+        rec = w["rec"]
+        done = rec.AcceptWaveform(pcm)
+        res = json.loads(rec.Result() if done else rec.PartialResult())
+        text = res.get("text") or res.get("partial") or ""
+        if WAKE_PHRASE in text:
+            words = res.get("result") or []
+            confident = not words or min((x.get("conf", 1) for x in words if x.get("word") in ("hey", "olympus")), default=1) >= 0.6
+            rec.Reset()
+            return confident
+        return False
+    finally:
+        w["lock"].release()
 
 
 # ---------- passing commands between open pages: the same device, or a named screen ----------
