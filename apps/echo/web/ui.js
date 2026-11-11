@@ -26,9 +26,9 @@
 .echo-mic.wake::after{content:'';position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--accent,#e0805f);box-shadow:0 0 0 2px var(--raised,#262522)}
 /* the bar: a small panel at the top of the page, centred over the page's content. It's part of the page, so it
    scrolls away with everything else. A small orb, what Echo is doing next to it (if that's on), and a thin line each side that moves with your voice */
-.echo-stage{position:absolute;top:var(--echo-y,12px);left:var(--echo-x,50%);width:var(--echo-w,560px);max-width:calc(100vw - 24px);z-index:200;height:44px;
+.echo-stage{position:absolute;top:var(--echo-y,12px);left:var(--echo-x,50%);width:max-content;min-width:min(var(--echo-w,560px),calc(100vw - 24px));max-width:min(920px,calc(100vw - 24px));z-index:200;min-height:44px;
   transform:translate(-50%,-140%);opacity:0;transition:transform .24s cubic-bezier(.2,.8,.2,1),opacity .2s;
-  display:flex;align-items:center;justify-content:center;padding:0 40px 0 14px;box-sizing:border-box;border-radius:14px;
+  display:flex;align-items:center;justify-content:center;padding:7px 40px 7px 14px;box-sizing:border-box;border-radius:14px;
   background:color-mix(in srgb,var(--panel,#2a2826) 92%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
   border:1px solid color-mix(in srgb,var(--accent,#e0805f) 30%,var(--line,#3a3836));box-shadow:0 10px 30px rgba(0,0,0,.4);
   color:var(--text,#e8e4dc);font:inherit;pointer-events:none;overflow:hidden}
@@ -36,12 +36,12 @@
 .echo-stage canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .echo-row{position:relative;display:flex;align-items:center;gap:12px;min-width:0;max-width:100%}
 .echo-dot{flex:none;width:30px;height:30px}
-.echo-cap{display:flex;align-items:baseline;gap:8px;min-width:0;white-space:nowrap}
+.echo-cap{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;row-gap:2px;min-width:0;line-height:1.35}
 .echo-stage.notext .echo-cap{display:none}
-.echo-cap b{font-size:14px;font-weight:500;letter-spacing:.01em;overflow:hidden;text-overflow:ellipsis}
-.echo-cap small{font-size:12px;color:var(--muted,#9a958c);overflow:hidden;text-overflow:ellipsis}
+.echo-cap b{font-size:14px;font-weight:500;letter-spacing:.01em;overflow-wrap:anywhere}
+.echo-cap small{font-size:12px;color:var(--muted,#9a958c);overflow-wrap:anywhere}
 .echo-cap small q{color:var(--soft,#b8b2a8);quotes:'“' '”'}
-.echo-go{flex:none;padding:4px 11px;border-radius:8px;border:0;background:var(--accent,#e0805f);color:var(--accent-ink,#1f1e1c);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.echo-go{flex:none;align-self:center;padding:4px 11px;border-radius:8px;border:0;background:var(--accent,#e0805f);color:var(--accent-ink,#1f1e1c);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .echo-x{position:absolute;top:50%;right:6px;transform:translateY(-50%);width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--muted,#9a958c);font-size:18px;line-height:1;cursor:pointer}
 .echo-x:hover{background:var(--hover,#36332f);color:var(--text,#e8e4dc)}
 .echo-set{display:flex;flex-direction:column;gap:12px;margin-bottom:18px}
@@ -74,7 +74,7 @@
 .echo-set .add button{flex:none}
 .echo-set .msg{font-size:12px;min-height:1em}
 .echo-set .msg.bad{color:var(--bad,#e06a5f)} .echo-set .msg.good{color:var(--ok,#7fb98a)}
-@media (max-width:560px){.echo-cap small{display:none}}
+
 @media (prefers-reduced-motion:reduce){.echo-stage{transition:none}}
 `;
   const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
@@ -126,7 +126,7 @@
     const v = Math.min(1, O.lvl * 9), speed = calm ? 0.2 : 1;
     O.t += (think ? 0.05 : 0.012 + v * 0.03) * speed;
     const box = sheet.getBoundingClientRect(), dot = sheet.querySelector('.echo-dot').getBoundingClientRect(), row = sheet.querySelector('.echo-row').getBoundingClientRect();
-    const cx = dot.left - box.left + dot.width / 2, cy = h / 2, R = 7.5 * (1 + v * 0.25 + O.flash * 0.15);
+    const cx = dot.left - box.left + dot.width / 2, cy = dot.top - box.top + dot.height / 2, R = 7.5 * (1 + v * 0.25 + O.flash * 0.15);
     const leftEnd = cx - 22, rightStart = Math.max(cx + 22, row.right - box.left + 14);
     g.globalCompositeOperation = 'lighter';
 
