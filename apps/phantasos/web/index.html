@@ -382,7 +382,7 @@ function pct(item){ const u = item.UserData || {}; if (u.PlayedPercentage) retur
 function epCode(e){ return (e.ParentIndexNumber != null ? `S${e.ParentIndexNumber}` : '') + (e.IndexNumber != null ? `:E${e.IndexNumber}` : ''); }
 
 /* ================= settings ================= */
-const DEFAULTS = { name: '', accent: '#e0805f', bitrate: 0, subs: 'auto', dlRate: 2000000 };
+const DEFAULTS = { name: '', accent: '#e0805f', bitrate: 0, subs: 'auto', dlRate: 2000000, lang: 'eng' };
 let settings = { ...DEFAULTS, ...store.get('settings', {}) };
 const ACCENTS = [['#e0805f','Coral'],['#e0a85f','Amber'],['#7fb98a','Sage'],['#8fa8e0','Sky'],['#d98aa8','Rose'],['#b59ae0','Lilac']];
 function applySettings(){
@@ -714,6 +714,8 @@ const routes = {
         <div class="swatches">${ACCENTS.map(([c, n]) => `<button class="sw ${settings.accent === c ? 'on' : ''}" style="background:${c}" data-accent="${c}" aria-label="${n}" aria-pressed="${settings.accent === c}">${settings.accent === c ? icon('check') : ''}</button>`).join('')}</div></div>
       <div class="set"><h2>Streaming quality</h2><p>Saved per device. Lower it on your phone when you're on mobile data — Jellyfin shrinks the video on the fly.</p>
         <label class="field" style="max-width:340px">Quality on this device<select data-bitrate>${rates.map(([v, l]) => `<option value="${v}" ${+settings.bitrate === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      <div class="set"><h2>Language</h2><p>When a film has an English soundtrack, Phantasos plays that one, even if the file starts in another language. A film with no English soundtrack gets English subtitles, if it has them.</p>
+        <label class="field" style="max-width:340px">Soundtrack<select data-lang><option value="eng" ${settings.lang === 'eng' ? 'selected' : ''}>English when there is one</option><option value="" ${!settings.lang ? 'selected' : ''}>The film's own default</option></select></label></div>
       <div class="set"><h2>Downloads</h2><p>Lower quality downloads faster and fits more on your phone. A 2-hour film is roughly 1 GB at 1 Mbps, 2 GB at 2 Mbps, 4 GB at 4 Mbps.</p>
         <label class="field" style="max-width:340px">Download quality<select data-dlrate>${[[4000000,'High · 4 Mbps (1080p)'],[2000000,'Standard · 2 Mbps (720p)'],[1000000,'Data saver · 1 Mbps']].map(([v, l]) => `<option value="${v}" ${+settings.dlRate === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <div class="line"><a class="ghost small" href="#/downloads">${icon('dl')}Manage downloads</a></div></div>
@@ -792,6 +794,19 @@ function deviceProfile(){
 }
 const withKey = (url) => url + (url.includes('?') ? '&' : '?') + (/[?&](api_key|ApiKey)=/i.test(url) ? '' : 'ApiKey=' + encodeURIComponent(auth.token));
 
+// the language you want to hear: 'eng' (English) or '' (whatever the file plays by default)
+const LANGS = { eng: ['eng', 'en', 'english'] };
+const isLang = (st, lang) => !!lang && LANGS[lang] && (LANGS[lang].includes(String(st.Language || '').toLowerCase()) ||
+  new RegExp('\\b' + LANGS[lang][2] + '\\b', 'i').test(st.DisplayTitle || '') || new RegExp('\\b' + LANGS[lang][2] + '\\b', 'i').test(st.Title || ''));
+function audioPick(src){
+  // the English track, if the file has one and it isn't already the one that plays
+  const aud = (src.MediaStreams || []).filter(st => st.Type === 'Audio');
+  if (!settings.lang || aud.length < 2) return null;
+  const want = aud.find(st => isLang(st, settings.lang));
+  if (!want) return null;
+  const def = src.DefaultAudioStreamIndex != null ? src.DefaultAudioStreamIndex : (aud.find(st => st.IsDefault) || aud[0]).Index;
+  return want.Index === def ? null : want.Index;
+}
 async function playItem(id, { resume=false, startAt=null } = {}){
   if (dls[id] && dls[id].status === 'done') return playLocal(id, { resume, startAt });
   let item = await api.item(id);
@@ -811,8 +826,26 @@ async function playItem(id, { resume=false, startAt=null } = {}){
       AutoOpenLiveStream: true, EnableDirectPlay: true, EnableDirectStream: true, EnableTranscoding: true, AllowVideoStreamCopy: true, AllowAudioStreamCopy: true,
     } });
   } catch (e) { pmsg("Couldn't start playback. " + e.message); return; }
-  const src = info.MediaSources && info.MediaSources[0];
+  let src = info.MediaSources && info.MediaSources[0];
   if (!src) { pmsg('Jellyfin found nothing to play for this title.'); return; }
+  // In another language by default, but there's an English track: ask for that one. A browser can't switch tracks
+  // in the file itself, so Jellyfin sends it with the English track (the picture is passed through as it is).
+  const aIdx = audioPick(src);
+  if (aIdx != null) {
+    try {
+      const again = await jf(`/Items/${item.Id}/PlaybackInfo`, { method: 'POST', params: { userId: uid() }, body: {
+        UserId: uid(), DeviceProfile: deviceProfile(), MaxStreamingBitrate: settings.bitrate || 120000000, StartTimeTicks: 0,
+        AudioStreamIndex: aIdx, MediaSourceId: src.Id, AutoOpenLiveStream: true,
+        EnableDirectPlay: false, EnableDirectStream: true, EnableTranscoding: true, AllowVideoStreamCopy: true, AllowAudioStreamCopy: true,
+      } });
+      const s2 = again.MediaSources && again.MediaSources[0];
+      if (s2 && s2.TranscodingUrl) {
+        info = again; src = s2;
+        if (!/AudioStreamIndex=/i.test(src.TranscodingUrl)) src.TranscodingUrl += (src.TranscodingUrl.includes('?') ? '&' : '?') + 'AudioStreamIndex=' + aIdx;
+        src.SupportsDirectPlay = false;
+      }
+    } catch {}
+  }
   let url, method;
   if (src.SupportsDirectPlay) {
     method = 'DirectPlay';
@@ -821,7 +854,7 @@ async function playItem(id, { resume=false, startAt=null } = {}){
     method = src.SupportsDirectStream ? 'DirectStream' : 'Transcode';
     url = withKey('/jf' + src.TranscodingUrl);
   } else { pmsg("This file can't be played in the browser."); return; }
-  session = { item, src, psid: info.PlaySessionId, method, timer: null, started: false };
+  session = { item, src, psid: info.PlaySessionId, method, timer: null, started: false, audioIdx: aIdx };
   setupSubs(src);
   const startSec = startTicks / TICKS;
   if (/\.m3u8/i.test(url) && window.Hls && Hls.isSupported()) {
@@ -878,7 +911,12 @@ function setupSubs(src){
     video.appendChild(t);
   });
   let pick = -1;
-  if (settings.subs === 'on' && subs.length) pick = 0;
+  const aud = (src.MediaStreams || []).filter(st => st.Type === 'Audio');
+  const hearing = aud.find(st => st.Index === (session && session.audioIdx != null ? session.audioIdx : src.DefaultAudioStreamIndex)) || aud.find(st => st.IsDefault) || aud[0];
+  const foreign = settings.lang && aud.length && !aud.some(st => isLang(st, settings.lang)) && !(hearing && isLang(hearing, settings.lang));
+  const mine = subs.findIndex(st => isLang(st, settings.lang));
+  if (foreign && mine >= 0 && settings.subs !== 'off') pick = mine;                 // a film with no English audio: English subtitles
+  else if (settings.subs === 'on' && subs.length) pick = mine >= 0 ? mine : 0;
   else if (settings.subs === 'auto') { const d = subs.findIndex(s => s.Index === src.DefaultSubtitleStreamIndex || s.IsForced); pick = d; }
   sel.value = String(pick);
   setTimeout(() => applySub(pick), 50);
@@ -1168,7 +1206,12 @@ async function playLocal(id, { resume=true, startAt=null } = {}){
   sel.classList.toggle('hidden', !subs.length);
   subs.forEach(s => { const t = document.createElement('track'); t.kind = 'subtitles'; t.label = s.label; t.srclang = (s.lang || 'en').slice(0, 2); t.src = dlKey(id, s.file); video.appendChild(t); });
   let pick = -1;
-  if (settings.subs === 'on' && subs.length) pick = 0; else if (settings.subs === 'auto') pick = subs.findIndex(s => s.def);
+  const aud = (src.MediaStreams || []).filter(st => st.Type === 'Audio');
+  const hearing = aud.find(st => st.Index === (session && session.audioIdx != null ? session.audioIdx : src.DefaultAudioStreamIndex)) || aud.find(st => st.IsDefault) || aud[0];
+  const foreign = settings.lang && aud.length && !aud.some(st => isLang(st, settings.lang)) && !(hearing && isLang(hearing, settings.lang));
+  const mine = subs.findIndex(st => isLang(st, settings.lang));
+  if (foreign && mine >= 0 && settings.subs !== 'off') pick = mine;                 // a film with no English audio: English subtitles
+  else if (settings.subs === 'on' && subs.length) pick = mine >= 0 ? mine : 0; else if (settings.subs === 'auto') pick = subs.findIndex(s => s.def);
   sel.value = String(pick); setTimeout(() => applySub(pick), 50);
   const startSec = startAt != null ? startAt : resume ? (d.pos != null ? d.pos : (item.UserData.PlaybackPositionTicks || 0) / TICKS) : 0;
   const url = dlKey(id, 'main.m3u8');
@@ -1461,6 +1504,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('change', (e) => {
   if (e.target.matches('[data-sort]')) { store.set('sort', e.target.value); render(); }
   if (e.target.matches('[data-bitrate]')) { settings.bitrate = +e.target.value; saveSettings(); toast('Quality saved'); }
+  if (e.target.matches('[data-lang]')) { settings.lang = e.target.value; saveSettings(); setServerLang(); toast(settings.lang ? 'English first' : 'Films play in their own default language'); }
   if (e.target.matches('[data-dlrate]')) { settings.dlRate = +e.target.value; saveSettings(); toast('Download quality saved (applies to new downloads)'); }
   if (e.target.matches('[data-subs]')) { settings.subs = e.target.value; saveSettings(); toast('Subtitle choice saved'); }
 });
@@ -1485,6 +1529,7 @@ async function showApp(){
   try { views = await api.views(); paintLibNav(); } catch {}
   render();
   startEcho();
+  if (store.get('langSent') !== (settings.lang || 'none')) setServerLang();
   // anything that was mid-download when Phantasos closed carries on
   Object.values(dls).forEach(d => { if (d.status === 'downloading') d.status = 'queued'; });
   saveDls(); resumeQueue(); syncPending();
@@ -1540,6 +1585,17 @@ function startEcho(){
   };
   s.onerror = () => { echoStarted = false; };
   document.head.appendChild(s);
+}
+// the same choice saved on the film server, so other apps that use it (a TV app, say) pick English too
+async function setServerLang(){
+  try {
+    const me = await jf('/Users/Me');
+    const c = { ...(me.Configuration || {}) };
+    if (settings.lang) Object.assign(c, { AudioLanguagePreference: settings.lang, PlayDefaultAudioTrack: false, SubtitleLanguagePreference: settings.lang, SubtitleMode: 'Smart' });
+    else Object.assign(c, { AudioLanguagePreference: '', PlayDefaultAudioTrack: true, SubtitleMode: 'Default' });
+    await jf(`/Users/${me.Id}/Configuration`, { method: 'POST', body: c });
+    store.set('langSent', settings.lang || 'none');
+  } catch {}
 }
 function bindEchoSettings(){
   const box = document.querySelector('[data-echo-settings]:not([data-bound])');
