@@ -105,7 +105,10 @@ def subsonic(u, t, s, method, **params):
 
 def jellyfin(token, path, **params):
     q = ("?" + urllib.parse.urlencode(params)) if params else ""
-    req = urllib.request.Request(f"{JELLYFIN}{path}{q}", headers={"X-Emby-Token": token, "Accept": "application/json"})
+    # newer Jellyfin only accepts this form of sign-in (the old X-Emby-Token header is switched off by default)
+    req = urllib.request.Request(f"{JELLYFIN}{path}{q}", headers={
+        "Authorization": f'MediaBrowser Client="Echo", Device="PC", DeviceId="echo", Version="1", Token="{token}"',
+        "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=20) as r:
         return json.load(r)
 
