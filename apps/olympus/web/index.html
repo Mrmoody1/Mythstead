@@ -2854,8 +2854,9 @@ function echoOpenApp(app, it, fromElsewhere){
   const url = APPS[app] + '/#echo=' + encodeURIComponent(JSON.stringify(it));
   if (fromElsewhere) { setTimeout(() => location.assign(url), 1200); return { ok: true, sub: `Opening ${name}…` }; }
   if (it.action !== 'play' && it.action !== 'open') return { ok: false, say: `${name} isn’t open on this screen.`, tap: { label: 'Open ' + name, fn: () => window.open(APPS[app] + '/', app) } };
-  const w = window.open(url, app);
-  return w ? { ok: true, sub: `Opening ${name}…` } : { ok: true, sub: `${name} isn’t open yet.`, tap: { label: '▶  Play in ' + name, fn: () => window.open(url, app) } };
+  // Firefox opens it but can still hand back nothing here, so there's no button to press: it's already on its way
+  window.open(url, app);
+  return { ok: true, sub: `Opening ${name}…` };
 }
 function startEcho(){
   if (echoOn || !(nav || jfa) || !(has('apollo') || has('phantasos'))) return;
