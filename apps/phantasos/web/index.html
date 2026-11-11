@@ -76,6 +76,8 @@ h2{margin:0;font-size:20px}
 .primary{height:48px;padding:0 24px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-weight:700;display:inline-flex;align-items:center;gap:10px}
 .primary:hover{filter:brightness(1.08)}
 .primary:disabled{opacity:.6;cursor:wait}
+.ghost.rm:hover{border-color:#e06a5f;color:#f0a49c}
+.ghost.rm.sure{border-color:#e06a5f;background:color-mix(in srgb,#e06a5f 22%,transparent);color:#fff}
 .ghost{height:48px;padding:0 20px;border-radius:999px;border:1px solid rgba(232,228,220,.35);color:var(--text);display:inline-flex;align-items:center;gap:10px;background:rgba(31,30,28,.35)}
 .ghost:hover{border-color:var(--text)}
 .ghost.on{color:var(--accent);border-color:var(--accent)}
@@ -556,6 +558,7 @@ function heroFor(it, { label='', detail=false } = {}){
         ${detail && !it._offline ? `<button class="ghost ${u.IsFavorite ? 'on' : ''}" data-fav="${esc(it.Id)}" data-on="${u.IsFavorite ? 1 : 0}" aria-pressed="${!!u.IsFavorite}">${icon('heart')}${u.IsFavorite ? 'Favourite' : 'Add to favourites'}</button>` : ''}
         ${detail && it._offline ? '' : detail ? `<button class="ghost ${u.Played ? 'on' : ''}" data-played="${esc(it.Id)}" data-on="${u.Played ? 1 : 0}">${icon('check')}${u.Played ? 'Watched' : 'Mark watched'}</button>`
                  : `<a class="ghost" href="${hrefOf(it)}">More info</a>`}
+        ${detail && !it._offline && ['Movie', 'Series', 'Episode', 'Video'].includes(it.Type) ? `<button class="ghost rm" data-remove="${esc(it.Id)}" data-name="${esc(it.Type === 'Episode' ? it.Name : it.Name)}" data-kind="${it.Type === 'Series' ? 'show' : it.Type === 'Episode' ? 'episode' : 'film'}" data-series="${esc(it.SeriesId || '')}">${icon('trash')}Remove</button>` : ''}
       </div>
     </div></section>`;
 }
@@ -1405,6 +1408,22 @@ document.addEventListener('click', async (e) => {
     if (t.dataset.fav) {
       const on = t.dataset.on !== '1';
       await api.setFav(t.dataset.fav, on); toast(on ? 'Added to favourites' : 'Removed from favourites'); render(); return;
+    }
+    if (t.dataset.remove) {
+      // two clicks, because this deletes the file from the PC: the first one asks, the second one does it
+      if (!t.classList.contains('sure')) {
+        const kind = t.dataset.kind, what = kind === 'show' ? 'the whole show and its files' : `the ${kind} file`;
+        t.classList.add('sure'); t.innerHTML = icon('trash') + esc(`Delete ${what} from the PC?`);
+        clearTimeout(t._undo); t._undo = setTimeout(() => { t.classList.remove('sure'); t.innerHTML = icon('trash') + 'Remove'; }, 5000);
+        return;
+      }
+      clearTimeout(t._undo); t.disabled = true; t.textContent = 'Removing…';
+      const r = await fetch('/api/remove', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Jf-Token': auth.token }, body: JSON.stringify({ id: t.dataset.remove }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { toast(j.error || 'Couldn’t remove it.'); render(); return; }
+      toast(`Removed “${t.dataset.name}”`);
+      location.hash = t.dataset.kind === 'episode' && t.dataset.series ? '#/item/' + encodeURIComponent(t.dataset.series) : '#/home';
+      return;
     }
     if (t.dataset.cast) { await openCast(t.dataset.cast, +t.dataset.pos || 0); return; }
     if (t.dataset.castTo) { await castTo(t.dataset.castTo, t.dataset.name, t.dataset.item, +t.dataset.pos || 0); return; }

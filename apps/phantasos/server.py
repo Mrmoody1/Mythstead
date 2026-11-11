@@ -130,6 +130,40 @@ class FilmsHandler(http.server.SimpleHTTPRequestHandler):
         http.server.SimpleHTTPRequestHandler.end_headers(self)
         self.wfile.write(body)
 
+    def _remove(self):
+        """Remove a film, show or episode from the library and delete its files from the PC.
+        Only for an admin of the film server: checked with their own sign-in, then done with the household key
+        (Jellyfin's own users often aren't allowed to delete, even admins)."""
+        body = self._read_json() or {}
+        item, token = str(body.get("id", "")), self.headers.get("X-Jf-Token", "")
+        if not item.isalnum() or not token or len(token) > 200:
+            return self._json({"error": "bad request"}, 400)
+        def jf(method, path, tok):
+            req = urllib.request.Request(BACKEND + path, method=method, headers={
+                "Authorization": f'MediaBrowser Client="Phantasos", Device="PC", DeviceId="phantasos-server", Version="1", Token="{tok}"'})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                raw = r.read()
+            return json.loads(raw) if raw.strip() else {}
+        try:
+            me = jf("GET", "/Users/Me", token)
+        except Exception:
+            return self._json({"error": "Sign in to Phantasos again, then try once more."}, 401)
+        if not (me.get("Policy") or {}).get("IsAdministrator"):
+            return self._json({"error": "Only the main (admin) account can remove films."}, 403)
+        try:
+            key = open(os.path.expanduser("~/.mythstead/jellyfin-key")).read().strip()
+        except OSError:
+            key = ""
+        try:
+            jf("DELETE", f"/Items/{item}", key or token)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return self._json({"ok": True, "gone": True})
+            return self._json({"error": f"The film server wouldn't remove it ({e.code})."}, 502)
+        except Exception:
+            return self._json({"error": "Couldn't reach the film server."}, 502)
+        return self._json({"ok": True})
+
     def _read_json(self):
         n = int(self.headers.get("Content-Length") or 0)
         try:
@@ -236,6 +270,8 @@ class FilmsHandler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         if self.path.startswith("/api/echo/"):
             return echo_pass(self)
+        if self.path == "/api/remove":
+            return self._remove()
         if self.path == "/api/inbox/file":
             return self._to_olympus()
         if self.path.startswith("/together/"):
