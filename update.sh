@@ -62,8 +62,16 @@ grep -q '^MYTHSTEAD_APPS=' "$SETTINGS" && sed -i "s|^MYTHSTEAD_APPS=.*|MYTHSTEAD
 ok "Done"
 
 # ---------- 3. the helpers that live outside the Mythstead folder ----------
-for pair in mythstead:mythstead argus-health.sh:argus-health iris-scan.py:iris-scan mythstead-serve.sh:mythstead-serve \
-            mythstead-perf.sh:mythstead-perf talos-check.py:talos-check; do
+# the everyday commands are always put in place (an install that stopped early may not have them yet)
+sudo install -m 755 "$DEST/tools/mythstead" /usr/local/bin/mythstead >>"$LOG" 2>&1
+if [ -f "$DEST/tools/mythstead-serve.sh" ]; then
+  sudo install -m 755 "$DEST/tools/mythstead-serve.sh" /usr/local/bin/mythstead-serve >>"$LOG" 2>&1
+  if [ ! -f /etc/sudoers.d/mythstead-serve ]; then                # so Olympus's "Fix it" button can set up phone addresses
+    T=$(mktemp); echo "$USER ALL=(root) NOPASSWD: /usr/local/bin/mythstead-serve status, /usr/local/bin/mythstead-serve add *" > "$T"
+    sudo visudo -cf "$T" >/dev/null 2>&1 && sudo install -m 440 "$T" /etc/sudoers.d/mythstead-serve; rm -f "$T"
+  fi
+fi
+for pair in argus-health.sh:argus-health iris-scan.py:iris-scan mythstead-perf.sh:mythstead-perf talos-check.py:talos-check; do
   from=${pair%%:*}; to=${pair##*:}
   [ -f "/usr/local/bin/$to" ] && [ -f "$DEST/tools/$from" ] && sudo install -m 755 "$DEST/tools/$from" "/usr/local/bin/$to" >>"$LOG" 2>&1
 done
