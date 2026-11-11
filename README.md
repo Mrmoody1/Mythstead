@@ -97,7 +97,7 @@ Music plays in Apollo and films in Phantasos; said in Olympus, it opens the righ
 
 **Your own words.** Also in **Settings › Voice**: add a word or phrase and what it does, like "bedtime" → "play my sleep playlist in the bedroom". They work on every screen.
 
-Echo answers out loud in its own voice: **Cori**, a calm British voice, or a Northern English man's voice (Settings › Voice). Both run on your PC with the open-source Piper speech engine, and the music or film goes quieter while Echo talks.
+Echo answers out loud in its own voice: **Cori**, a calm British voice, or a Northern English man's voice (Settings › Voice). Both run on your PC with the open-source Piper speech engine, and the music or film goes quieter while Echo talks. **More voices** in Settings › Voice adds any voice from Piper's free library (dozens of languages and accents) in one click, and **Add your own voice** takes a custom Piper voice (its .onnx and .onnx.json files), for example one trained on your own recordings. Library voices each have their own licence: check one before using it in anything you sell.
 
 You can also switch on **"Hey Olympus"** to talk without pressing anything, choose the microphone, hide the text in the bar, and have the answer spoken back. "Hey Olympus" listens only while one of the apps is open and on screen.
 

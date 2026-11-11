@@ -640,11 +640,87 @@ def wake_feed(session, pcm, rate=RATE):
 _said, _said_lock = {}, threading.Lock()                  # recent replies, so "Paused." comes back instantly
 
 
+VOICE_ID = re.compile(r"^[a-z]{2,3}_[A-Z]{2}-[A-Za-z0-9_]+-(?:x_low|low|medium|high)$|^own-[a-z0-9-]{1,40}$")
+ABOUT = {"cori": "calm, British (woman)", "northern_english_male": "Northern English (man)", "alba": "Scottish (woman)",
+         "alan": "British (man)", "jenny_dioco": "British (woman)", "southern_english_female": "Southern English (woman)",
+         "lessac": "American (woman)", "amy": "American (woman)", "ryan": "American (man)", "joe": "American (man)"}
+LANGS = {"en_GB": "English (UK)", "en_US": "English (US)"}
+
+
+def voice_name(vid, cfg=None):
+    """'en_GB-cori-high' → 'Cori: calm, British (woman)'; your own → the name you gave it."""
+    if vid.startswith("own-"):
+        return ((cfg or {}).get("echo_name") or vid[4:].replace("-", " ").title()) + " (your own voice)"
+    parts = vid.split("-")
+    who = parts[1] if len(parts) > 2 else vid
+    about = ABOUT.get(who) or LANGS.get(parts[0], parts[0])
+    return f"{who.replace('_', ' ').title()}: {about}" + (f" · {parts[-1].replace('_', ' ')}" if parts[-1] in ("low", "x_low") else "")
+
+
+def installed():
+    """Every voice in the voices folder (a .onnx with its .onnx.json), newest-quality first."""
+    out = []
+    try:
+        names = sorted(os.listdir(VOICE_DIR))
+    except OSError:
+        return out
+    for f in names:
+        if not f.endswith(".onnx") or not os.path.exists(os.path.join(VOICE_DIR, f + ".json")):
+            continue
+        vid = f[:-5]
+        try:
+            cfg = json.load(open(os.path.join(VOICE_DIR, f + ".json")))
+        except (OSError, ValueError):
+            continue
+        out.append({"id": vid, "name": voice_name(vid, cfg), "own": vid.startswith("own-"),
+                    "language": (cfg.get("language") or {}).get("code") or vid.split("-")[0]})
+    return out
+
+
 def voices():
-    have = {}
-    for key, (names, _) in VOICES.items():
-        have[key] = next((n for n in names if os.path.exists(os.path.join(VOICE_DIR, n + ".onnx"))), None)
-    return have
+    """The two built-in choices, by their old short names (Settings saved 'cori' or 'northern' before)."""
+    have = {v["id"] for v in installed()}
+    pick = lambda *ns: next((n for n in ns if n in have), None)
+    return {"cori": pick("en_GB-cori-high", "en_GB-cori-medium"), "northern": pick("en_GB-northern_english_male-medium")}
+
+
+def resolve_voice(voice):
+    have = [v["id"] for v in installed()]
+    if voice in have:
+        return voice
+    short = voices()
+    return short.get(voice) or short.get("cori") or (have[0] if have else None)
+
+
+def voice_service(method, path, body=None, timeout=20):
+    req = urllib.request.Request(VOICE_URL + path, data=json.dumps(body).encode() if body is not None else None,
+                                 method=method, headers={"Content-Type": "application/json"})
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=timeout) as r:
+        return r.read()
+
+
+_library = {"at": 0, "list": []}
+
+
+def library_voices():
+    """Piper's voice library (asked through the voice service, which knows where it lives). Kept a day."""
+    if time.time() - _library["at"] < 86400 and _library["list"]:
+        return _library["list"]
+    raw = json.loads(voice_service("GET", "/all-voices", timeout=60) or b"{}")
+    out = []
+    for vid, v in raw.items():
+        lang = v.get("language") or {}
+        size = sum((f or {}).get("size_bytes", 0) for name, f in (v.get("files") or {}).items() if name.endswith(".onnx"))
+        who = vid.split("-")[1] if vid.count("-") >= 2 else vid
+        lname = f'{lang.get("name_english", "")} ({lang.get("country_english", "")})'.replace(" ()", "")
+        out.append({"id": vid, "name": voice_name(vid) if who in ABOUT else f"{who.replace('_', ' ').title()}: {lname or vid.split('-')[0]}",
+                    "quality": v.get("quality", ""),
+                    "language": lang.get("code") or vid.split("-")[0],
+                    "language_name": f'{lang.get("name_english", "")} ({lang.get("country_english", "")})'.replace(" ()", ""),
+                    "mb": round(size / 1e6) if size else None, "speakers": v.get("num_speakers", 1)})
+    out.sort(key=lambda x: (x["language"], x["id"]))
+    _library.update(at=time.time(), list=out)
+    return out
 
 
 def speak(text, voice):
@@ -652,11 +728,10 @@ def speak(text, voice):
     text = re.sub(r"\s+", " ", str(text or "")).strip()[:300]
     if not text:
         return None
-    have = voices()
-    name = have.get(voice) or have.get("cori") or next((n for n in have.values() if n), None)
+    name = resolve_voice(voice)
     if not name:
         return None
-    scale = next((sc for k, (ns, sc) in VOICES.items() if name in ns), 1.0)
+    scale = next((sc for k, (ns, sc) in VOICES.items() if name in ns), 1.05)   # a touch slower: calmer
     key = (name, text)
     with _said_lock:
         if key in _said:
@@ -799,7 +874,12 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/phrases":
             return self._json({"phrases": phrases()})
         if url.path == "/voices":
-            return self._json({k: bool(v) for k, v in voices().items()})
+            return self._json({**{k: bool(v) for k, v in voices().items()}, "installed": installed()})
+        if url.path == "/voices/library":
+            try:
+                return self._json({"voices": library_voices()})
+            except Exception:
+                return self._json({"error": "Couldn't reach Piper's voice library. Check the internet connection."}, 502)
         if url.path == "/vocab":
             lib = library(who)
             out = {k: len(lib[k]) for k in ("playlist", "artist", "album", "song", "film", "show")}
@@ -815,7 +895,7 @@ class Handler(BaseHTTPRequestHandler):
         q = urllib.parse.parse_qs(url.query)
         who = signed_in(self.headers)
         if not who:
-            self._body(MAX_CLIP)
+            self._body(300 * 1024 * 1024)
             return self._json({"error": "sign in to your music or films first"}, 401)
         app = (self.headers.get("X-Echo-App") or "")[:12]
         if url.path == "/recognize":
@@ -866,6 +946,64 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(wav)
             return
+        if url.path == "/voices/add":
+            # a voice from Piper's library, downloaded onto the PC by the voice service
+            try:
+                vid = str(json.loads(self._body(1024) or b"{}").get("id", ""))
+            except ValueError:
+                vid = ""
+            if not VOICE_ID.match(vid) or vid.startswith("own-"):
+                return self._json({"error": "That isn't a voice from the library."}, 400)
+            try:
+                voice_service("POST", "/download", {"voice": vid}, timeout=600)
+            except Exception:
+                return self._json({"error": "Couldn't download that voice just now. Check the internet connection and try again."}, 502)
+            if not any(v["id"] == vid for v in installed()):
+                return self._json({"error": "The download didn't finish. Try again."}, 502)
+            return self._json({"ok": True, "installed": installed()})
+        if url.path == "/voices/upload":
+            # your own Piper voice: the .onnx.json first (it's checked), then the .onnx
+            kind, name = (q.get("file") or [""])[0], re.sub(r"[^a-z0-9]+", "-", (q.get("name") or [""])[0].lower()).strip("-")[:40]
+            if kind not in ("onnx", "json") or not name:
+                return self._json({"error": "bad request"}, 400)
+            data = self._body(300 * 1024 * 1024)
+            if not data:
+                return self._json({"error": "That file is too big for a voice."}, 413)
+            vid = "own-" + name
+            path = os.path.join(VOICE_DIR, vid + (".onnx.json" if kind == "json" else ".onnx"))
+            if kind == "json":
+                try:
+                    cfg = json.loads(data)
+                    assert isinstance(cfg, dict) and "audio" in cfg and ("phoneme_id_map" in cfg or "phoneme_type" in cfg)
+                except (ValueError, AssertionError):
+                    return self._json({"error": "That .onnx.json isn't a Piper voice's settings file."}, 422)
+                cfg["echo_name"] = (q.get("name") or [""])[0].strip()[:40]
+                data = json.dumps(cfg).encode()
+            elif data[:1] != b"\x08":                            # an ONNX file starts with its version field
+                return self._json({"error": "That .onnx doesn't look like a voice model."}, 422)
+            try:
+                os.makedirs(VOICE_DIR, exist_ok=True)
+                with open(path + ".part", "wb") as f:
+                    f.write(data)
+                os.replace(path + ".part", path)
+            except OSError:
+                return self._json({"error": "Echo couldn't save the voice on the PC."}, 500)
+            return self._json({"ok": True, "id": vid, "installed": installed()})
+        if url.path == "/voices/remove":
+            try:
+                vid = str(json.loads(self._body(1024) or b"{}").get("id", ""))
+            except ValueError:
+                vid = ""
+            if not VOICE_ID.match(vid) or vid not in [v["id"] for v in installed()]:
+                return self._json({"error": "No such voice."}, 404)
+            if len(installed()) <= 1:
+                return self._json({"error": "Echo needs at least one voice."}, 409)
+            for ext in (".onnx", ".onnx.json"):
+                try:
+                    os.remove(os.path.join(VOICE_DIR, vid + ext))
+                except OSError:
+                    pass
+            return self._json({"ok": True, "installed": installed()})
         if url.path == "/screen":
             # this device's name, for every app open on it
             try:

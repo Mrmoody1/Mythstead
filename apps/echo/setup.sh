@@ -106,6 +106,7 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only
 PrivateTmp=true
+ReadWritePaths=$OPT/voices
 
 [Install]
 WantedBy=multi-user.target
@@ -140,6 +141,7 @@ Environment=ECHO_VOICES=$OPT/voices
 StateDirectory=echo
 Restart=on-failure
 RestartSec=3
+ReadWritePaths=$OPT/voices
 # it only needs to listen, read its model and ask Navidrome and Jellyfin for your library's names
 NoNewPrivileges=true
 ProtectSystem=strict

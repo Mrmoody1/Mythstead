@@ -44,7 +44,8 @@ _ECHO_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 def echo_pass(handler):
     """Send /api/echo/... to Echo with the caller's sign-in and address (so it knows which device spoke)."""
     n = int(handler.headers.get("Content-Length") or 0)
-    if n > 2_400_000:                # 12 s of speech at the microphone's own rate
+    big = handler.path.startswith("/api/echo/voices/upload")       # your own voice: up to 300 MB
+    if n > (300 * 1024 * 1024 if big else 2_400_000):              # else 12 s of speech at the microphone's own rate
         handler.rfile.read(n)
         handler.send_error(413)
         return
@@ -56,7 +57,7 @@ def echo_pass(handler):
             req.add_header(key, handler.headers[key])
     req.add_header("X-Forwarded-For", (handler.headers.get("X-Forwarded-For") or handler.client_address[0]).split(",")[0].strip())
     try:
-        with _ECHO_OPENER.open(req, timeout=40) as r:
+        with _ECHO_OPENER.open(req, timeout=900 if "/voices/" in handler.path else 40) as r:
             code, ctype, data = r.status, r.headers.get("Content-Type", "application/json"), r.read()
     except urllib.error.HTTPError as e:
         code, ctype, data = e.code, e.headers.get("Content-Type", "application/json"), e.read()

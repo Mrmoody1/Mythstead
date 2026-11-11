@@ -69,6 +69,14 @@
 .echo-set .phr button{flex:none;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--muted,#9a958c);cursor:pointer;font-size:16px}
 .echo-set .phr button:hover{background:var(--hover,#36332f);color:var(--text,#e8e4dc)}
 .echo-set .add{display:flex;flex-wrap:wrap;gap:8px}
+.echo-set .vlib{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;border:1px solid var(--line,#3a3836);background:var(--raised,#262522)}
+.echo-set .vlib[hidden]{display:none}
+.echo-set .vlist{display:flex;flex-direction:column;gap:4px;max-height:300px;overflow:auto}
+.echo-set .vlist div{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:6px 8px;border-radius:8px;font-size:13px}
+.echo-set .vlist div:hover{background:var(--hover,#36332f)}
+.echo-set .vlist em{font-style:normal;color:var(--muted,#9a958c);font-size:12px}
+.echo-set .vlist .got{color:var(--ok,#7fb98a);font-size:12px}
+.echo-set input[type=file]{font:inherit;font-size:12px;color:var(--muted,#9a958c);max-width:100%}
 .echo-set .add input{flex:1 1 200px;width:auto}
 .echo-set .add input[data-echo-do]{flex-grow:1.6}
 .echo-set .add button{flex:none}
@@ -483,11 +491,22 @@
       <small>“Hey Olympus” listens while this page is open and on screen, on this device only. What you say goes to your Mythstead PC and nowhere else.</small>
       <div class="row"><label><input type="checkbox" data-echo-text ${S.text ? 'checked' : ''}> Show what Echo is doing as text</label></div>
       <div class="row"><label><input type="checkbox" data-echo-speak ${S.speak ? 'checked' : ''}> Say the answer out loud</label></div>
-      <div class="row">Voice <select data-echo-voice>
-          <option value="cori" ${S.voice === 'cori' ? 'selected' : ''}>Cori: calm, British (woman)</option>
-          <option value="northern" ${S.voice === 'northern' ? 'selected' : ''}>Northern English (man)</option>
-          <option value="browser" ${S.voice === 'browser' ? 'selected' : ''}>Your browser’s voice</option>
-        </select><button type="button" class="btn" data-echo-hear>Hear it</button><span class="msg" data-echo-voice-msg></span></div>
+      <div class="row">Voice <select data-echo-voice><option value="${esc(S.voice)}">Loading…</option></select>
+        <button type="button" class="btn" data-echo-hear>Hear it</button>
+        <button type="button" class="btn" data-echo-more aria-expanded="false">More voices</button>
+        <button type="button" class="btn" data-echo-own aria-expanded="false">Add your own voice</button></div>
+      <span class="msg" data-echo-voice-msg></span>
+      <div class="vlib" data-echo-lib hidden>
+        <div class="row"><select data-echo-lang aria-label="Language"></select><input type="text" data-echo-find placeholder="Find a voice…" aria-label="Find a voice"></div>
+        <small>Piper’s free voice library. Each voice has its own licence: fine for your home, but check one before using it in anything you sell.</small>
+        <div class="vlist" data-echo-vlist><small>Loading the library…</small></div>
+      </div>
+      <div class="vlib" data-echo-ownbox hidden>
+        <small>A voice made for Piper is two files: <b>name.onnx</b> and <b>name.onnx.json</b>. You can make one from your own recordings with Piper’s free training tools, or use one someone has made for you.</small>
+        <div class="row"><input type="text" data-echo-ownname maxlength="40" placeholder="Name it (e.g. Dad)" aria-label="Voice name">
+          <input type="file" data-echo-ownfiles multiple accept=".onnx,.json" aria-label="The two voice files">
+          <button type="button" class="btn main" data-echo-ownadd>Add</button></div>
+      </div>
       <div class="row">Microphone <select data-echo-mic><option value="">Default microphone</option></select>
         <button type="button" class="btn" data-echo-test>Test</button><span class="meter"><i></i></span></div>
 
@@ -515,14 +534,79 @@
     });
     root.querySelector('[data-echo-speak]').onchange = (e) => { S.speak = e.target.checked; save(); };
     root.querySelector('[data-echo-text]').onchange = (e) => { S.text = e.target.checked; save(); };
+    // ---- the voice: the ones on the PC, Piper's library, or your own ----
     const vSel = root.querySelector('[data-echo-voice]'), vMsg = root.querySelector('[data-echo-voice-msg]');
-    vSel.onchange = () => { S.voice = vSel.value; save(); speak(S.voice === 'northern' ? 'Hello. This is how I sound.' : 'Hello. This is how I sound.', true); };
+    const say = (m, bad) => { vMsg.className = 'msg' + (bad ? ' bad' : ' good'); vMsg.textContent = m; };
+    let mine = [];
+    const paintVoices = (list) => {
+      mine = list || mine;
+      // older settings said 'cori' / 'northern': point them at the real voice
+      const short = { cori: mine.find(v => /^en_GB-cori-/.test(v.id)), northern: mine.find(v => /northern_english_male/.test(v.id)) };
+      if (short[S.voice]) { S.voice = short[S.voice].id; save(); }
+      vSel.innerHTML = mine.map(v => `<option value="${esc(v.id)}" ${S.voice === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('') +
+        `<option value="browser" ${S.voice === 'browser' ? 'selected' : ''}>Your browser’s voice</option>`;
+      if (!mine.length) say('Echo’s own voice isn’t set up on the PC yet, so your browser’s voice is used. Run the update again.', true);
+      paintLib();
+    };
+    const loadVoices = () => fetch('/api/echo/voices', { headers: heads() }).then(r => r.ok ? r.json() : null).then(v => v && paintVoices(v.installed || [])).catch(() => paintVoices([]));
+    vSel.onchange = () => { S.voice = vSel.value; save(); speak('Hello. This is how I sound.', true); };
     root.querySelector('[data-echo-hear]').onclick = () => speak('Playing your Morning playlist.', true);
-    fetch('/api/echo/voices', { headers: heads() }).then(r => r.ok ? r.json() : null).then(v => {
-      if (!v) return;
-      [...vSel.options].forEach(o => { if (o.value in v && !v[o.value]) { o.disabled = true; o.textContent += ' (not set up yet)'; } });
-      if (!v.cori && !v.northern) { vMsg.className = 'msg'; vMsg.textContent = 'Echo’s own voices aren’t set up on the PC yet, so the browser’s voice is used. Run the update again.'; }
-    }).catch(() => {});
+    loadVoices();
+
+    const lib = root.querySelector('[data-echo-lib]'), vlist = root.querySelector('[data-echo-vlist]'), lang = root.querySelector('[data-echo-lang]'), find = root.querySelector('[data-echo-find]');
+    let library = null;
+    const toggle = (btn, box, open) => { box.hidden = !open; btn.setAttribute('aria-expanded', String(open)); };
+    root.querySelector('[data-echo-more]').onclick = async (e) => {
+      toggle(e.currentTarget, lib, lib.hidden);
+      if (lib.hidden || library) return;
+      try {
+        const r = await fetch('/api/echo/voices/library', { headers: heads() }); const j = await r.json();
+        if (!r.ok) throw new Error(j.error);
+        library = j.voices || [];
+        const langs = [...new Map(library.map(v => [v.language, v.language_name || v.language])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+        const want = (navigator.language || 'en-GB').replace('-', '_');
+        lang.innerHTML = langs.map(([c, n]) => `<option value="${esc(c)}" ${c === want || (!langs.some(l => l[0] === want) && c === 'en_GB') ? 'selected' : ''}>${esc(n)}</option>`).join('');
+        paintLib();
+      } catch (err) { vlist.innerHTML = `<small>${esc(err.message || 'Couldn’t reach the voice library.')}</small>`; }
+    };
+    function paintLib(){
+      if (!library) return;
+      const q = (find.value || '').toLowerCase(), have = new Set(mine.map(v => v.id));
+      const show = library.filter(v => v.language === lang.value && (!q || v.name.toLowerCase().includes(q)));
+      vlist.innerHTML = show.map(v => `<div><span><b>${esc(v.name)}</b> <em>${esc(v.quality)}${v.speakers > 1 ? ' · ' + v.speakers + ' speakers' : ''}${v.mb ? ' · ' + v.mb + ' MB' : ''}</em></span>
+          ${have.has(v.id) ? `<span class="got">Added</span>` : `<button type="button" class="btn" data-add-voice="${esc(v.id)}">Add</button>`}</div>`).join('') || '<small>No voices for that.</small>';
+      vlist.querySelectorAll('[data-add-voice]').forEach(b => b.onclick = async () => {
+        b.disabled = true; b.textContent = 'Downloading…';
+        try {
+          const r = await fetch('/api/echo/voices/add', { method: 'POST', headers: { ...heads(), 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.addVoice }) });
+          const j = await r.json(); if (!r.ok) throw new Error(j.error);
+          S.voice = b.dataset.addVoice; save(); paintVoices(j.installed); say('Added. Echo uses it now.');
+          speak('Hello. This is how I sound.', true);
+        } catch (err) { b.disabled = false; b.textContent = 'Add'; say(err.message || 'Couldn’t add that voice.', true); }
+      });
+    }
+    lang.onchange = paintLib; find.oninput = paintLib;
+
+    const own = root.querySelector('[data-echo-ownbox]');
+    root.querySelector('[data-echo-own]').onclick = (e) => toggle(e.currentTarget, own, own.hidden);
+    root.querySelector('[data-echo-ownadd]').onclick = async (e) => {
+      const btn = e.currentTarget, name = root.querySelector('[data-echo-ownname]').value.trim();
+      const files = [...root.querySelector('[data-echo-ownfiles]').files];
+      const model = files.find(f => /\.onnx$/i.test(f.name)), conf = files.find(f => /\.onnx\.json$|\.json$/i.test(f.name));
+      if (!name) return say('Give the voice a name first.', true);
+      if (!model || !conf) return say('Choose both files: the .onnx and the .onnx.json.', true);
+      btn.disabled = true;
+      try {
+        for (const [kind, f] of [['json', conf], ['onnx', model]]) {
+          say(kind === 'json' ? 'Checking the voice…' : `Copying the voice to the PC (${Math.round(f.size / 1e6)} MB)…`);
+          const r = await fetch(`/api/echo/voices/upload?file=${kind}&name=${encodeURIComponent(name)}`, { method: 'POST', headers: { ...heads(), 'Content-Type': 'application/octet-stream' }, body: f });
+          const j = await r.json(); if (!r.ok) throw new Error(j.error);
+          if (kind === 'onnx') { S.voice = j.id; save(); paintVoices(j.installed); }
+        }
+        say(`Added “${name}”. Echo uses it now.`); speak('Hello. This is how I sound.', true);
+      } catch (err) { say(err.message || 'Couldn’t add that voice.', true); }
+      btn.disabled = false;
+    };
     const sel = root.querySelector('[data-echo-mic]');
     const fill = async () => {
       try {
