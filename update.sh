@@ -120,6 +120,29 @@ if has clio || [ -d /opt/clio ]; then
   unit clio && ! systemctl is-active --quiet clio && FAILED+=(clio)
 fi
 
+# ---------- 7. phone addresses: each one points at the port its app really uses ----------
+# (an app that ended up on a different port, say 8092 instead of 8090, would otherwise not open on the phone)
+if command -v tailscale >/dev/null 2>&1; then
+  set -a; . "$SETTINGS"; set +a
+  SERVED=$(tailscale serve status --json 2>/dev/null | python3 -c '
+import json, re, sys
+d = json.load(sys.stdin) or {}
+for hp, conf in (d.get("Web") or {}).items():
+    for h in (conf.get("Handlers") or {}).values():
+        m = re.search(r":(\d+)/?$", h.get("Proxy") or "")
+        if m: print(hp.rsplit(":", 1)[-1], m.group(1))' 2>/dev/null)
+  for app in OLYMPUS APOLLO PHANTASOS CLIO; do
+    ts=$(eval echo "\${TS_$app:-}"); lp=$(eval echo "\${PORT_$app:-}")
+    [ -n "$ts" ] && [ -n "$lp" ] || continue
+    curl -s -m 2 -o /dev/null "http://127.0.0.1:$lp/" || continue          # not installed, or not running
+    now=$(echo "$SERVED" | awk -v t="$ts" '$1 == t {print $2}')
+    [ "$now" = "$lp" ] && continue
+    timeout 30 sudo tailscale serve --bg --https="$ts" "$lp" >>"$LOG" 2>&1 \
+      && ok "Phone address for $(echo "$app" | sed 's/.*/\L&/;s/^./\u&/') fixed (it pointed at ${now:-nothing})" \
+      || warn "Couldn't fix the phone address for $app. Olympus › Settings › Addresses has a Fix it button."
+  done
+fi
+
 # ---------- done ----------
 echo
 if [ ${#FAILED[@]} -eq 0 ]; then
