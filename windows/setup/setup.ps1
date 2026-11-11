@@ -237,7 +237,7 @@ $updated = $false
 $inst = Run 'wsl.exe' "-d $Distro -u mythstead -- test -f /home/mythstead/.mythstead/settings.env" 1
 if ($inst.code -eq 0) {
     Say 'Updating Mythstead…' 'Your settings, music, films and passwords stay as they are. A minute or two.'
-    $r = Run 'wsl.exe' "-d $Distro -u mythstead -- bash /home/mythstead/mythstead-src/update.sh" 30
+    $r = Run 'wsl.exe' "-d $Distro -u mythstead -- bash /home/mythstead/mythstead-src/update.sh" 90
     if ($r.code -ne 0) { Stop-Setup 'The update didn''t finish.' 'Run Mythstead Setup again. If it stops here again, send the details file to support.' }
     $updated = $true
 }

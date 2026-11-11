@@ -56,7 +56,7 @@ ask_path(){
     echo "  That needs to be a folder path starting with / (for example /srv/media), not \"$a\"." >&2
   done
 }
-port_used(){ ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1\$"; }
+port_used(){ ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1\$" || ! python3 -c 'import socket,sys; s=socket.socket(); s.bind(("0.0.0.0", int(sys.argv[1])))' "$1" 2>/dev/null; }   # also sees a port Windows holds (WSL)
 free_port(){ local p=$1; while port_used "$p"; do p=$((p + 1)); done; echo "$p"; }
 setting(){ # name default: existing value from settings.env, else default
   local v; v=$(grep -E "^$1=" "$SETTINGS" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"') || true; echo "${v:-$2}"; }

@@ -8,7 +8,7 @@ SETTINGS="$HOME/.mythstead/settings.env"
 setting(){ grep -E "^$1=" "$SETTINGS" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"'; }
 set_s(){ mkdir -p "$(dirname "$SETTINGS")"; touch "$SETTINGS"; grep -q "^$1=" "$SETTINGS" && sed -i "s|^$1=.*|$1=$2|" "$SETTINGS" || echo "$1=$2" >> "$SETTINGS"; }
 ABS_PORT=13378
-in_use(){ (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+in_use(){ ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1\$" || ! python3 -c 'import socket,sys; s=socket.socket(); s.bind(("0.0.0.0", int(sys.argv[1])))' "$1" 2>/dev/null; }   # also sees a port Windows holds (WSL)
 
 # its port: the one it already has, else 8098 or the next free one
 PORT=$(grep -oP 'CLIO_PORT=\K[0-9]+' /etc/systemd/system/clio.service 2>/dev/null || true)

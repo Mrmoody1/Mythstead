@@ -78,7 +78,8 @@ EXISTING=$(grep -oP 'PHANTASOS_PORT=\K[0-9]+' /etc/systemd/system/phantasos.serv
 if [ -n "$EXISTING" ] && { [ -z "$PHANTASOS_PORT" ] || [ "$PHANTASOS_PORT" = "$EXISTING" ]; }; then PORT=$EXISTING
 else
   PORT="${PHANTASOS_PORT:-8095}"
-  while ss -ltn | awk '{print $4}' | grep -qE "[:.]$PORT\$"; do PORT=$((PORT + 1)); done
+  busy(){ ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1\$" || ! python3 -c 'import socket,sys; s=socket.socket(); s.bind(("0.0.0.0", int(sys.argv[1])))' "$1" 2>/dev/null; }   # also sees a port Windows holds (WSL)
+  while busy "$PORT"; do PORT=$((PORT + 1)); done
 fi
 echo "Installing Phantasos from $DIR (port $PORT)…"
 sudo tee /etc/systemd/system/phantasos.service >/dev/null <<EOF

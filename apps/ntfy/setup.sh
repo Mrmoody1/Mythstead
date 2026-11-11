@@ -12,7 +12,8 @@ if curl -fsS -m 3 "http://127.0.0.1:$PORT/v1/health" 2>/dev/null | grep -q healt
   echo "  Using the ntfy that's already running on port $PORT."
 else
   # pick a free port if the default is taken by something that isn't ntfy
-  while ss -ltn | awk '{print $4}' | grep -qE "[:.]$PORT\$"; do PORT=$((PORT + 1)); done
+  busy(){ ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1\$" || ! python3 -c 'import socket,sys; s=socket.socket(); s.bind(("0.0.0.0", int(sys.argv[1])))' "$1" 2>/dev/null; }   # also sees a port Windows holds (WSL)
+  while busy "$PORT"; do PORT=$((PORT + 1)); done
   sudo install -d -m 755 /opt/mythstead-ntfy/cache
   sudo docker rm -f mythstead-ntfy >/dev/null 2>&1 || true
   sudo docker run -d --name mythstead-ntfy --restart unless-stopped \

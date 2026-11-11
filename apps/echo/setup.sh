@@ -91,7 +91,7 @@ mkdir -p "$OPT/voice"; cp "$DIR/voice/kokoro_server.py" "$OPT/voice/kokoro_serve
 # its port: 8092 unless something else on this PC already has it, then the next free one
 if [ $KOKORO_OK = 1 ]; then
   sudo systemctl stop echo-kokoro 2>/dev/null || true
-  in_use(){ (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+  in_use(){ ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1\$" || ! python3 -c 'import socket,sys; s=socket.socket(); s.bind(("0.0.0.0", int(sys.argv[1])))' "$1" 2>/dev/null; }   # also sees a port Windows holds (WSL)
   if in_use "$KPORT"; then
     for p in 18092 18192 18292 28092 28192; do
       in_use "$p" || { echo "  (Port $KPORT is taken by another program on this PC, so Echo's voice uses $p.)"; KPORT=$p; break; }
