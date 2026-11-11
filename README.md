@@ -110,7 +110,7 @@ Add any of these whenever you like. Each shows up in Olympus, works on your phon
 | Command | Adds | Built on |
 | --- | --- | --- |
 | `mythstead add mnemosyne` | Photos: your phone's photos back up to your PC | Immich |
-| `mythstead add clio` | Audiobooks, e-books and podcasts (Calliope); books dropped in the inbox are filed for you | Audiobookshelf |
+| `mythstead add clio` | Clio: audiobooks, e-books and podcasts in the same style as Apollo and Phantasos, with chapters, speed, a sleep timer, an e-book reader and podcast subscriptions. Your place is kept in step with the Audiobookshelf phone app. Books dropped onto Clio or into the inbox are filed for you | Audiobookshelf |
 | `mythstead add aegis` | Blocks ads and trackers on every device using Tailscale; then `mythstead aegis-switch` so phones keep working when the PC is off. (YouTube's own ads can't be blocked this way.) | AdGuard Home |
 | `mythstead add athena` | Letters, bills and scans, searchable by any word | Paperless-ngx |
 | `mythstead add hermes` | Your own Drive, with phone sync | Nextcloud |

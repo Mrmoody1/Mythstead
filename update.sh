@@ -113,6 +113,13 @@ if has apollo || has phantasos; then
     || warn "Voice control didn't finish. Everything else is updated; run the update again later to try once more."
 fi
 
+# ---------- 6. Clio's own app, on top of Audiobookshelf (when Clio is installed) ----------
+if has clio || [ -d /opt/clio ]; then
+  if unit clio; then say "Updating Clio (books)"; else say "Adding Clio's own app (books, in the same style as Apollo and Phantasos)"; fi
+  bash "$DEST/apps/clio/web-setup.sh" 2>&1 | tee -a "$LOG" | sed 's/^/  /'
+  unit clio && ! systemctl is-active --quiet clio && FAILED+=(clio)
+fi
+
 # ---------- done ----------
 echo
 if [ ${#FAILED[@]} -eq 0 ]; then

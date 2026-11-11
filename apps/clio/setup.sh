@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Clio: your own audiobooks, e-books and podcasts (Audiobookshelf), with apps for your phone.
+# Clio: your own audiobooks, e-books and podcasts. Its own app (web-setup.sh) on top of Audiobookshelf, which
+# keeps the books and works with the Audiobookshelf phone app.
 # Books live in $MEDIA_DIR/books/{audiobooks,ebooks,podcasts}.
 #   mythstead add clio          install, or update to the latest Audiobookshelf
 set -euo pipefail
@@ -96,19 +97,25 @@ if [ -n "${MYTHSTEAD_PASS:-}" ]; then
   echo "✓ $OUT"
 fi
 
+say "Clio's own app (the same look as Apollo and Phantasos)"
+bash "$(dirname "${BASH_SOURCE[0]}")/web-setup.sh"
+CPORT=$(grep -oP '^PORT_CLIO=\K[0-9]+' "$HOME/.mythstead/settings.env" 2>/dev/null || echo 8098)
+CTS=$(grep -oP '^TS_CLIO=\K[0-9]+' "$HOME/.mythstead/settings.env" 2>/dev/null || echo 4444)
+
 say "Done"
-echo "  On this PC:  http://localhost:$PORT      Anywhere:  $URL"
+echo "  Clio:  http://localhost:$CPORT      Anywhere:  https://$HOST:$CTS"
+echo "  (Audiobookshelf, underneath, for its phone app:  $URL)"
 echo
 if [ $MADE = 0 ]; then
-echo "  1. Open it and create your account (the first one is the admin)."
+echo "  1. Open Audiobookshelf at http://localhost:$PORT and create your account (the first one is the admin)."
 wd "Your Clio username and password."
 echo "  2. Add your libraries (Settings → Libraries → Add Library):"
 echo "       Audiobooks  → folder /audiobooks   (type: Books)"
 echo "       E-books     → folder /ebooks       (type: Books)"
 echo "       Podcasts    → folder /podcasts     (type: Podcasts)"
 else
-echo "  Sign in with your Mythstead account. Your Audiobooks, E-books and Podcasts libraries are ready."
+echo "  Open Clio and sign in with your Mythstead account. Your Audiobooks, E-books and Podcasts libraries are ready."
 fi
-echo "  On your phone: install 'Audiobookshelf' from the Play Store. Server address:"
+echo "  On your phone: open Clio's address and Add to Home screen. For offline listening, the 'Audiobookshelf' app, server address:"
 echo "       $URL"
 echo "  New books: drop them in $MEDIA_DIR/inbox (or the Olympus drop box). They're filed by author and title."

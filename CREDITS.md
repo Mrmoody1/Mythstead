@@ -34,6 +34,8 @@ The heavy lifting is done by these excellent free and open-source projects. **Th
 | [Chromaprint](https://acoustid.org/chromaprint) (fpcalc) | Listens to songs with no details so they can be recognised | LGPL-2.1+ | your system's packages |
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | QR codes in Olympus's settings (included) | MIT | see docs/THIRD_PARTY_NOTICES.md |
 | [hls.js](https://github.com/video-dev/hls.js) | Video playback inside Phantasos (included) | Apache-2.0 | see docs/THIRD_PARTY_NOTICES.md |
+| [epub.js](https://github.com/futurepress/epub.js) | The e-book reader inside Clio (included) | BSD-2-Clause | see docs/THIRD_PARTY_NOTICES.md |
+| [JSZip](https://github.com/Stuk/jszip) | Opens e-pub files for Clio's reader (included) | MIT (dual MIT / GPL-3.0; used under MIT) | see docs/THIRD_PARTY_NOTICES.md |
 
 **Recommended, not included:**
 

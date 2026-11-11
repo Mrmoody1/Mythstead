@@ -50,7 +50,8 @@ URLS = {
     "budget": os.environ.get("BUDGET_URL", "http://127.0.0.1:5006").rstrip("/"),
     "investments": os.environ.get("INVESTMENTS_URL", "http://127.0.0.1:3333").rstrip("/"),
     "mnemosyne": os.environ.get("MNEMOSYNE_URL", "http://127.0.0.1:2283").rstrip("/"),
-    "clio": os.environ.get("CLIO_URL", "http://127.0.0.1:13378").rstrip("/"),
+    "clio": os.environ.get("CLIO_URL", "http://127.0.0.1:8098").rstrip("/"),          # Clio's own app
+    "audiobookshelf": os.environ.get("ABS_URL", "http://127.0.0.1:13378").rstrip("/"),  # the books server under it
     "aegis": os.environ.get("AEGIS_URL", "http://127.0.0.1:3080").rstrip("/"),
     "athena": os.environ.get("ATHENA_URL", "http://127.0.0.1:8010").rstrip("/"),
     "hermes": os.environ.get("HERMES_URL", "http://127.0.0.1:8081").rstrip("/"),
@@ -59,7 +60,7 @@ URLS = {
 # Tailscale https ports for each app (443 = no port in the address)
 TS_PORTS = {k: int(os.environ.get(f"TS_{k.upper()}", d)) for k, d in
             {"olympus": 9443, "odysseus": 10000, "apollo": 443, "phantasos": 8443, "cerberus": 7443,
-             "budget": 5443, "investments": 3443, "mnemosyne": 6443, "clio": 4443, "aegis": 4553,
+             "budget": 5443, "investments": 3443, "mnemosyne": 6443, "clio": 4444, "audiobookshelf": 4443, "aegis": 4553,
              "athena": 8843, "hermes": 7843, "hestia": 9123}.items()}
 _all_services = {
     "odysseus": URLS["odysseus"],
@@ -71,7 +72,8 @@ _all_services = {
     "budget": URLS["budget"] + "/",
     "investments": URLS["investments"] + "/api/v1/health",
     "mnemosyne": URLS["mnemosyne"] + "/api/server/ping",
-    "clio": URLS["clio"] + "/ping",
+    "clio": URLS["clio"] + "/",
+    "audiobookshelf": URLS["audiobookshelf"] + "/ping",
     "aegis": URLS["aegis"] + "/",
     "athena": URLS["athena"] + "/",
     "hermes": URLS["hermes"] + "/status.php",
@@ -79,7 +81,7 @@ _all_services = {
 }
 _needs = {"odysseus": "odysseus", "apollo": "apollo", "navidrome": "apollo", "phantasos": "phantasos",
           "jellyfin": "phantasos", "cerberus": "cerberus", "budget": "chrysos", "investments": "chrysos",
-          "mnemosyne": "mnemosyne", "clio": "clio", "aegis": "aegis", "athena": "athena", "hermes": "hermes", "hestia": "hestia"}
+          "mnemosyne": "mnemosyne", "clio": "clio", "audiobookshelf": "clio", "aegis": "aegis", "athena": "athena", "hermes": "hermes", "hestia": "hestia"}
 SERVICES = {k: v for k, v in _all_services.items() if _needs[k] in APPS}   # only check what's installed
 ODYSSEUS_INFO = os.environ.get("ODYSSEUS_INFO", "")
 NTFY_URL = os.environ.get("NTFY_URL", "http://127.0.0.1:8091").rstrip("/")
@@ -112,7 +114,7 @@ def ts_host():
 
 BACKUP_STATUS = os.environ.get("BACKUP_STATUS", "/var/lib/mythstead-backup/status.json")
 NTFY_TOKEN = os.environ.get("NTFY_TOKEN", "")
-NICE = {"odysseus": "Odysseus", "apollo": "Apollo", "phantasos": "Phantasos", "cerberus": "Cerberus (passwords)", "budget": "Chrysos budget", "investments": "Chrysos investments", "navidrome": "Navidrome (music library)", "jellyfin": "Jellyfin (film library)", "mnemosyne": "Mnemosyne (photos)", "clio": "Clio (books)", "aegis": "Aegis (ad blocking)", "athena": "Athena (documents)", "hermes": "Hermes (drive)", "hestia": "Hestia (smart home)"}
+NICE = {"odysseus": "Odysseus", "apollo": "Apollo", "phantasos": "Phantasos", "cerberus": "Cerberus (passwords)", "budget": "Chrysos budget", "investments": "Chrysos investments", "navidrome": "Navidrome (music library)", "jellyfin": "Jellyfin (film library)", "mnemosyne": "Mnemosyne (photos)", "clio": "Clio (books)", "audiobookshelf": "Audiobookshelf (books server)", "aegis": "Aegis (ad blocking)", "athena": "Athena (documents)", "hermes": "Hermes (drive)", "hestia": "Hestia (smart home)"}
 HOP_BY_HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
               "te", "trailers", "transfer-encoding", "upgrade", "host"}
 
@@ -427,7 +429,7 @@ def watcher():
             fails[k] = 0 if up else fails[k] + 1
             if fails[k] == 2 and k not in down:          # two misses in a row = really down
                 down.add(k)
-                notify(f"{NICE[k]} is down", f"{NICE[k]} stopped answering. Try: sudo systemctl restart {k}" if k not in ("odysseus", "cerberus", "budget", "investments", "mnemosyne", "clio", "aegis", "athena", "hermes", "hestia") else f"{NICE[k]} stopped answering. Try: docker ps", "warning", "high")
+                notify(f"{NICE[k]} is down", f"{NICE[k]} stopped answering. Try: sudo systemctl restart {k}" if k not in ("odysseus", "cerberus", "budget", "investments", "mnemosyne", "audiobookshelf", "aegis", "athena", "hermes", "hestia") else f"{NICE[k]} stopped answering. Try: docker ps", "warning", "high")
             elif up and k in down:
                 down.discard(k)
                 notify(f"{NICE[k]} is back", f"{NICE[k]} is running again.", "white_check_mark")
@@ -486,6 +488,27 @@ def is_jf_admin(token):
         ok = False
     if ok:
         _jf_admins[token] = time.time()
+    return ok
+
+
+_abs_admins = {}
+
+
+def is_abs_admin(token):
+    """True if this Clio (Audiobookshelf) sign-in may add books: checked with Audiobookshelf itself, remembered 10 minutes."""
+    if not token or len(token) > 2000:
+        return False
+    if time.time() - _abs_admins.get(token, 0) < 600:
+        return True
+    try:
+        req = urllib.request.Request(URLS["audiobookshelf"] + "/api/me", headers={"Authorization": "Bearer " + token})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            me = json.load(r)
+        ok = me.get("type") in ("root", "admin") or bool((me.get("permissions") or {}).get("upload"))
+    except Exception:
+        ok = False
+    if ok:
+        _abs_admins[token] = time.time()
     return ok
 
 
@@ -843,7 +866,8 @@ ADDRESS_APPS = [  # key, name, what it is, local URL
     ("odysseus", "Odysseus", "AI workspace", URLS["odysseus"]),
     ("cerberus", "Cerberus", "Passwords", os.environ.get("CERBERUS_URL", "http://127.0.0.1:8222")),
     ("mnemosyne", "Mnemosyne", "Photos", os.environ.get("MNEMOSYNE_URL", "http://127.0.0.1:2283")),
-    ("clio", "Clio", "Books & podcasts", os.environ.get("CLIO_URL", "http://127.0.0.1:13378")),
+    ("clio", "Clio", "Books & podcasts", URLS["clio"]),
+    ("audiobookshelf", "Audiobookshelf", "Books server, for its phone app", URLS["audiobookshelf"]),
     ("athena", "Athena", "Documents", os.environ.get("ATHENA_URL", "http://127.0.0.1:8010")),
     ("hermes", "Hermes", "Your Drive", os.environ.get("HERMES_URL", "http://127.0.0.1:8081")),
     ("hestia", "Hestia", "Smart home", os.environ.get("HESTIA_URL", "http://127.0.0.1:8123")),
@@ -1212,6 +1236,8 @@ def expected_addresses():
     keys = ["olympus"] + [k for k in APPS if k in TS_PORTS and k != "odysseus"]
     if "chrysos" in APPS:
         keys += ["budget", "investments"]
+    if "clio" in APPS:
+        keys += ["audiobookshelf"]
     out = []
     for k in dict.fromkeys(keys):
         local = PORT if k == "olympus" else port(URLS.get(k, ""))
@@ -2351,6 +2377,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         h = self.headers
         if h.get("X-Jf-Token") and is_jf_admin(h.get("X-Jf-Token", "")):
             return True                                           # dropped onto Phantasos: its films admin may add files too
+        if h.get("X-Abs-Token") and is_abs_admin(h.get("X-Abs-Token", "")):
+            return True                                           # dropped onto Clio: whoever may add books there
         if not is_admin(h.get("X-Nav-U", ""), h.get("X-Nav-T", ""), h.get("X-Nav-S", "")):
             self.send_error(401, "Sign in to Olympus with the Navidrome admin account to add files")
             return False

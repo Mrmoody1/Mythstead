@@ -1097,9 +1097,9 @@ const viaTailscale = host.endsWith('.ts.net');
 // Which apps this install has, and their ports, come from /config.js (written by the server from the installer's settings).
 const CFG = window.MYTHSTEAD || { apps: ['apollo', 'phantasos', 'chrysos', 'cerberus', 'odysseus'],
   local: { odysseus: 7011, apollo: 8090, phantasos: 8095, cerberus: 8222, budget: 5006, investments: 3333,
-           mnemosyne: 2283, clio: 13378, aegis: 3080, athena: 8010, hermes: 8081, hestia: 8123 },
+           mnemosyne: 2283, clio: 8098, audiobookshelf: 13378, aegis: 3080, athena: 8010, hermes: 8081, hestia: 8123 },
   ts: { odysseus: 10000, apollo: 443, phantasos: 8443, cerberus: 7443, budget: 5443, investments: 3443,
-        mnemosyne: 6443, clio: 4443, aegis: 4553, athena: 8843, hermes: 7843, hestia: 9123 }, tsHost: null, odysseusInfo: '' };
+        mnemosyne: 6443, clio: 4444, audiobookshelf: 4443, aegis: 4553, athena: 8843, hermes: 7843, hestia: 9123 }, tsHost: null, odysseusInfo: '' };
 const has = (a) => CFG.apps.includes(a);
 // a folder as this PC shows it: on Windows, /mnt/d/Mythstead/inbox is D:\Mythstead\inbox
 const pcPath = (p) => { const m = CFG.platform === 'windows' && /^\/mnt\/([a-z])(\/.*)?$/.exec(p || ''); return m ? m[1].toUpperCase() + ':' + (m[2] || '\\').replace(/\//g, '\\') : p; };
@@ -1263,7 +1263,7 @@ function tickClock(){
 }
 
 /* ---------- status ---------- */
-const SVC_NAMES = { odysseus: 'Odysseus', apollo: 'Apollo', phantasos: 'Phantasos', cerberus: 'Cerberus', budget: 'Chrysos · budget', investments: 'Chrysos · investments', mnemosyne: 'Mnemosyne · photos', clio: 'Clio · books', athena: 'Athena · documents', hermes: 'Hermes · drive', hestia: 'Hestia · smart home', aegis: 'Aegis · ad blocking', navidrome: 'Navidrome · music library', jellyfin: 'Jellyfin · film library' };
+const SVC_NAMES = { odysseus: 'Odysseus', apollo: 'Apollo', phantasos: 'Phantasos', cerberus: 'Cerberus', budget: 'Chrysos · budget', investments: 'Chrysos · investments', mnemosyne: 'Mnemosyne · photos', clio: 'Clio · books', audiobookshelf: 'Audiobookshelf · books server', athena: 'Athena · documents', hermes: 'Hermes · drive', hestia: 'Hestia · smart home', aegis: 'Aegis · ad blocking', navidrome: 'Navidrome · music library', jellyfin: 'Jellyfin · film library' };
 function filmsSignIn(){
   const d = document.createElement('div'); d.className = 'fsign';
   d.innerHTML = `<form><b>Sign in to your films</b><small>Use your Mythstead password (it's on your emergency kit). This device remembers it, so you only do this once.</small>
@@ -1763,7 +1763,8 @@ const PHONE_HOW = {
   investments: 'Open it, then ⋮ → Add to Home screen → Install',
   cerberus: 'Use the Bitwarden app: Self-hosted, with this as the server',
   mnemosyne: 'Use the Immich app, with this as the server address',
-  clio: 'Use the Audiobookshelf app, with this as the server address',
+  clio: 'Open it, then ⋮ → Add to Home screen → Install',
+  audiobookshelf: 'For listening offline: the Audiobookshelf app, with this as the server address',
   aegis: 'Its admin page. Blocking itself starts once Tailscale DNS points to Aegis',
   athena: 'Open it, then ⋮ → Add to Home screen. Upload photos of letters from there',
   hermes: 'Use the Nextcloud app, with this as the server address',

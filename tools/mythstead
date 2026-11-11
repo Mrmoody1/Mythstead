@@ -18,7 +18,7 @@ l(){ echo "http://localhost:$1"; }
 OPTIONAL="mnemosyne clio aegis athena hermes hestia"
 opt_info(){ case "$1" in
   mnemosyne) echo "Mnemosyne (photos)|2283|6443|/api/server/ping" ;;
-  clio)      echo "Clio (books)|13378|4443|/ping" ;;
+  clio)      echo "Clio (books)|${PORT_CLIO:-8098}|${TS_CLIO:-4444}|/" ;;
   aegis)     echo "Aegis (ad blocking)|3080|4553|/" ;;
   athena)    echo "Athena (documents)|8010|8843|/" ;;
   hermes)    echo "Hermes (your Drive)|8081|7843|/status.php" ;;
@@ -50,6 +50,7 @@ case "${1:-help}" in
       echo "  Admin (this PC only, for accounts and libraries):"
       has apollo    && row "$(dot up_svc navidrome)" "Navidrome (music)" "$(l "$PORT_NAVIDROME")" ""
       has phantasos && row "$(dot up_svc jellyfin)" "Jellyfin (films)" "$(l "$PORT_JELLYFIN")" ""
+      has clio      && row "$(dot curl -fs -m 3 -o /dev/null http://127.0.0.1:13378/ping)" "Audiobookshelf (books)" "$(l 13378)" "$(u 4443) (phone app)"
     fi
     echo
     if [ -f /var/lib/mythstead-backup/status.json ]; then
