@@ -749,6 +749,34 @@ def library_voices():
     return out
 
 
+def headroom(wav, peak=0.5):
+    """Piper makes every reply as loud as it can be (right up to the limit), which crackles and distorts once
+    a browser converts it for the speakers and the volume is up. Bring the loudest moment down to half the
+    limit (about -6 dB), with a gentle fade in and out so it never starts or stops with a click."""
+    import array, io, wave
+    try:
+        with wave.open(io.BytesIO(wav)) as w:
+            if w.getsampwidth() != 2:
+                return wav
+            params, frames = w.getparams(), w.readframes(w.getnframes())
+        a = array.array("h", frames)
+        top = max((abs(x) for x in a), default=0)
+        if not top:
+            return wav
+        k = min(1.0, peak * 32767 / top)
+        fade = min(len(a) // 4, int(params.framerate * 0.012))
+        for i in range(len(a)):
+            g = k * (min(1.0, i / fade, (len(a) - 1 - i) / fade) if fade else 1.0)
+            a[i] = int(a[i] * g)
+        out = io.BytesIO()
+        with wave.open(out, "wb") as w:
+            w.setparams(params)
+            w.writeframes(a.tobytes())
+        return out.getvalue()
+    except Exception:
+        return wav
+
+
 def speak(text, voice):
     """WAV audio of Echo saying this, or None if the voice service isn't there."""
     text = re.sub(r"\s+", " ", str(text or "")).strip()[:300]
@@ -762,7 +790,8 @@ def speak(text, voice):
     with _said_lock:
         if key in _said:
             return _said[key]
-    body = json.dumps({"text": text, "voice": name, "length_scale": scale}).encode()
+    # a little less of Piper's random variation: smoother, without the gravelly edge some voices get
+    body = json.dumps({"text": text, "voice": name, "length_scale": scale, "noise_scale": 0.5, "noise_w_scale": 0.6}).encode()
     req = urllib.request.Request(VOICE_URL + "/synthesize", data=body, headers={"Content-Type": "application/json"})
     try:
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=20) as r:
@@ -771,6 +800,7 @@ def speak(text, voice):
         return None
     if len(wav) < 100:
         return None
+    wav = headroom(wav)
     with _said_lock:
         if len(_said) > 80:
             _said.pop(next(iter(_said)))

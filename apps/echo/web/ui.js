@@ -278,8 +278,9 @@
       const wet = vctx.createGain(); wet.gain.value = 0.16;
       const tone = f('bandpass', 2400, null, 0.7);              // the echo is thin and bright, like a speaker in a room
       src.connect(hp).connect(body).connect(presence).connect(air).connect(comp);
-      comp.connect(vctx.destination);
-      comp.connect(delay); delay.connect(tone).connect(fb).connect(delay); tone.connect(wet).connect(vctx.destination);
+      const out = vctx.createGain(); out.gain.value = 0.85; out.connect(vctx.destination);
+      comp.connect(out);
+      comp.connect(delay); delay.connect(tone).connect(fb).connect(delay); tone.connect(wet).connect(out);
     } catch {}
   }
   async function speak(text, force){
@@ -290,7 +291,7 @@
         const r = await fetch('/api/echo/speak', { method: 'POST', headers: { ...heads(), 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice: S.voice || 'cori' }) });
         if (r.ok) {
           const url = URL.createObjectURL(await r.blob()), a = new Audio(url);
-          voiceAudio = a;
+          voiceAudio = a; a.volume = 1;                  // the PC leaves headroom, so this is full but never clips
           if (S.finish) finish(a);
           a.onended = a.onerror = () => { if (voiceAudio === a) voiceAudio = null; duck(false); URL.revokeObjectURL(url); };
           duck(true);
