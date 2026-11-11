@@ -35,7 +35,16 @@ NAVIDROME = os.environ.get("NAVIDROME_URL", f"http://127.0.0.1:{os.environ.get('
 JELLYFIN = os.environ.get("JELLYFIN_URL", f"http://127.0.0.1:{os.environ.get('PORT_JELLYFIN', '8096')}").rstrip("/")
 DATA_DIR = os.environ.get("ECHO_DATA") or os.environ.get("STATE_DIRECTORY") or "/var/lib/echo"
 RATE = 16000
-MAX_CLIP = RATE * 2 * 12                      # 12 seconds of speech at most
+MAX_CLIP = 96000 * 2 * 12                     # 12 seconds of speech at most, at the highest rate a microphone sends
+
+
+def rate_of(q):
+    """The microphone's own sample rate: the recogniser converts it to 16 kHz itself, far better than a browser can."""
+    try:
+        r = int((q.get("rate") or [RATE])[0])
+    except ValueError:
+        return RATE
+    return r if 8000 <= r <= 96000 else RATE
 WAKE_PHRASE = "hey olympus"
 
 SetLogLevel(-1)
@@ -415,7 +424,7 @@ def split_room(t, rooms):
     names = {plain(r): r for r in rooms}
     words = t.split()
     for i in range(len(words) - 1, 0, -1):
-        if words[i] not in ("in", "on", "to", "into"):
+        if words[i] not in ("in", "on", "to", "into", "me", "and", "an", "at", "inner", "n"):   # "in" is often misheard
             continue
         tail = re.sub(r"^the ", "", " ".join(words[i + 1:]))
         tail = re.sub(r" (?:now|please)$", "", tail)
@@ -427,7 +436,7 @@ def split_room(t, rooms):
     for key, room in sorted(names.items(), key=lambda kv: -len(kv[0])):
         k = re.sub(r"^the ", "", key)
         if t.endswith(" " + k):
-            before = re.sub(r"(?: (?:in|on|to|into))?(?: the)?$", "", t[: -len(k) - 1]).strip()
+            before = re.sub(r"(?: (?:in|on|to|into|me|and|an|at|n))?(?: the)?$", "", t[: -len(k) - 1]).strip()
             if before and before not in ("play", "put on", "watch", "shuffle", "start", "put", "open", "show me"):   # not "play kitchen", which may be a playlist
                 return before, room
     m = re.match(r"(?:in|on) (?:the )?(.+?) (?=(?:play|put|watch|pause|stop|resume|next|skip|shuffle|turn|start)\b)", t)
@@ -534,8 +543,9 @@ def parse(t, heard, lib, app, room=None):
         if m:
             rest = m.group(1)
         else:
-            # no "play" heard (it can be lost right after "Hey Olympus"): only a name that clearly matches
-            hit = best(lib, list(MUSIC + FILMS), re.sub(r"^my ", "", t), prefer=prefer)
+            # no "play" heard (it can be lost right after "Hey Olympus", or "put" swallowed before "on"):
+            # only a name that clearly matches
+            hit = best(lib, list(MUSIC + FILMS), re.sub(r"^(?:(?:what's |what is )?on (?:the film )?|my |the film )", "", t), prefer=prefer)
             liked = re.fullmatch(r"(?:my )?(?:liked|loved|favourite|favorite)(?: songs| ones| music)?", t)
             if not liked and not (hit and hit[0] >= 0.85):
                 return {"action": "none", "heard": heard, "say": "Sorry, I didn't catch that."}
@@ -577,10 +587,10 @@ def parse(t, heard, lib, app, room=None):
     return {"action": "play", "kind": kind, "id": ident, "name": display, "by": by, "shuffle": shuffle, "say": say}
 
 
-def hear(pcm, grammar):
+def hear(pcm, grammar, rate=RATE):
     if len(pcm) % 2:
         pcm = pcm[:-1]
-    rec = KaldiRecognizer(MODEL, RATE, grammar)
+    rec = KaldiRecognizer(MODEL, rate, grammar)
     rec.AcceptWaveform(pcm)
     return json.loads(rec.FinalResult()).get("text", "")
 
@@ -590,7 +600,7 @@ _wake, _wake_lock = {}, threading.Lock()
 WAKE_GRAMMAR = json.dumps([WAKE_PHRASE, "olympus", "hey", "[unk]"])
 
 
-def wake_feed(session, pcm):
+def wake_feed(session, pcm, rate=RATE):
     """One listener per open page. Vosk crashes the whole of Echo if one listener is fed from two requests at once
     (a slow moment, two tabs), so each has its own lock and a piece that arrives while the last is still being
     heard is skipped: the next one carries on."""
@@ -601,7 +611,7 @@ def wake_feed(session, pcm):
             del _wake[k]
         w = _wake.get(session)
         if not w:
-            rec = KaldiRecognizer(MODEL, RATE, WAKE_GRAMMAR)
+            rec = KaldiRecognizer(MODEL, rate, WAKE_GRAMMAR)
             rec.SetWords(True)
             w = _wake[session] = {"rec": rec, "at": time.time(), "lock": threading.Lock()}
         w["at"] = time.time()
@@ -762,11 +772,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "sign in to your music or films first"}, 401)
         app = (self.headers.get("X-Echo-App") or "")[:12]
         if url.path == "/recognize":
-            pcm = self._body(MAX_CLIP)
+            rate = rate_of(q)
+            pcm = self._body(rate * 2 * 12)
             if pcm is None:
                 return self._json({"error": "too long"}, 413)
             lib = library(who)
-            text = hear(pcm, lib["grammar"])
+            text = hear(pcm, lib["grammar"], rate)
             intent = understand(text, lib, app)
             intent["heard"] = text.replace("[unk]", "").strip()
             return self._json(intent)
@@ -778,11 +789,12 @@ class Handler(BaseHTTPRequestHandler):
                 text = ""
             return self._json(understand(text, library(who), app))
         if url.path == "/wake":
-            pcm = self._body(RATE * 2 * 3)
+            rate = rate_of(q)
+            pcm = self._body(rate * 2 * 3)
             session = (q.get("session") or [""])[0][:64]
             if pcm is None or not session:
                 return self._json({"error": "bad request"}, 400)
-            return self._json({"wake": wake_feed(f"{who['id']}:{session}", pcm)})
+            return self._json({"wake": wake_feed(f"{who['id']}:{session}:{rate}", pcm, rate)})
         if url.path == "/bus/send":
             try:
                 msg = json.loads(self._body(8192) or b"{}")

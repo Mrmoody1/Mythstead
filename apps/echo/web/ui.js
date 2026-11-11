@@ -250,18 +250,16 @@
   async function openMic(){
     if (mic) return mic;
     if (!window.isSecureContext || !navigator.mediaDevices) throw new Error('secure');
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: S.mic ? { exact: S.mic } : undefined, echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: S.mic ? { exact: S.mic } : undefined, echoCancellation: true, noiseSuppression: false, autoGainControl: true, channelCount: 1 } });
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     const src = ctx.createMediaStreamSource(stream);
-    const m = { stream, ctx, onFrame: null, carry: 0, acc: 0, n: 0 };
-    const ratio = ctx.sampleRate / 16000;
-    const feed = (f32) => {                               // average down to 16 kHz, then to 16-bit
-      const out = new Int16Array(Math.ceil(f32.length / ratio) + 1); let k = 0;
-      for (let i = 0; i < f32.length; i++) {
-        m.acc += f32[i]; m.n++; m.carry += 1;
-        if (m.carry >= ratio) { m.carry -= ratio; const v = Math.max(-1, Math.min(1, m.acc / m.n)); out[k++] = v < 0 ? v * 0x8000 : v * 0x7fff; m.acc = 0; m.n = 0; }
-      }
-      if (m.onFrame && k) m.onFrame(out.subarray(0, k));
+    // the sound goes to Echo exactly as the microphone recorded it (no squashing down to 16 kHz here): the
+    // recogniser converts it properly itself, which hears far better than averaging samples together
+    const m = { stream, ctx, onFrame: null, rate: Math.round(ctx.sampleRate) };
+    const feed = (f32) => {
+      const out = new Int16Array(f32.length);
+      for (let i = 0; i < f32.length; i++) { const v = Math.max(-1, Math.min(1, f32[i])); out[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+      if (m.onFrame) m.onFrame(out);
     };
     try {
       await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' })));
@@ -305,9 +303,9 @@
         if (!heard) noise = noise * 0.95 + v * 0.05;
         const loud = v > Math.max(0.018, noise * 2.6);
         if (loud) { heard = true; quiet = 0; } else if (heard) quiet += f.length;
-        if (heard && quiet > 16000 * 0.9) { clearTimeout(limit); resolve('done'); }
-        if (total > 16000 * 10) { clearTimeout(limit); resolve('done'); }
-        if (!heard && total > 16000 * 6) { clearTimeout(limit); resolve('nothing'); }
+        if (heard && quiet > m.rate * 0.9) { clearTimeout(limit); resolve('done'); }
+        if (total > m.rate * 10) { clearTimeout(limit); resolve('done'); }
+        if (!heard && total > m.rate * 6) { clearTimeout(limit); resolve('nothing'); }
       };
     });
     m.onFrame = null; stopNow = null; level(0);
@@ -317,7 +315,7 @@
     show('think', 'Working it out…');
     let intent;
     try {
-      const r = await fetch('/api/echo/recognize', { method: 'POST', headers: { ...heads(), 'Content-Type': 'application/octet-stream' }, body: join(parts).buffer });
+      const r = await fetch('/api/echo/recognize?rate=' + m.rate, { method: 'POST', headers: { ...heads(), 'Content-Type': 'application/octet-stream' }, body: join(parts).buffer });
       intent = await r.json();
       if (!r.ok) throw new Error(intent.error || 'Echo isn’t answering');
     } catch (e) {
@@ -420,20 +418,20 @@
     let pending = [], sending = false;
     m.onFrame = (f) => {
       ring.push(f); let n = ring.reduce((t, p) => t + p.length, 0);
-      while (n > 16000 * 1.6) { n -= ring[0].length; ring.shift(); }        // the last 1.6 s, for what comes right after the wake word
+      while (n > m.rate * 1.6) { n -= ring[0].length; ring.shift(); }        // the last 1.6 s, for what comes right after the wake word
       if (wakePaused) return;
       pending.push(f);
-      if (!sending && pending.reduce((t, p) => t + p.length, 0) >= 16000 * 0.3) send();
+      if (!sending && pending.reduce((t, p) => t + p.length, 0) >= m.rate * 0.3) send();
     };
     async function send(){
       sending = true; const chunk = join(pending); pending = [];
       try {
-        const r = await fetch('/api/echo/wake?session=' + session, { method: 'POST', headers: { ...heads(), 'Content-Type': 'application/octet-stream' }, body: chunk.buffer });
+        const r = await fetch('/api/echo/wake?session=' + session + '&rate=' + m.rate, { method: 'POST', headers: { ...heads(), 'Content-Type': 'application/octet-stream' }, body: chunk.buffer });
         const j = await r.json();
         if (j.wake && !busy) {
           // keep the last second: what you said straight after "Hey Olympus" may already be in it
           chime(true); const pre = []; let n = 0;
-          for (let k = ring.length - 1; k >= 0 && n < 16000 * 1.0; k--) { pre.unshift(ring[k]); n += ring[k].length; }
+          for (let k = ring.length - 1; k >= 0 && n < m.rate * 1.0; k--) { pre.unshift(ring[k]); n += ring[k].length; }
           ring = []; listen(pre);
         }
       } catch {}

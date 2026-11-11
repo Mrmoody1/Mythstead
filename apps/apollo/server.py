@@ -43,7 +43,7 @@ _ECHO_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 def echo_pass(handler):
     """Send /api/echo/... to Echo with the caller's sign-in and address (so it knows which device spoke)."""
     n = int(handler.headers.get("Content-Length") or 0)
-    if n > 600_000:
+    if n > 2_400_000:                # 12 s of speech at the microphone's own rate
         handler.rfile.read(n)
         handler.send_error(413)
         return
