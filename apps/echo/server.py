@@ -55,7 +55,12 @@ APPS = {  # what you might call each app → its key in Olympus
     "mnemosyne": "mnemosyne", "photos": "mnemosyne", "clio": "clio", "books": "clio", "calliope": "calliope",
     "podcasts": "calliope", "hermes": "hermes", "drive": "hermes", "files": "hermes", "hestia": "hestia",
     "aegis": "aegis", "argus": "argus", "talos": "talos", "iris": "iris", "kronos": "kronos", "backups": "kronos",
-    "settings": "settings",
+    "settings": "settings", "athena": "athena", "letters": "athena", "bills": "athena", "odysseus": "odysseus",
+    # the dictionary doesn't have every name, so these sound-alikes stand in for them
+    "talus": "talos", "tallis": "talos", "security check": "talos", "kris sauce": "chrysos", "chris sauce": "chrysos",
+    "cry sauce": "chrysos", "fan tasos": "phantasos", "fantasy": "phantasos", "nemo sign": "mnemosyne",
+    "nemo sinai": "mnemosyne", "chronos": "kronos", "cronus": "kronos", "argos": "argus", "pc health": "argus",
+    "cleo": "clio", "home network": "iris", "smart home": "hestia", "password": "cerberus", "photo": "mnemosyne",
 }
 COMMAND_WORDS += [w for k in APPS for w in k.split()]
 
@@ -192,29 +197,105 @@ def films(jf):
     return lib
 
 
+def films_household():
+    """Films and shows with the household key Olympus uses (~/.mythstead/jellyfin-key). Kept 10 minutes."""
+    try:
+        key = open(os.path.expanduser("~/.mythstead/jellyfin-key")).read().strip()
+    except OSError:
+        return None
+    if not key:
+        return None
+    with _lock:
+        lib = _libs.get("jf:household")
+        if lib and time.time() - lib["at"] < 600:
+            return lib
+    lib = {"at": time.time(), "film": [], "show": []}
+    try:
+        got = jellyfin(key, "/Items", Recursive="true", IncludeItemTypes="Movie,Series", Fields="ProductionYear", Limit=6000)
+        for it in got.get("Items", []):
+            kind = "film" if it.get("Type") == "Movie" else "show"
+            lib[kind].append((plain(it.get("Name", "")), it["Id"], it.get("Name", ""), str(it.get("ProductionYear") or "")))
+    except Exception:
+        pass
+    with _lock:
+        _libs["jf:household"] = lib
+    return lib
+
+
+def known(word, _cache={}):
+    """Is this word in the speech model's dictionary? (Ones that aren't can't be heard, only guessed around.)"""
+    if word not in _cache:
+        find = getattr(MODEL, "find_word", None) or getattr(MODEL, "vosk_model_find_word")
+        try:
+            _cache[word] = find(word) != -1
+        except Exception:
+            _cache[word] = True
+    return _cache[word]
+
+
+def hearable(phrase):
+    return " ".join(w for w in phrase.split() if known(w))
+
+
+FIXED = """pause|pause the music|pause the film|stop|stop the music|resume|carry on|continue|play|unpause|next|next song|skip
+skip this song|next episode|previous|previous song|go back|back|louder|quieter|turn it up|turn it down|volume up|volume down
+what's playing|what is playing|what's this song|what song is this|who is this|who sang this|what's on|what film is this
+play my liked songs|play my favourites|play my loved songs|shuffle my liked songs|shuffle my music|play some music|play something
+shuffle everything|play all my music|scan for new media|check my library|put a film on|put on a film|put a movie on|watch a film
+put something on|play this|play this film|play this song|play this one|move this|hey olympus|olympus|on this pc|please|can you""".replace("\n", "|").split("|")
+
+
+def sentences(lib):
+    """What Echo listens for: whole commands, not loose words, so it can't string together 'play play on'.
+    Your library's names in the ways people ask for them, every app, your own words, your screens' names."""
+    out = set(FIXED)
+    for name, *_ in lib["playlist"]:
+        out |= {f"play my {name} playlist", f"play the {name} playlist", f"play {name} playlist", f"shuffle my {name} playlist", f"play {name}", f"play playlist {name}"}
+    for name, *_ in lib["artist"]:
+        out |= {f"play {name}", f"play some {name}", f"play songs by {name}", f"play music by {name}", f"shuffle {name}"}
+    for name, _, _, by in lib["album"]:
+        out |= {f"play {name}", f"play the album {name}", f"play {name} album", f"shuffle {name}"}
+        if by:
+            out.add(f"play {name} by {plain(by)}")
+    for name, _, _, by in lib["song"]:
+        out.add(f"play {name}")
+        if by:
+            out.add(f"play {name} by {plain(by)}")
+    for name, *_ in lib["film"] + lib["show"]:
+        out |= {f"put on {name}", f"watch {name}", f"play {name}", f"put {name} on", f"put on the film {name}", f"start {name}"}
+    for k in APPS:
+        out |= {f"open {k}", f"show me {k}", f"go to {k}"}
+    for r in lib["rooms"]:
+        r = re.sub(r"^the ", "", plain(r))
+        out |= {f"in the {r}", f"in {r}", f"on the {r}", f"to the {r}"}
+    for p in lib["phrases"]:
+        out.add(plain(p["say"]))
+    clean = {hearable(x) for x in out if x}
+    return sorted(c for c in clean if c) + ["[unk]"]
+
+
+_grammars = {}
+
+
 def library(who):
     """Everything Echo can name for this person: their music, their films, your screens and your own words."""
     lib = {"playlist": [], "artist": [], "album": [], "song": [], "film": [], "show": []}
     if who.get("nav"):
         lib.update({k: v for k, v in music(who["nav"]).items() if k in lib})
-    if who.get("jf"):
-        lib.update({k: v for k, v in films(who["jf"]).items() if k in lib})
+    fl = films(who["jf"]) if who.get("jf") else None
+    if not fl or not (fl["film"] or fl["show"]):
+        fl = films_household() or fl
+    if fl:
+        lib.update({k: v for k, v in fl.items() if k in lib})
     lib["rooms"] = rooms_known()
     lib["phrases"] = phrases()
-    words = set(COMMAND_WORDS)
-    for kind in ("playlist", "artist", "album", "song", "film", "show"):
-        for name, *_ in lib[kind]:
-            if name and len(name.split()) <= 8:
-                words.add(name)
-    for _, _, _, artist in lib["album"] + lib["song"]:
-        if artist:
-            words.add(plain(artist))
-    for name in lib["rooms"]:
-        words.add(plain(name))
-    for p in lib["phrases"]:
-        words.add(plain(p["say"]))
-        words.add(plain(p["do"]))
-    lib["grammar"] = json.dumps(sorted(w for w in words if w) + ["[unk]"])
+    key = hash((tuple(x[0] for k in ("playlist", "artist", "album", "song", "film", "show") for x in lib[k]),
+                tuple(lib["rooms"]), json.dumps(lib["phrases"])))
+    if key not in _grammars:
+        if len(_grammars) > 20:
+            _grammars.clear()
+        _grammars[key] = json.dumps(sentences(lib))
+    lib["grammar"] = _grammars[key]
     return lib
 
 
@@ -346,7 +427,8 @@ def understand(text, lib, app=None):
     it's meant for another screen ("... in the living room")."""
     heard = plain(text).replace("[unk]", "").strip()
     t = re.sub(r"\s+", " ", heard)
-    t = re.sub(r"^(?:\S+ ){0,2}olympus\b\s*", "", t)          # "hey olympus", or a misheard "hey" before it
+    for _ in range(2):                                     # "hey olympus", sometimes heard twice after the wake word
+        t = re.sub(r"^(?:\S+ ){0,2}olympus\b\s*", "", t)
     t = re.sub(r"^(?:on|from) this (?:pc|computer|screen|device|one)\s*", "", t)
     t = FILLER.sub("", t).strip()
     t = re.sub(r"\s+(?:please|now)$", "", t)
