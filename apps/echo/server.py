@@ -38,6 +38,9 @@ DATA_DIR = os.environ.get("ECHO_DATA") or os.environ.get("STATE_DIRECTORY") or "
 RATE = 16000
 VOICE_URL = os.environ.get("ECHO_VOICE_URL", f"http://127.0.0.1:{os.environ.get('PORT_ECHO_VOICE', '8094')}").rstrip("/")
 VOICE_DIR = os.environ.get("ECHO_VOICES", "/opt/echo/voices")
+KOKORO_URL = os.environ.get("ECHO_KOKORO_URL", f"http://127.0.0.1:{os.environ.get('PORT_ECHO_KOKORO', '8092')}").rstrip("/")
+DEFAULT_VOICE = "kokoro-bm_daniel"
+KOKORO_NAMES = {"a": "American", "b": "British"}
 # Echo's voices (Piper): a little slower than normal, which sounds calmer
 VOICES = {"cori": (["en_GB-cori-high", "en_GB-cori-medium"], 1.1), "northern": (["en_GB-northern_english_male-medium"], 1.05)}
 MAX_CLIP = 96000 * 2 * 12                     # 12 seconds of speech at most, at the highest rate a microphone sends
@@ -658,9 +661,32 @@ def voice_name(vid, cfg=None):
     return f"{who.replace('_', ' ').title()}: {about}" + (f" · {parts[-1].replace('_', ' ')}" if parts[-1] in ("low", "x_low") else "")
 
 
-def installed():
-    """Every voice in the voices folder (a .onnx with its .onnx.json), newest-quality first."""
+_kokoro = {"at": 0, "voices": []}
+
+
+def kokoro_voices():
+    """Kokoro's English voices (British first), from its own program. Asked again every minute."""
+    if time.time() - _kokoro["at"] < 60:
+        return _kokoro["voices"]
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(KOKORO_URL + "/info", timeout=3) as r:
+            names = json.load(r).get("voices") or []
+    except Exception:
+        names = []
     out = []
+    for v in names:
+        if len(v) > 3 and v[0] in KOKORO_NAMES and v[2] == "_":
+            who = v[3:].replace("_", " ").title()
+            out.append({"id": "kokoro-" + v, "name": f"{who}: {KOKORO_NAMES[v[0]]} ({'woman' if v[1] == 'f' else 'man'})",
+                        "own": False, "language": "en_GB" if v[0] == "b" else "en_US", "engine": "kokoro"})
+    out.sort(key=lambda x: (x["language"] != "en_GB", x["id"] != DEFAULT_VOICE, "woman" in x["name"], x["name"]))
+    _kokoro.update(at=time.time(), voices=out)
+    return out
+
+
+def installed():
+    """Every voice: Kokoro's first, then the Piper voices in the voices folder (a .onnx with its .onnx.json)."""
+    out = list(kokoro_voices())
     try:
         names = sorted(os.listdir(VOICE_DIR))
     except OSError:
@@ -689,6 +715,8 @@ def resolve_voice(voice):
     have = [v["id"] for v in installed()]
     if voice in have:
         return voice
+    if DEFAULT_VOICE in have:
+        return DEFAULT_VOICE
     short = voices()
     return short.get(voice) or short.get("cori") or (have[0] if have else None)
 
@@ -790,6 +818,23 @@ def speak(text, voice):
     with _said_lock:
         if key in _said:
             return _said[key]
+    if name.startswith("kokoro-"):
+        body = json.dumps({"text": text, "voice": name[7:], "speed": 0.95}).encode()
+        req = urllib.request.Request(KOKORO_URL + "/synthesize", data=body, headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=30) as r:
+                wav = r.read()
+        except Exception:
+            wav = b""
+        if len(wav) < 100:
+            # Kokoro isn't answering: say it in a Piper voice rather than not at all
+            fallback = voices().get("cori")
+            return speak(text, fallback) if fallback else None
+        with _said_lock:
+            if len(_said) > 80:
+                _said.pop(next(iter(_said)))
+            _said[key] = wav
+        return wav
     # a little less of Piper's random variation: smoother, without the gravelly edge some voices get
     body = json.dumps({"text": text, "voice": name, "length_scale": scale, "noise_scale": 0.5, "noise_w_scale": 0.6}).encode()
     req = urllib.request.Request(VOICE_URL + "/synthesize", data=body, headers={"Content-Type": "application/json"})
@@ -930,7 +975,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/phrases":
             return self._json({"phrases": phrases()})
         if url.path == "/voices":
-            return self._json({**{k: bool(v) for k, v in voices().items()}, "installed": installed()})
+            return self._json({**{k: bool(v) for k, v in voices().items()}, "installed": installed(), "default": resolve_voice(DEFAULT_VOICE)})
         if url.path == "/voices/library":
             try:
                 return self._json({"voices": library_voices()})
@@ -1052,6 +1097,8 @@ class Handler(BaseHTTPRequestHandler):
                 vid = ""
             if not VOICE_ID.match(vid) or vid not in [v["id"] for v in installed()]:
                 return self._json({"error": "No such voice."}, 404)
+            if vid.startswith("kokoro-"):
+                return self._json({"error": "That's one of Echo's built-in voices."}, 409)
             if len(installed()) <= 1:
                 return self._json({"error": "Echo needs at least one voice."}, 409)
             for ext in (".onnx", ".onnx.json"):

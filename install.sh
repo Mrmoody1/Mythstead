@@ -430,7 +430,7 @@ fi
 if [[ " ${WANT[*]} " =~ " apollo " || " ${WANT[*]} " =~ " phantasos " ]]; then
   # voice control is a nice-to-have: if it can't be set up now, everything else carries on
   say "Setting up Echo (voice control for Olympus, Apollo and Phantasos)"
-  PORT_ECHO=$P_ECHO PORT_ECHO_VOICE=${PORT_ECHO_VOICE:-8094} NAVIDROME_URL=http://127.0.0.1:$PORT_NAVIDROME JELLYFIN_URL=http://127.0.0.1:$PORT_JELLYFIN bash "$DEST/apps/echo/setup.sh" 2>&1 | tee -a "$LOG" \
+  PORT_ECHO=$P_ECHO PORT_ECHO_VOICE=${PORT_ECHO_VOICE:-8094} PORT_ECHO_KOKORO=${PORT_ECHO_KOKORO:-8092} NAVIDROME_URL=http://127.0.0.1:$PORT_NAVIDROME JELLYFIN_URL=http://127.0.0.1:$PORT_JELLYFIN bash "$DEST/apps/echo/setup.sh" 2>&1 | tee -a "$LOG" \
     || warn "Voice control didn't finish setting up. Run the setup again to carry on; everything else works without it."
 fi
 

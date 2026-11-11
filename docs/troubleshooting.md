@@ -99,6 +99,7 @@ Open **Argus** (drive health and temperatures) and **Performance** (what's using
 - **It plays the wrong thing:** say the kind as well: "play the **playlist** Morning", "play the **album** Discovery", "play **songs by** Oasis", "put on the **film** Dune". New playlists, albums and films are known within 10 minutes.
 - **It doesn't know my films:** sign in to your films in Phantasos (or in Olympus) once; Echo uses that sign-in to learn the titles.
 - **"Nothing's open in the living room":** on that screen, open Olympus, Apollo or Phantasos and check its name in **Settings › Voice**. A screen that's asleep or has its browser closed can't be reached.
+- **Echo talks in a different voice from Daniel, or in the browser's voice:** Echo's main voice (Kokoro) isn't running. Check it with `systemctl status echo-kokoro`, and run the update again if it says it isn't found (the first update downloads it, about 120 MB).
 - **A short word keeps being misheard:** add it under **Your own words** with a longer phrase, for example "film night" → "put on Dune".
 
 ## Windows

@@ -5,7 +5,7 @@
 (() => {
   if (window.EchoUI) return;
   const KEY = 'echo.settings';
-  const DEF = { mode: 'button', speak: true, mic: '', text: true, room: '', voice: 'cori', finish: false };
+  const DEF = { mode: 'button', speak: true, mic: '', text: true, room: '', voice: 'kokoro-bm_daniel', finish: false };
   const load = () => { try { return { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEF }; } };
   let S = load();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
@@ -286,9 +286,28 @@
   async function speak(text, force){
     if ((!S.speak && !force) || !text) return;
     if (voiceAudio) { try { voiceAudio.pause(); } catch {} voiceAudio = null; }
+    const parts = String(text).length > 90 ? String(text).match(/[^.!?]+[.!?]+["”’]?\s*|[^.!?]+$/g).map(x => x.trim()).filter(Boolean) : [text];
+    if (S.voice !== 'browser' && parts.length > 1) {
+      const my = Symbol(); speak.turn = my;
+      const fetchOne = (t) => fetch('/api/echo/speak', { method: 'POST', headers: { ...heads(), 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t, voice: S.voice || 'kokoro-bm_daniel' }) }).then(r => r.ok ? r.blob() : null).catch(() => null);
+      let next = fetchOne(parts[0]);
+      duck(true);
+      for (let i = 0; i < parts.length && speak.turn === my; i++) {
+        const blob = await next;
+        next = i + 1 < parts.length ? fetchOne(parts[i + 1]) : null;
+        if (!blob) { duck(false); return browserVoice(parts.slice(i).join(' ')); }
+        const url = URL.createObjectURL(blob), a = new Audio(url);
+        voiceAudio = a; a.volume = 1; if (S.finish) finish(a);
+        await new Promise(res => { a.onended = a.onerror = a.onpause = res; a.play().catch(res); });
+        URL.revokeObjectURL(url);
+      }
+      if (speak.turn === my) { voiceAudio = null; duck(false); }
+      return;
+    }
+    speak.turn = null;
     if (S.voice !== 'browser') {
       try {
-        const r = await fetch('/api/echo/speak', { method: 'POST', headers: { ...heads(), 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice: S.voice || 'cori' }) });
+        const r = await fetch('/api/echo/speak', { method: 'POST', headers: { ...heads(), 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice: S.voice || 'kokoro-bm_daniel' }) });
         if (r.ok) {
           const url = URL.createObjectURL(await r.blob()), a = new Audio(url);
           voiceAudio = a; a.volume = 1;                  // the PC leaves headroom, so this is full but never clips
@@ -563,16 +582,19 @@
     let mine = [];
     const paintVoices = (list) => {
       mine = list || mine;
-      // older settings said 'cori' / 'northern': point them at the real voice
+      // the old default (Cori) moves to the new one (Daniel), once; a voice you picked yourself stays
+      const daniel = mine.find(v => v.id === 'kokoro-bm_daniel');
+      if (daniel && !S.voicePicked && (S.voice === 'cori' || /^en_GB-cori-/.test(S.voice))) { S.voice = daniel.id; save(); }
       const short = { cori: mine.find(v => /^en_GB-cori-/.test(v.id)), northern: mine.find(v => /northern_english_male/.test(v.id)) };
       if (short[S.voice]) { S.voice = short[S.voice].id; save(); }
+      if (S.voice !== 'browser' && mine.length && !mine.some(v => v.id === S.voice)) { S.voice = (daniel || mine[0]).id; save(); }
       vSel.innerHTML = mine.map(v => `<option value="${esc(v.id)}" ${S.voice === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('') +
         `<option value="browser" ${S.voice === 'browser' ? 'selected' : ''}>Your browser’s voice</option>`;
       if (!mine.length) say('Echo’s own voice isn’t set up on the PC yet, so your browser’s voice is used. Run the update again.', true);
       paintLib();
     };
     const loadVoices = () => fetch('/api/echo/voices', { headers: heads() }).then(r => r.ok ? r.json() : null).then(v => v && paintVoices(v.installed || [])).catch(() => paintVoices([]));
-    vSel.onchange = () => { S.voice = vSel.value; save(); speak('Hello. This is how I sound.', true); };
+    vSel.onchange = () => { S.voice = vSel.value; S.voicePicked = true; save(); speak('Hello. This is how I sound.', true); };
     root.querySelector('[data-echo-hear]').onclick = () => speak('Playing your Morning playlist.', true);
     root.querySelector('[data-echo-finish]').onchange = (e) => { S.finish = e.target.checked; save(); speak('Good evening. Everything is running smoothly.', true); };
     loadVoices();
@@ -730,6 +752,8 @@
   function addButton(where){ const b = micButton(); b.classList.add('extra'); where.appendChild(b); return b; }
   function init(options){
     cfg = options; S = load();
+    // the old default voice (Cori) becomes the new one (Daniel); a voice you chose yourself stays
+    if (!S.voicePicked && (S.voice === 'cori' || /^en_GB-cori-/.test(S.voice || ''))) { S.voice = 'kokoro-bm_daniel'; save(); }
     btn = micButton();
     ensureSheet();
     if (options.mount) options.mount.appendChild(btn);
