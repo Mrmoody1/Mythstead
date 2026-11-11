@@ -299,8 +299,9 @@ pick P_ECHO PORT_ECHO "$PORT_ECHO"
 TOPIC=$(setting NTFY_TOPIC "mythstead-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')")   # private: only you know it
 APPS_LIST=$(IFS=,; echo "${WANT[*]}")$( [ $HAVE_ODYSSEUS = 1 ] && echo ",odysseus" || true )
 # keep the extra apps added later with  mythstead add  (photos, books, …)
-for a in mnemosyne clio aegis athena hermes hestia; do
-  [[ ",$(setting MYTHSTEAD_APPS ""),"  == *",$a,"* ]] && APPS_LIST="$APPS_LIST,$a"
+for x in mnemosyne:/opt/mnemosyne clio:/opt/clio aegis:/opt/AdGuardHome athena:/opt/athena hermes:/opt/hermes hestia:/opt/hestia; do
+  a=${x%%:*}
+  { [[ ",$(setting MYTHSTEAD_APPS ""),"  == *",$a,"* ]] || [ -d "${x#*:}" ]; } && [[ ",$APPS_LIST," != *",$a,"* ]] && APPS_LIST="$APPS_LIST,$a"
 done
 
 write_settings(){

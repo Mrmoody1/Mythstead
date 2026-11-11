@@ -49,6 +49,16 @@ if grep -q '^MYTHSTEAD_VERSION=' "$SETTINGS"; then sed -i "s/^MYTHSTEAD_VERSION=
 else echo "MYTHSTEAD_VERSION=$MYTHSTEAD_VERSION" >> "$SETTINGS"; fi
 add_setting(){ grep -q "^$1=" "$SETTINGS" || echo "$1=$2" >> "$SETTINGS"; }
 add_setting PORT_ECHO "$PORT_ECHO"
+# repair: each app's address matches its port, and every extra app that's installed is listed (so Olympus shows it)
+for a in APOLLO PHANTASOS CERBERUS BUDGET INVESTMENTS; do
+  p=$(setting PORT_$a); [ -n "$p" ] && grep -q "^${a}_URL=" "$SETTINGS" && sed -i "s|^${a}_URL=http://127.0.0.1:[0-9]*\$|${a}_URL=http://127.0.0.1:$p|" "$SETTINGS"
+done
+p=$(setting PORT_OLYMPUS); [ -n "$p" ] && sed -i "s|^OLYMPUS_PORT=.*|OLYMPUS_PORT=$p|" "$SETTINGS"
+APPS_NOW=$(setting MYTHSTEAD_APPS)
+for x in mnemosyne:/opt/mnemosyne clio:/opt/clio aegis:/opt/AdGuardHome athena:/opt/athena hermes:/opt/hermes hestia:/opt/hestia; do
+  n=${x%%:*}; [ -d "${x#*:}" ] && [[ ",$APPS_NOW," != *",$n,"* ]] && APPS_NOW="${APPS_NOW:+$APPS_NOW,}$n"
+done
+grep -q '^MYTHSTEAD_APPS=' "$SETTINGS" && sed -i "s|^MYTHSTEAD_APPS=.*|MYTHSTEAD_APPS=$APPS_NOW|" "$SETTINGS"
 ok "Done"
 
 # ---------- 3. the helpers that live outside the Mythstead folder ----------
