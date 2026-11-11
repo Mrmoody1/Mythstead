@@ -397,48 +397,64 @@ def has_cover(folder, songs):
     """A cover picture in the album's folder, or one inside the songs themselves."""
     if any(COVERS.match(f) for f in os.listdir(folder)):
         return True
+    if not shutil.which("ffprobe"):
+        return False                                             # can't look inside the songs: go by the folder
     try:
         out = subprocess.run(["ffprobe", "-v", "quiet", "-print_format", "json", "-show_streams", "-select_streams", "v", songs[0]],
                              capture_output=True, text=True, timeout=30).stdout
         return bool(json.loads(out or "{}").get("streams"))
     except Exception:
-        return True                                              # can't tell: leave it alone
+        return False
 
 
-def missing_covers(music, quiet=False, limit=25):
+def album_names(folder, music, song):
+    """(artist, album) for an album folder: from the song's own details, else from the folders (music/Artist/Album)."""
+    t = tags(song) if shutil.which("ffprobe") else {}
+    rel = os.path.relpath(folder, music).split(os.sep)
+    artist = t.get("album_artist") or t.get("albumartist") or t.get("album artist") or t.get("artist") or (rel[0] if len(rel) > 1 else "")
+    album = t.get("album") or rel[-1]
+    album = re.sub(r"\s*[\(\[](?:\d{4}|[^)\]]*(?:remaster|deluxe|edition|version|anniversary|mono|stereo)[^)\]]*)[\)\]]", "", album, flags=re.I).strip()
+    return artist.strip(), album
+
+
+def missing_covers(music, quiet=False, limit=25, force=False):
     """Albums in the library with no cover at all get one from the Cover Art Archive, found by the album's name
-    and artist on MusicBrainz. Each album is only looked up once a week, at most 25 a run (MusicBrainz asks for
-    one look-up a second). Never replaces a cover you have."""
+    and artist on MusicBrainz. Each album is only looked up once a week (unless asked by hand), at most 25 a run
+    (MusicBrainz asks for one look-up a second). Never replaces a cover you have."""
     state_file = os.path.expanduser("~/.mythstead/covers-tried.json")
     try:
-        tried = json.load(open(state_file))
+        tried = {} if force else json.load(open(state_file))
     except (OSError, ValueError):
         tried = {}
-    now, done, found = time.time(), 0, []
+    now, done, found, have, notfound, skipped, problem = time.time(), 0, [], 0, [], 0, ""
     for root, dirs, files in os.walk(music):
         dirs[:] = sorted(d for d in dirs if not d.startswith("."))
         songs = sorted(os.path.join(root, f) for f in files if os.path.splitext(f)[1].lower() in AUDIO)
-        if not songs or now - tried.get(root, 0) < 7 * 86400 or has_cover(root, songs):
+        if not songs:
             continue
+        if has_cover(root, songs):
+            have += 1; continue
+        if now - tried.get(root, 0) < 7 * 86400:
+            skipped += 1; continue
         if done >= limit:
-            break
+            skipped += 1; continue
         done += 1
         tried[root] = now
-        t = tags(songs[0])
-        artist = t.get("album_artist") or t.get("albumartist") or t.get("album artist") or t.get("artist") or os.path.basename(os.path.dirname(root))
-        album = re.sub(r"\s*\(\d{4}\)$", "", t.get("album") or os.path.basename(root))
-        q = f'releasegroup:"{album}" AND artist:"{artist}"'.replace("\\", "")
-        url = f"{MUSICBRAINZ}/release-group?" + urllib.parse.urlencode({"query": q, "fmt": "json", "limit": "10"})
+        artist, album = album_names(root, music, songs[0])
+        q = f'releasegroup:"{album}"' + (f' AND artist:"{artist}"' if artist else "")
+        url = f"{MUSICBRAINZ}/release-group?" + urllib.parse.urlencode({"query": q.replace("\\", ""), "fmt": "json", "limit": "10"})
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=MB_UA), timeout=20) as r:
                 groups = json.load(r).get("release-groups") or []
-        except Exception:
+        except Exception as e:
             tried.pop(root, None)                                 # couldn't ask: try again next time
+            problem = f"couldn't reach MusicBrainz ({str(getattr(e, 'reason', '') or e)[:60]})"
             time.sleep(1.1); continue
         time.sleep(1.1)
-        want = plain(album)
+        want, got = plain(album), False
         for g in sorted(groups, key=lambda g: -(g.get("score") or 0)):
-            if (g.get("score") or 0) < 85 or plain(g.get("title", "")) != want:
+            title = plain(g.get("title", ""))
+            if (g.get("score") or 0) < 80 or not (title == want or (len(want) > 3 and (title.startswith(want) or want.startswith(title)))):
                 continue
             try:
                 req = urllib.request.Request(f"{COVER_ART}/release-group/{g['id']}/front-500", headers=UA)
@@ -449,8 +465,10 @@ def missing_covers(music, quiet=False, limit=25):
             if len(img) > 1000:
                 with open(os.path.join(root, "cover.jpg"), "wb") as f:
                     f.write(img)
-                found.append(os.path.relpath(root, music))
+                found.append(os.path.relpath(root, music)); got = True
                 break
+        if not got:
+            notfound.append(f"{os.path.relpath(root, music)} (looked for “{album}”" + (f" by {artist}" if artist else "") + ")")
     try:
         os.makedirs(os.path.dirname(state_file), exist_ok=True)
         json.dump(tried, open(state_file, "w"))
@@ -458,6 +476,14 @@ def missing_covers(music, quiet=False, limit=25):
         pass
     for f in found:
         print(f"✓ Found the cover for {f}")
+    if not quiet or force:
+        for n in notfound:
+            print(f"· No cover found for {n}")
+    if force:
+        print(f"Music folder: {music}")
+        print(f"Albums: {have + done + skipped} · already had a cover: {have} · looked up: {done}" + (f" · left for later: {skipped}" if skipped else ""))
+        if problem:
+            print(f"✗ Some weren't looked up: {problem}. Check the internet connection and try again.")
     return found
 
 
@@ -549,7 +575,9 @@ def main():
     inbox = os.path.join(media, "inbox")
     music = (a.music or os.path.join(media, "music")).rstrip("/")
     if a.covers:
-        found = missing_covers(music, limit=500) if os.path.isdir(music) else []
+        if not os.path.isdir(music):
+            print(f"No music folder at {music}. Use  --media  with the folder your films and music are in."); return 1
+        found = missing_covers(music, limit=500, force=True)
         print(f"{len(found)} cover{'s' if len(found) != 1 else ''} found." + (" Apollo shows them after its next scan ('Scan for new media' in Olympus)." if found else ""))
         return 0
     if not os.path.isdir(inbox):
