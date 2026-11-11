@@ -19,6 +19,7 @@ film sign-in, which Echo checks with Navidrome or Jellyfin before doing anything
 import difflib
 import hashlib
 import json
+import shutil
 import os
 import re
 import threading
@@ -699,6 +700,31 @@ def voice_service(method, path, body=None, timeout=20):
         return r.read()
 
 
+VOICE_LIBRARY = os.environ.get("PIPER_VOICES_URL", "https://huggingface.co/rhasspy/piper-voices/resolve/main")
+
+
+def download_voice(vid):
+    """A voice from Piper's library, straight into the voices folder: its settings file, then the voice itself
+    (each saved under a temporary name first, so a half-finished download is never mistaken for a voice)."""
+    m = re.match(r"^(([a-z]{2,3})_[A-Z]{2})-([A-Za-z0-9_]+)-(x_low|low|medium|high)$", vid)
+    if not m:
+        raise ValueError("not a library voice")
+    code, family, name, quality = m.groups()
+    base = f"{VOICE_LIBRARY}/{family}/{code}/{name}/{quality}/{vid}"
+    os.makedirs(VOICE_DIR, exist_ok=True)
+    for ext in (".onnx.json", ".onnx"):
+        dst = os.path.join(VOICE_DIR, vid + ext)
+        if os.path.exists(dst) and os.path.getsize(dst) > 0:
+            continue
+        req = urllib.request.Request(base + ext + "?download=true", headers={"User-Agent": "Mythstead-Echo/1.0"})
+        with urllib.request.urlopen(req, timeout=60) as r, open(dst + ".part", "wb") as f:
+            shutil.copyfileobj(r, f, 1024 * 1024)
+        if os.path.getsize(dst + ".part") < (100 if ext == ".onnx.json" else 100_000):
+            os.remove(dst + ".part")
+            raise ValueError("the library sent an empty file")
+        os.replace(dst + ".part", dst)
+
+
 _library = {"at": 0, "list": []}
 
 
@@ -955,9 +981,9 @@ class Handler(BaseHTTPRequestHandler):
             if not VOICE_ID.match(vid) or vid.startswith("own-"):
                 return self._json({"error": "That isn't a voice from the library."}, 400)
             try:
-                voice_service("POST", "/download", {"voice": vid}, timeout=600)
-            except Exception:
-                return self._json({"error": "Couldn't download that voice just now. Check the internet connection and try again."}, 502)
+                download_voice(vid)
+            except Exception as e:
+                return self._json({"error": f"Couldn't download that voice: {str(getattr(e, 'reason', '') or e)[:120]}. Try again in a minute."}, 502)
             if not any(v["id"] == vid for v in installed()):
                 return self._json({"error": "The download didn't finish. Try again."}, 502)
             return self._json({"ok": True, "installed": installed()})
