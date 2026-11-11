@@ -490,6 +490,13 @@ footer button{color:var(--muted);text-decoration:underline}
 .droprow{display:flex;gap:16px;margin-top:-12px}
 .droprow .dropcol{flex:2 1 0;grid-column:auto}
 .droprow .dropcol.docscol{flex:1 1 0;order:2;grid-row:auto}
+@media (min-width: 901px){
+  /* the same columns as the app tiles above, so the drop boxes line up with them */
+  .droprow{display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));gap:16px}
+  .droprow .dropcol{grid-column:1 / -1;grid-row:1}
+  .droprow:has(.docscol:not(.hidden)) .dropcol:not(.docscol){grid-column:1 / -2}
+  .droprow .dropcol.docscol{grid-column:-2 / -1;grid-row:1}
+}
 .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:2px 0;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:none;height:40px;padding:0 14px}
@@ -2414,7 +2421,9 @@ const tilesUI = (() => {
     document.querySelectorAll('.app-tile.extra').forEach(t => { if (!show.includes(t.id.slice(5))) t.remove(); });
     const add = $('#tileAdd');
     show.forEach(k => sec.insertBefore(tileFor(k), add || null));
-    sec.style.setProperty('--cols', String(Math.max(show.length + (editing && show.length < MAX ? 1 : 0), 1)));
+    const cols = String(Math.max(show.length + (editing && show.length < MAX ? 1 : 0), 1));
+    sec.style.setProperty('--cols', cols);
+    const drops = document.querySelector('.droprow'); if (drops) drops.style.setProperty('--cols', cols === '1' ? '2' : cols);
     sync(); paintEdit();
     return show;
   }
