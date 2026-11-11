@@ -14,6 +14,7 @@ set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 OPT=/opt/echo
 PORT="${PORT_ECHO:-8093}"
+VPORT="${PORT_ECHO_VOICE:-8094}"
 NAVIDROME_URL="${NAVIDROME_URL:-http://127.0.0.1:4533}"
 JELLYFIN_URL="${JELLYFIN_URL:-http://127.0.0.1:8096}"
 MODEL_NAME=vosk-model-small-en-us-0.15
@@ -67,6 +68,55 @@ if [ "$SIZE" = large ]; then
 fi
 ln -sfn "$OPT/model-$USE" "$OPT/model"
 
+# ---------- Echo's voice (Piper: open-source speech, runs here, nothing sent anywhere) ----------
+# Piper is its own program (GPL-3.0) in its own Python environment, running as its own service; Echo asks it to
+# say things. The voices come from Piper's own voice library:
+#   Cori: a calm British woman, trained on public-domain LibriVox readings (MIT)
+#   Northern English Male: trained on Google's open British-accents recordings (CC BY-SA 4.0)
+VOICE_OK=1
+if [ ! -x "$OPT/voice-venv/bin/python" ] || ! "$OPT/voice-venv/bin/python" -c "import piper, flask" 2>/dev/null; then
+  echo "▸ Installing Echo's voice (Piper)"
+  python3 -m venv "$OPT/voice-venv" && "$OPT/voice-venv/bin/pip" install -q --upgrade pip >/dev/null 2>&1
+  "$OPT/voice-venv/bin/pip" install -q "piper-tts==1.8.0" "flask>=3,<4" || VOICE_OK=0
+fi
+CORI=$([ "$SIZE" = large ] && echo en_GB-cori-high || echo en_GB-cori-medium)
+mkdir -p "$OPT/voices"
+if [ $VOICE_OK = 1 ]; then
+  for v in "$CORI" en_GB-northern_english_male-medium; do
+    [ -f "$OPT/voices/$v.onnx" ] && continue
+    echo "▸ Downloading the voice $v (about 60-110 MB, once)"
+    "$OPT/voice-venv/bin/python" -m piper.download_voices --data-dir "$OPT/voices" "$v" >/dev/null 2>&1 \
+      || echo "  (Couldn't download $v just now. The next update tries again.)"
+  done
+  [ -f "$OPT/voices/$CORI.onnx" ] || VOICE_OK=0
+fi
+if [ $VOICE_OK = 1 ]; then
+  sudo tee /etc/systemd/system/echo-voice.service >/dev/null <<UNIT
+[Unit]
+Description=Echo's voice (Piper speech, on this PC only)
+After=network-online.target
+
+[Service]
+User=$USER
+WorkingDirectory=$OPT
+ExecStart=$OPT/voice-venv/bin/python -m piper.http_server --host 127.0.0.1 --port $VPORT -m $OPT/voices/$CORI.onnx --data-dir $OPT/voices
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  sudo systemctl daemon-reload
+  sudo systemctl enable echo-voice >/dev/null 2>&1
+  sudo systemctl restart echo-voice
+else
+  echo "  Echo's own voice isn't set up yet, so it uses your browser's voice for now. Run the update again later."
+fi
+
 # ---------- Echo itself ----------
 mkdir -p "$OPT/web"
 cp "$DIR/server.py" "$OPT/server.py"; cp "$DIR/web/ui.js" "$OPT/web/ui.js"
@@ -84,6 +134,8 @@ Environment=PORT_ECHO=$PORT
 Environment=ECHO_MODEL=$OPT/model
 Environment=NAVIDROME_URL=$NAVIDROME_URL
 Environment=JELLYFIN_URL=$JELLYFIN_URL
+Environment=ECHO_VOICE_URL=http://127.0.0.1:$VPORT
+Environment=ECHO_VOICES=$OPT/voices
 # your own words and the names of your screens are kept here (/var/lib/echo)
 StateDirectory=echo
 Restart=on-failure
@@ -110,4 +162,9 @@ if ! curl -fsS -m 2 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
   echo "✗ Echo didn't start. See why with:  journalctl -u echo -n 30 --no-pager"; exit 1
 fi
 [ "$USE" = large ] && echo "  Using the better English speech model."
+if [ $VOICE_OK = 1 ]; then
+  for _ in $(seq 1 30); do curl -fsS -m 2 "http://127.0.0.1:$VPORT/info" >/dev/null 2>&1 && break; sleep 1; done
+  curl -fsS -m 2 "http://127.0.0.1:$VPORT/info" >/dev/null 2>&1 && echo "  Echo's voice is ready (Cori; change it in Settings › Voice)." \
+    || echo "  Echo's voice didn't start, so it uses your browser's voice. See why with:  journalctl -u echo-voice -n 20 --no-pager"
+fi
 echo "✓ Echo (voice control) is ready: press the microphone in Olympus, Apollo or Phantasos"

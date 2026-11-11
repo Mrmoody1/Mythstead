@@ -35,6 +35,10 @@ NAVIDROME = os.environ.get("NAVIDROME_URL", f"http://127.0.0.1:{os.environ.get('
 JELLYFIN = os.environ.get("JELLYFIN_URL", f"http://127.0.0.1:{os.environ.get('PORT_JELLYFIN', '8096')}").rstrip("/")
 DATA_DIR = os.environ.get("ECHO_DATA") or os.environ.get("STATE_DIRECTORY") or "/var/lib/echo"
 RATE = 16000
+VOICE_URL = os.environ.get("ECHO_VOICE_URL", f"http://127.0.0.1:{os.environ.get('PORT_ECHO_VOICE', '8094')}").rstrip("/")
+VOICE_DIR = os.environ.get("ECHO_VOICES", "/opt/echo/voices")
+# Echo's voices (Piper): a little slower than normal, which sounds calmer
+VOICES = {"cori": (["en_GB-cori-high", "en_GB-cori-medium"], 1.1), "northern": (["en_GB-northern_english_male-medium"], 1.05)}
 MAX_CLIP = 96000 * 2 * 12                     # 12 seconds of speech at most, at the highest rate a microphone sends
 
 
@@ -632,6 +636,47 @@ def wake_feed(session, pcm, rate=RATE):
         w["lock"].release()
 
 
+# ---------- Echo's voice: replies spoken by Piper, on this PC ----------
+_said, _said_lock = {}, threading.Lock()                  # recent replies, so "Paused." comes back instantly
+
+
+def voices():
+    have = {}
+    for key, (names, _) in VOICES.items():
+        have[key] = next((n for n in names if os.path.exists(os.path.join(VOICE_DIR, n + ".onnx"))), None)
+    return have
+
+
+def speak(text, voice):
+    """WAV audio of Echo saying this, or None if the voice service isn't there."""
+    text = re.sub(r"\s+", " ", str(text or "")).strip()[:300]
+    if not text:
+        return None
+    have = voices()
+    name = have.get(voice) or have.get("cori") or next((n for n in have.values() if n), None)
+    if not name:
+        return None
+    scale = next((sc for k, (ns, sc) in VOICES.items() if name in ns), 1.0)
+    key = (name, text)
+    with _said_lock:
+        if key in _said:
+            return _said[key]
+    body = json.dumps({"text": text, "voice": name, "length_scale": scale}).encode()
+    req = urllib.request.Request(VOICE_URL + "/synthesize", data=body, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=20) as r:
+            wav = r.read()
+    except Exception:
+        return None
+    if len(wav) < 100:
+        return None
+    with _said_lock:
+        if len(_said) > 80:
+            _said.pop(next(iter(_said)))
+        _said[key] = wav
+    return wav
+
+
 # ---------- passing commands between open pages: the same device, or a named screen ----------
 # Each open Olympus, Apollo or Phantasos waits here (long-poll) with its device, its screen name and which app it is.
 _waiters, _bus_lock = {}, threading.Condition()     # slot → {dev, room, app, page, at, cmd}
@@ -753,6 +798,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"name": screens().get(device(self.headers, self.client_address[0]), "")})
         if url.path == "/phrases":
             return self._json({"phrases": phrases()})
+        if url.path == "/voices":
+            return self._json({k: bool(v) for k, v in voices().items()})
         if url.path == "/vocab":
             lib = library(who)
             out = {k: len(lib[k]) for k in ("playlist", "artist", "album", "song", "film", "show")}
@@ -804,6 +851,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "bad request"}, 400)
             room = str(msg.get("room") or "")[:60]
             return self._json(deliver(cmd, device(self.headers, self.client_address[0]), room, want, str(msg.get("from") or "")[:40]))
+        if url.path == "/speak":
+            try:
+                msg = json.loads(self._body(4096) or b"{}")
+            except ValueError:
+                return self._json({"error": "bad request"}, 400)
+            wav = speak(msg.get("text"), str(msg.get("voice") or "cori"))
+            if not wav:
+                return self._json({"error": "Echo's voice isn't running"}, 503)
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/wav")
+            self.send_header("Content-Length", str(len(wav)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(wav)
+            return
         if url.path == "/screen":
             # this device's name, for every app open on it
             try:

@@ -25,6 +25,9 @@ The heavy lifting is done by these excellent free and open-source projects. **Th
 | [Home Assistant](https://www.home-assistant.io) | Smart home, behind Hestia (optional) | Apache-2.0 | ghcr.io/home-assistant |
 | [Valkey](https://valkey.io) | Cache used by Athena and Hermes | BSD-3-Clause | Docker Hub official image |
 | [Vosk](https://alphacephei.com/vosk/) and its small English model | Hears voice commands for Echo (voice control), on your PC only | Apache-2.0 | PyPI: vosk, alphacephei.com/vosk/models |
+| [Piper](https://github.com/OHF-Voice/piper1-gpl) | Echo's speaking voice, on your PC only. Runs as its own program (not part of Mythstead's code) | GPL-3.0 | PyPI: piper-tts |
+| Piper voice "Cori" (en_GB-cori) | Echo's default voice. Trained on public-domain LibriVox recordings | MIT (voice model) | huggingface.co/rhasspy/piper-voices |
+| Piper voice "Northern English Male" (en_GB-northern_english_male) | Echo's other voice. Trained on Google's "Open-source multi-speaker corpora of the English accents in the British Isles" | CC BY-SA 4.0 | huggingface.co/rhasspy/piper-voices |
 | [Chromaprint](https://acoustid.org/chromaprint) (fpcalc) | Listens to songs with no details so they can be recognised | LGPL-2.1+ | your system's packages |
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | QR codes in Olympus's settings (included) | MIT | see docs/THIRD_PARTY_NOTICES.md |
 | [hls.js](https://github.com/video-dev/hls.js) | Video playback inside Phantasos (included) | Apache-2.0 | see docs/THIRD_PARTY_NOTICES.md |

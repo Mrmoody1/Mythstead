@@ -97,6 +97,8 @@ Music plays in Apollo and films in Phantasos; said in Olympus, it opens the righ
 
 **Your own words.** Also in **Settings › Voice**: add a word or phrase and what it does, like "bedtime" → "play my sleep playlist in the bedroom". They work on every screen.
 
+Echo answers out loud in its own voice: **Cori**, a calm British voice, or a Northern English man's voice (Settings › Voice). Both run on your PC with the open-source Piper speech engine, and the music or film goes quieter while Echo talks.
+
 You can also switch on **"Hey Olympus"** to talk without pressing anything, choose the microphone, hide the text in the bar, and have the answer spoken back. "Hey Olympus" listens only while one of the apps is open and on screen.
 
 Echo works on your PC only, with the open-source Vosk recogniser: what you say goes to your Mythstead PC and nowhere else. It knows the names in your own music and films, so it's quick even on a small PC. On a phone, open the apps on their Tailscale (https) address; browsers only allow the microphone on secure pages.

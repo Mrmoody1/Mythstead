@@ -2055,6 +2055,9 @@ async function echoRun(it){
   }
   return { ok: false };
 }
+// the music goes quieter while Echo talks
+let echoVol = null;
+function echoDuck(on){ if (on) { if (echoVol == null) { echoVol = audio.volume; audio.volume = echoVol * 0.25; } } else if (echoVol != null) { audio.volume = echoVol; echoVol = null; } }
 // what's playing here, for "play this in the living room"
 function echoCurrent(){
   const s = current(); if (!s) return null;
@@ -2064,7 +2067,7 @@ function startEcho(){
   if (echoStarted) return; echoStarted = true;
   const s = document.createElement('script'); s.src = '/api/echo/ui.js';
   s.onload = () => {
-    EchoUI.init({ app: 'apollo', headers: echoHeads, mount: document.querySelector('.search'), run: echoRun, current: echoCurrent });
+    EchoUI.init({ app: 'apollo', headers: echoHeads, mount: document.querySelector('.search'), run: echoRun, current: echoCurrent, duck: echoDuck });
     const box = document.querySelector('[data-echo-settings]'); if (box) { box.dataset.bound = '1'; box.innerHTML = EchoUI.settingsHtml(); EchoUI.bindSettings(box); }
   };
   s.onerror = () => { echoStarted = false; };

@@ -1628,6 +1628,9 @@ async function echoRun(it){
   }
   return { ok: false };
 }
+// the film goes quieter while Echo talks
+let echoVol = null;
+function echoDuck(on){ if (on) { if (echoVol == null) { echoVol = video.volume; video.volume = echoVol * 0.25; } } else if (echoVol != null) { video.volume = echoVol; echoVol = null; } }
 // what's on here, for "play this in the living room"
 function echoCurrent(){
   if (!playing()) return null;
@@ -1638,7 +1641,7 @@ function startEcho(){
   if (echoStarted) return; echoStarted = true;
   const s = document.createElement('script'); s.src = '/api/echo/ui.js';
   s.onload = () => {
-    EchoUI.init({ app: 'phantasos', headers: echoHeads, mount: document.querySelector('.top .search'), run: echoRun, current: echoCurrent });
+    EchoUI.init({ app: 'phantasos', headers: echoHeads, mount: document.querySelector('.top .search'), run: echoRun, current: echoCurrent, duck: echoDuck });
     const pt = document.getElementById('pTogether');          // and in the player, where the search bar is out of sight
     if (pt) pt.before(EchoUI.addButton(pt.parentNode));
     bindEchoSettings();

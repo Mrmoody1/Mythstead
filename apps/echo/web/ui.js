@@ -5,7 +5,7 @@
 (() => {
   if (window.EchoUI) return;
   const KEY = 'echo.settings';
-  const DEF = { mode: 'button', speak: true, mic: '', text: true, room: '' };
+  const DEF = { mode: 'button', speak: true, mic: '', text: true, room: '', voice: 'cori' };
   const load = () => { try { return { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEF }; } };
   let S = load();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
@@ -239,9 +239,38 @@
       o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.25); setTimeout(() => ac.close(), 400);
     } catch {}
   }
-  function speak(text){
-    if (!S.speak || !text || !window.speechSynthesis) return;
-    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); } catch {}
+  // Echo's own voice (Piper, on your PC), with the music or film turned down while it talks.
+  // If that isn't running, the browser's own voice (a British one when there is one).
+  let voiceAudio = null, ducked = false;
+  function duck(on){ if (on === ducked) return; ducked = on; try { cfg && cfg.duck && cfg.duck(on); } catch {} }
+  function browserVoice(text){
+    if (!window.speechSynthesis) return;
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text), vs = speechSynthesis.getVoices();
+      u.voice = vs.find(v => /en-GB/i.test(v.lang) && /female|libby|sonia|hazel|serena|kate|susan/i.test(v.name)) || vs.find(v => /en-GB/i.test(v.lang)) || null;
+      u.rate = 0.95; u.pitch = 1;
+      u.onend = u.onerror = () => duck(false); duck(true);
+      speechSynthesis.speak(u);
+    } catch { duck(false); }
+  }
+  async function speak(text, force){
+    if ((!S.speak && !force) || !text) return;
+    if (voiceAudio) { try { voiceAudio.pause(); } catch {} voiceAudio = null; }
+    if (S.voice !== 'browser') {
+      try {
+        const r = await fetch('/api/echo/speak', { method: 'POST', headers: { ...heads(), 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice: S.voice || 'cori' }) });
+        if (r.ok) {
+          const url = URL.createObjectURL(await r.blob()), a = new Audio(url);
+          voiceAudio = a;
+          a.onended = a.onerror = () => { if (voiceAudio === a) voiceAudio = null; duck(false); URL.revokeObjectURL(url); };
+          duck(true);
+          await a.play();
+          return;
+        }
+      } catch { duck(false); }
+    }
+    browserVoice(text);
   }
 
   /* ---------- the microphone: 16 kHz, 16-bit, mono, which is what Echo listens to ---------- */
@@ -454,6 +483,11 @@
       <small>“Hey Olympus” listens while this page is open and on screen, on this device only. What you say goes to your Mythstead PC and nowhere else.</small>
       <div class="row"><label><input type="checkbox" data-echo-text ${S.text ? 'checked' : ''}> Show what Echo is doing as text</label></div>
       <div class="row"><label><input type="checkbox" data-echo-speak ${S.speak ? 'checked' : ''}> Say the answer out loud</label></div>
+      <div class="row">Voice <select data-echo-voice>
+          <option value="cori" ${S.voice === 'cori' ? 'selected' : ''}>Cori: calm, British (woman)</option>
+          <option value="northern" ${S.voice === 'northern' ? 'selected' : ''}>Northern English (man)</option>
+          <option value="browser" ${S.voice === 'browser' ? 'selected' : ''}>Your browser’s voice</option>
+        </select><button type="button" class="btn" data-echo-hear>Hear it</button><span class="msg" data-echo-voice-msg></span></div>
       <div class="row">Microphone <select data-echo-mic><option value="">Default microphone</option></select>
         <button type="button" class="btn" data-echo-test>Test</button><span class="meter"><i></i></span></div>
 
@@ -481,6 +515,14 @@
     });
     root.querySelector('[data-echo-speak]').onchange = (e) => { S.speak = e.target.checked; save(); };
     root.querySelector('[data-echo-text]').onchange = (e) => { S.text = e.target.checked; save(); };
+    const vSel = root.querySelector('[data-echo-voice]'), vMsg = root.querySelector('[data-echo-voice-msg]');
+    vSel.onchange = () => { S.voice = vSel.value; save(); speak(S.voice === 'northern' ? 'Hello. This is how I sound.' : 'Hello. This is how I sound.', true); };
+    root.querySelector('[data-echo-hear]').onclick = () => speak('Playing your Morning playlist.', true);
+    fetch('/api/echo/voices', { headers: heads() }).then(r => r.ok ? r.json() : null).then(v => {
+      if (!v) return;
+      [...vSel.options].forEach(o => { if (o.value in v && !v[o.value]) { o.disabled = true; o.textContent += ' (not set up yet)'; } });
+      if (!v.cori && !v.northern) { vMsg.className = 'msg'; vMsg.textContent = 'Echo’s own voices aren’t set up on the PC yet, so the browser’s voice is used. Run the update again.'; }
+    }).catch(() => {});
     const sel = root.querySelector('[data-echo-mic]');
     const fill = async () => {
       try {
@@ -599,6 +641,6 @@
     }
     return api;
   }
-  const api = { init, addButton, listen, act, settingsHtml, bindSettings, get mode(){ return S.mode; }, get room(){ return S.room; }, show, hide, speak };
+  const api = { init, addButton, listen, say: (t) => speak(t, true), act, settingsHtml, bindSettings, get mode(){ return S.mode; }, get room(){ return S.room; }, show, hide, speak };
   window.EchoUI = api;
 })();
