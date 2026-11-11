@@ -88,6 +88,16 @@ for f in kokoro-v1.0.int8.onnx voices-v1.0.bin; do
     || { rm -f "$OPT/kokoro/$f.part"; echo "  (Couldn't download it just now. The next update tries again.)"; KOKORO_OK=0; }
 done
 mkdir -p "$OPT/voice"; cp "$DIR/voice/kokoro_server.py" "$OPT/voice/kokoro_server.py"
+# its port: 8092 unless something else on this PC already has it, then the next free one
+if [ $KOKORO_OK = 1 ]; then
+  sudo systemctl stop echo-kokoro 2>/dev/null || true
+  in_use(){ (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+  if in_use "$KPORT"; then
+    for p in 18092 18192 18292 28092 28192; do
+      in_use "$p" || { echo "  (Port $KPORT is taken by another program on this PC, so Echo's voice uses $p.)"; KPORT=$p; break; }
+    done
+  fi
+fi
 if [ $KOKORO_OK = 1 ]; then
   sudo tee /etc/systemd/system/echo-kokoro.service >/dev/null <<UNIT
 [Unit]
