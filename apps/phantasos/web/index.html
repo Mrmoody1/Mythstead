@@ -147,6 +147,7 @@ select{height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10p
 .set p{margin:0;color:var(--muted);line-height:1.6}
 .line{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
 .field{display:flex;flex-direction:column;gap:6px;color:var(--soft);font-size:12px;flex:1 1 240px}
+.set > .field{flex:none}          /* in a settings box, a field is only as tall as it needs to be */
 .field input{height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--raised);color:var(--text);font:inherit;outline:none}
 .field input:focus{border-color:var(--accent)}
 .swatches{display:flex;flex-wrap:wrap;gap:10px}
