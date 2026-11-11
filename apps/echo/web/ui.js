@@ -5,7 +5,7 @@
 (() => {
   if (window.EchoUI) return;
   const KEY = 'echo.settings';
-  const DEF = { mode: 'button', speak: true, mic: '', text: true, room: '', voice: 'cori' };
+  const DEF = { mode: 'button', speak: true, mic: '', text: true, room: '', voice: 'cori', finish: false };
   const load = () => { try { return { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEF }; } };
   let S = load();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
@@ -262,6 +262,26 @@
       speechSynthesis.speak(u);
     } catch { duck(false); }
   }
+  // "Assistant finish": a polished, slightly digital sound, like an AI in a film. All in the browser, so it costs
+  // nothing in speed: the low rumble trimmed, a little more presence and air, evened out, and a faint, short echo.
+  let vctx = null;
+  function finish(a){
+    try {
+      vctx = vctx || new (window.AudioContext || window.webkitAudioContext)();
+      if (vctx.state === 'suspended') vctx.resume();
+      const src = vctx.createMediaElementSource(a);
+      const f = (type, freq, gain, q) => { const n = vctx.createBiquadFilter(); n.type = type; n.frequency.value = freq; if (gain != null) n.gain.value = gain; if (q) n.Q.value = q; return n; };
+      const hp = f('highpass', 140), body = f('peaking', 260, -2, 0.9), presence = f('peaking', 3200, 4, 0.8), air = f('highshelf', 8000, 3);
+      const comp = vctx.createDynamicsCompressor(); comp.threshold.value = -22; comp.ratio.value = 3; comp.attack.value = 0.004; comp.release.value = 0.15;
+      const delay = vctx.createDelay(0.5); delay.delayTime.value = 0.038;
+      const fb = vctx.createGain(); fb.gain.value = 0.22;
+      const wet = vctx.createGain(); wet.gain.value = 0.16;
+      const tone = f('bandpass', 2400, null, 0.7);              // the echo is thin and bright, like a speaker in a room
+      src.connect(hp).connect(body).connect(presence).connect(air).connect(comp);
+      comp.connect(vctx.destination);
+      comp.connect(delay); delay.connect(tone).connect(fb).connect(delay); tone.connect(wet).connect(vctx.destination);
+    } catch {}
+  }
   async function speak(text, force){
     if ((!S.speak && !force) || !text) return;
     if (voiceAudio) { try { voiceAudio.pause(); } catch {} voiceAudio = null; }
@@ -271,6 +291,7 @@
         if (r.ok) {
           const url = URL.createObjectURL(await r.blob()), a = new Audio(url);
           voiceAudio = a;
+          if (S.finish) finish(a);
           a.onended = a.onerror = () => { if (voiceAudio === a) voiceAudio = null; duck(false); URL.revokeObjectURL(url); };
           duck(true);
           await a.play();
@@ -495,6 +516,7 @@
         <button type="button" class="btn" data-echo-hear>Hear it</button>
         <button type="button" class="btn" data-echo-more aria-expanded="false">More voices</button>
         <button type="button" class="btn" data-echo-own aria-expanded="false">Add your own voice</button></div>
+      <div class="row"><label><input type="checkbox" data-echo-finish ${S.finish ? 'checked' : ''}> Assistant finish: a polished, slightly digital sound, like an AI in a film</label></div>
       <span class="msg" data-echo-voice-msg></span>
       <div class="vlib" data-echo-lib hidden>
         <div class="row"><select data-echo-lang aria-label="Language"></select><input type="text" data-echo-find placeholder="Find a voice…" aria-label="Find a voice"></div>
@@ -551,6 +573,7 @@
     const loadVoices = () => fetch('/api/echo/voices', { headers: heads() }).then(r => r.ok ? r.json() : null).then(v => v && paintVoices(v.installed || [])).catch(() => paintVoices([]));
     vSel.onchange = () => { S.voice = vSel.value; save(); speak('Hello. This is how I sound.', true); };
     root.querySelector('[data-echo-hear]').onclick = () => speak('Playing your Morning playlist.', true);
+    root.querySelector('[data-echo-finish]').onchange = (e) => { S.finish = e.target.checked; save(); speak('Good evening. Everything is running smoothly.', true); };
     loadVoices();
 
     const lib = root.querySelector('[data-echo-lib]'), vlist = root.querySelector('[data-echo-vlist]'), lang = root.querySelector('[data-echo-lang]'), find = root.querySelector('[data-echo-find]');
