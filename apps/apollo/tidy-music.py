@@ -393,6 +393,74 @@ def fetch_cover(release_id, folder):
         pass
 
 
+def has_cover(folder, songs):
+    """A cover picture in the album's folder, or one inside the songs themselves."""
+    if any(COVERS.match(f) for f in os.listdir(folder)):
+        return True
+    try:
+        out = subprocess.run(["ffprobe", "-v", "quiet", "-print_format", "json", "-show_streams", "-select_streams", "v", songs[0]],
+                             capture_output=True, text=True, timeout=30).stdout
+        return bool(json.loads(out or "{}").get("streams"))
+    except Exception:
+        return True                                              # can't tell: leave it alone
+
+
+def missing_covers(music, quiet=False, limit=25):
+    """Albums in the library with no cover at all get one from the Cover Art Archive, found by the album's name
+    and artist on MusicBrainz. Each album is only looked up once a week, at most 25 a run (MusicBrainz asks for
+    one look-up a second). Never replaces a cover you have."""
+    state_file = os.path.expanduser("~/.mythstead/covers-tried.json")
+    try:
+        tried = json.load(open(state_file))
+    except (OSError, ValueError):
+        tried = {}
+    now, done, found = time.time(), 0, []
+    for root, dirs, files in os.walk(music):
+        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        songs = sorted(os.path.join(root, f) for f in files if os.path.splitext(f)[1].lower() in AUDIO)
+        if not songs or now - tried.get(root, 0) < 7 * 86400 or has_cover(root, songs):
+            continue
+        if done >= limit:
+            break
+        done += 1
+        tried[root] = now
+        t = tags(songs[0])
+        artist = t.get("album_artist") or t.get("albumartist") or t.get("album artist") or t.get("artist") or os.path.basename(os.path.dirname(root))
+        album = re.sub(r"\s*\(\d{4}\)$", "", t.get("album") or os.path.basename(root))
+        q = f'releasegroup:"{album}" AND artist:"{artist}"'.replace("\\", "")
+        url = f"{MUSICBRAINZ}/release-group?" + urllib.parse.urlencode({"query": q, "fmt": "json", "limit": "10"})
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=MB_UA), timeout=20) as r:
+                groups = json.load(r).get("release-groups") or []
+        except Exception:
+            tried.pop(root, None)                                 # couldn't ask: try again next time
+            time.sleep(1.1); continue
+        time.sleep(1.1)
+        want = plain(album)
+        for g in sorted(groups, key=lambda g: -(g.get("score") or 0)):
+            if (g.get("score") or 0) < 85 or plain(g.get("title", "")) != want:
+                continue
+            try:
+                req = urllib.request.Request(f"{COVER_ART}/release-group/{g['id']}/front-500", headers=UA)
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    img = r.read()
+            except Exception:
+                continue
+            if len(img) > 1000:
+                with open(os.path.join(root, "cover.jpg"), "wb") as f:
+                    f.write(img)
+                found.append(os.path.relpath(root, music))
+                break
+    try:
+        os.makedirs(os.path.dirname(state_file), exist_ok=True)
+        json.dump(tried, open(state_file, "w"))
+    except OSError:
+        pass
+    for f in found:
+        print(f"✓ Found the cover for {f}")
+    return found
+
+
 def connect():
     import getpass
     print("This lets Apollo recognise songs that come with no details, by how they sound.")
@@ -467,6 +535,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="show what would happen, change nothing")
     ap.add_argument("--quiet", action="store_true", help="only print when something happens")
     ap.add_argument("--connect", action="store_true", help="turn on song recognition (one-time AcoustID key)")
+    ap.add_argument("--covers", action="store_true", help="find covers for albums in the library that have none")
     ap.add_argument("--name", metavar="SONG", help="a song in the inbox you've said what it is (with --artist and --title)")
     ap.add_argument("--artist", default="")
     ap.add_argument("--title", default="")
@@ -479,6 +548,10 @@ def main():
     media = a.media.rstrip("/")
     inbox = os.path.join(media, "inbox")
     music = (a.music or os.path.join(media, "music")).rstrip("/")
+    if a.covers:
+        found = missing_covers(music, limit=500) if os.path.isdir(music) else []
+        print(f"{len(found)} cover{'s' if len(found) != 1 else ''} found." + (" Apollo shows them after its next scan ('Scan for new media' in Olympus)." if found else ""))
+        return 0
     if not os.path.isdir(inbox):
         print(f"No inbox at {inbox}."); return 1
     if a.name:
@@ -574,6 +647,8 @@ def main():
     for l in left:
         if not (a.quiet and "still copying" in l):
             print(f"· Left in inbox: {l}")
+    if not a.dry_run and os.path.isdir(music):
+        missing_covers(music, a.quiet)                            # albums with no cover: find one
     if not moved and not left and not a.quiet:
         print("No music in the inbox.")
     if moved and not a.dry_run:

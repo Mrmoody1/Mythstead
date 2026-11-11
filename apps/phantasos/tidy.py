@@ -35,6 +35,10 @@ def clean(text):
     text = re.sub(r"\(\s*\)", " ", text)
     text = re.sub(r"[\s\-–(]+$", "", text).strip(" -–(")
     text = re.sub(r"\s{2,}", " ", text)
+    # Roman numerals typed with lower-case Ls or a 1 ("Episode lll", "Part ll", "Rocky Il") look up as the wrong film
+    text = re.sub(r"(?i)\b(episode|part|chapter|vol(?:ume)?|book|season)\s+([il1]{2,3}|[il1]?v|v[il1]{1,3})\b",
+                  lambda m: m.group(1) + " " + m.group(2).upper().replace("L", "I").replace("1", "I"), text)
+    text = re.sub(r"(?<=\w) (l{2,3}|Il|Ill|lI)$", lambda m: " " + m.group(1).upper().replace("L", "I"), text)
     if text.islower() or text.isupper():
         small = {"a", "an", "and", "at", "but", "by", "for", "in", "of", "on", "or", "the", "to", "vs"}
         words = text.lower().split()

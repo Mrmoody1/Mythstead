@@ -76,6 +76,15 @@ h2{margin:0;font-size:20px}
 .primary{height:48px;padding:0 24px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-weight:700;display:inline-flex;align-items:center;gap:10px}
 .primary:hover{filter:brightness(1.08)}
 .primary:disabled{opacity:.6;cursor:wait}
+.idform{display:flex;flex-direction:column;gap:12px}
+.idform .line{display:flex;gap:10px;flex-wrap:wrap}
+.idres{display:flex;flex-direction:column;gap:8px;margin-top:14px;max-height:55vh;overflow:auto}
+.idpick{display:flex;gap:12px;align-items:flex-start;text-align:left;padding:8px;border-radius:12px;border:1px solid var(--line-soft);background:var(--raised);color:var(--text);font:inherit;cursor:pointer}
+.idpick:hover,.idpick:focus-visible{border-color:var(--accent)}
+.idpick img,.idpick .noimg{flex:none;width:54px;height:80px;border-radius:6px;object-fit:cover;background:var(--line)}
+.idpick span{display:flex;flex-direction:column;gap:3px;min-width:0}
+.idpick small{color:var(--muted);font-size:12px}
+.idpick .ov{color:var(--soft);line-height:1.45}
 .ghost.rm:hover{border-color:#e06a5f;color:#f0a49c}
 .ghost.rm.sure{border-color:#e06a5f;background:color-mix(in srgb,#e06a5f 22%,transparent);color:#fff}
 .ghost{height:48px;padding:0 20px;border-radius:999px;border:1px solid rgba(232,228,220,.35);color:var(--text);display:inline-flex;align-items:center;gap:10px;background:rgba(31,30,28,.35)}
@@ -559,6 +568,7 @@ function heroFor(it, { label='', detail=false } = {}){
         ${detail && !it._offline ? `<button class="ghost ${u.IsFavorite ? 'on' : ''}" data-fav="${esc(it.Id)}" data-on="${u.IsFavorite ? 1 : 0}" aria-pressed="${!!u.IsFavorite}">${icon('heart')}${u.IsFavorite ? 'Favourite' : 'Add to favourites'}</button>` : ''}
         ${detail && it._offline ? '' : detail ? `<button class="ghost ${u.Played ? 'on' : ''}" data-played="${esc(it.Id)}" data-on="${u.Played ? 1 : 0}">${icon('check')}${u.Played ? 'Watched' : 'Mark watched'}</button>`
                  : `<a class="ghost" href="${hrefOf(it)}">More info</a>`}
+        ${detail && !it._offline && ['Movie', 'Series'].includes(it.Type) ? `<button class="ghost" data-identify="${esc(it.Id)}" data-type="${it.Type}" data-name="${esc(it.Name)}" data-year="${esc(it.ProductionYear || '')}">${icon('search')}Wrong film or picture?</button>` : ''}
         ${detail && !it._offline && ['Movie', 'Series', 'Episode', 'Video'].includes(it.Type) ? `<button class="ghost rm" data-remove="${esc(it.Id)}" data-name="${esc(it.Type === 'Episode' ? it.Name : it.Name)}" data-kind="${it.Type === 'Series' ? 'show' : it.Type === 'Episode' ? 'episode' : 'film'}" data-series="${esc(it.SeriesId || '')}">${icon('trash')}Remove</button>` : ''}
       </div>
     </div></section>`;
@@ -1253,6 +1263,51 @@ window.addEventListener('offline', () => setStatus(false));
 
 /* ================= sheet ================= */
 const sheet = $('#sheet');
+/* ================= Wrong film or picture? =================
+   When a file's name doesn't match the real film ("Star Wars Episode lll"), Jellyfin guesses wrong or finds
+   nothing and shows a frame from the video. Search for the right one here, pick it, and the details and
+   pictures come from the film databases. */
+let idMatches = [], idItem = null;
+function cleanSearch(name){
+  return String(name || '').replace(/[._]+/g, ' ')
+    .replace(/\b(episode|part|chapter|vol(?:ume)?)\s+([il1]{2,3}|[il1]?v|v[il1]{1,3})\b/gi, (_, w, n) => w + ' ' + n.toUpperCase().replace(/L|1/g, 'I'))
+    .replace(/\s{2,}/g, ' ').trim();
+}
+function openIdentify(id, type, name, year){
+  idItem = { id, type: type === 'Series' ? 'Series' : 'Movie' };
+  openSheet(type === 'Series' ? 'Find the right show' : 'Find the right film', `<form class="idform" data-form="identify">
+      <p class="sub">Search for it, then pick the right one. Its details and pictures replace the wrong ones.</p>
+      <div class="line"><label class="field">Name<input name="q" value="${esc(cleanSearch(name))}" required maxlength="120"></label>
+        <label class="field" style="flex:0 0 110px">Year<input name="y" value="${esc(year)}" inputmode="numeric" maxlength="4" placeholder="Any"></label></div>
+      <button class="primary" type="submit">${icon('search')}Search</button></form>
+    <div class="idres" id="idRes"></div>`);
+  setTimeout(() => { const f = document.querySelector('[data-form=identify]'); if (f) f.requestSubmit(); }, 50);
+}
+async function searchMatches(q, y){
+  const box = $('#idRes'); box.innerHTML = '<p class="sub">Searching the film databases…</p>';
+  try {
+    const r = await jf(`/Items/RemoteSearch/${idItem.type}`, { method: 'POST', body: {
+      SearchInfo: { Name: q, Year: /^\d{4}$/.test(y) ? +y : null }, ItemId: idItem.id, IncludeDisabledProviders: true } });
+    idMatches = (Array.isArray(r) ? r : []).slice(0, 12);
+  } catch (e) {
+    box.innerHTML = `<p class="sub">${/40[13]/.test(e.message) ? 'Only the main (admin) account can change film details.' : 'Couldn’t search just now: ' + esc(e.message)}</p>`; return;
+  }
+  box.innerHTML = idMatches.length ? idMatches.map((m, i) => `<button class="idpick" type="button" data-pick-match="${i}">
+      ${m.ImageUrl ? `<img src="${esc(m.ImageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="noimg"></span>'}
+      <span><b>${esc(m.Name)}</b><small>${esc([m.ProductionYear, m.SearchProviderName].filter(Boolean).join(' · '))}</small>
+      ${m.Overview ? `<small class="ov">${esc(m.Overview.slice(0, 140))}${m.Overview.length > 140 ? '…' : ''}</small>` : ''}</span></button>`).join('')
+    : '<p class="sub">Nothing found. Try fewer words, or leave the year empty.</p>';
+}
+async function applyMatch(i, btn){
+  const m = idMatches[i]; if (!m || !idItem) return;
+  btn.disabled = true; btn.querySelector('b').textContent = 'Updating…';
+  try {
+    await jf(`/Items/RemoteSearch/Apply/${idItem.id}`, { method: 'POST', params: { ReplaceAllImages: true }, body: m });
+  } catch (e) { toast(/40[13]/.test(e.message) ? 'Only the main (admin) account can change film details.' : 'Couldn’t update it: ' + e.message); btn.disabled = false; return; }
+  closeSheet(); toast(`Updated to “${m.Name}”. The new picture shows in a moment.`);
+  setTimeout(render, 2500); setTimeout(render, 8000);
+}
+
 function openSheet(title, html){ $('#sheetTitle').textContent = title; $('#sheetBody').innerHTML = html; if (!sheet.open) sheet.showModal(); }
 function closeSheet(){ if (sheet.open) sheet.close(); }
 $('#sheetClose').addEventListener('click', closeSheet);
@@ -1469,6 +1524,8 @@ document.addEventListener('click', async (e) => {
       location.hash = t.dataset.kind === 'episode' && t.dataset.series ? '#/item/' + encodeURIComponent(t.dataset.series) : '#/home';
       return;
     }
+    if (t.dataset.identify) { openIdentify(t.dataset.identify, t.dataset.type, t.dataset.name, t.dataset.year); return; }
+    if (t.dataset.pickMatch != null) { await applyMatch(+t.dataset.pickMatch, t); return; }
     if (t.dataset.cast) { await openCast(t.dataset.cast, +t.dataset.pos || 0); return; }
     if (t.dataset.castTo) { await castTo(t.dataset.castTo, t.dataset.name, t.dataset.item, +t.dataset.pos || 0); return; }
     if ('tOpen' in t.dataset) { openTogether(); return; }
@@ -1510,6 +1567,8 @@ document.addEventListener('change', (e) => {
   if (e.target.matches('[data-subs]')) { settings.subs = e.target.value; saveSettings(); toast('Subtitle choice saved'); }
 });
 document.addEventListener('submit', (e) => {
+  const idf = e.target.closest('[data-form="identify"]');
+  if (idf) { e.preventDefault(); searchMatches(idf.q.value.trim(), idf.y.value.trim()); return; }
   const f = e.target.closest('[data-form="profile"]'); if (!f) return;
   e.preventDefault(); settings.name = f.elements.name.value.trim(); saveSettings(); toast('Name saved');
 });
