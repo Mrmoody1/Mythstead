@@ -1372,7 +1372,7 @@ def iris_verdict(now, hist, speeds):
 
 
 # Devices are known by their hardware (MAC) address. Phones and laptops often use a made-up one, and some change it
-# now and then; when a "new" one gives the same name as a device you already have (Neil's iPhone, say), it's the same
+# now and then; when a "new" one gives the same name as a device you already have (Sam's iPhone, say), it's the same
 # device, so it's linked to it rather than counted as new.
 GENERIC_NAMES = {"", "iphone", "ipad", "android", "galaxy", "pixel", "phone", "laptop", "macbook", "macbook pro", "macbook air",
                  "localhost", "unknown", "espressif", "esp", "amazon", "google", "chromecast", "your router", "router"}
