@@ -48,11 +48,13 @@ if sudo test -f "$OLD/docker-compose.yml" && sudo grep -q paperless-ngx "$OLD/do
     for _ in $(seq 1 60); do curl -s -m 2 -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 3; done
   fi
   pl(){ (cd "$OLD" && sudo docker compose exec -T webserver "$@"); }
-  N=$(pl python3 manage.py shell -c "from documents.models import Document; print(Document.objects.count())" 2>/dev/null | tr -dc '0-9')
+  # how many there are, read from its own line (anything else Paperless prints, like log lines, is ignored)
+  N=$(pl python3 manage.py shell -c "from documents.models import Document; print('ATHENA-COUNT', Document.objects.count())" 2>/dev/null \
+      | sed -n 's/^ATHENA-COUNT \([0-9][0-9]*\)$/\1/p' | tail -n 1)
   if [ "${N:-x}" = 0 ]; then
     echo "  Paperless has no documents in it, so there's nothing to bring across."
   else
-    [ -n "$N" ] && echo "  $N document(s) to bring across"
+    if [ -n "$N" ]; then echo "  Paperless has $N document(s) to bring across"; else echo "  Couldn't ask Paperless how many documents it has, so copying everything out to be sure"; fi
     # empty the export folder, but keep the folder itself: Paperless is using it (it's mounted inside it)
     sudo mkdir -p "$OLD/export" && sudo find "$OLD/export" -mindepth 1 -delete
     sudo chmod 777 "$OLD/export"
