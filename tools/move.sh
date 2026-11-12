@@ -6,9 +6,10 @@
 #   On the NEW PC (Mythstead already installed, same media folder):   mythstead move from you@old-pc
 #       Copies your media and that pack across over Tailscale, and loads it into the apps here.
 #
-# What moves: music and films (with play history and playlists), passwords, budget, investments, books and podcasts,
-# smart home, documents, and all your media files. What doesn't (you redo it in a minute):
-# photo library index (re-sync from the phone app), your Drive's sharing settings, ad-blocking lists, Trading 212 key.
+# What moves: all your media files; music and films (with play history and playlists); passwords; budget, bills and
+# investments; letters and documents; your Drive's files; books and podcasts; smart home; Olympus's layout and stats.
+# What doesn't (you redo it in a minute): photo library index (re-sync from the phone app), your Drive's share links,
+# ad-blocking lists, Echo's voices (downloaded again), Trading 212 key.
 # Your old PC is never changed apart from its apps being stopped. Nothing on the new PC's media is deleted.
 set -uo pipefail
 DEST="$HOME/mythstead"; SETTINGS="$HOME/.mythstead/settings.env"
@@ -20,17 +21,21 @@ die(){ echo; echo "${RD}✗ $*${R}"; exit 1; }
 running(){ [ -n "$(sudo docker ps -q -f "name=^$1$" 2>/dev/null)" ]; }
 
 # Folders that hold each app's own data (never media)
-DATA_DIRS="/var/lib/navidrome /var/lib/jellyfin /etc/jellyfin /opt/cerberus/data /opt/chrysos/actual
-  /opt/clio/config /opt/clio/metadata /opt/hestia/config /opt/athena/data"
-STACKS="cerberus chrysos clio hestia athena"
+DATA_DIRS="/var/lib/navidrome /var/lib/jellyfin /etc/jellyfin /opt/cerberus/data
+  /opt/clio/config /opt/clio/metadata /opt/hestia/config"
+# Mythstead's own app data in ~/.mythstead (each PC keeps its own settings.env: ports, passwords, addresses)
+USER_DATA="chrysos athena hermes hestia.json layout.json stats"
+STACKS="cerberus chrysos clio hestia hermes"
+SERVICES="olympus apollo phantasos chrysos chrysos-sync athena hermes clio echo navidrome jellyfin"
 
 stop_apps(){
-  for s in olympus apollo phantasos chrysos navidrome jellyfin; do sudo systemctl stop "$s" 2>/dev/null; done
+  for s in $SERVICES; do sudo systemctl stop "$s" 2>/dev/null; done
   for d in $STACKS; do [ -f "/opt/$d/docker-compose.yml" ] && (cd "/opt/$d" && sudo docker compose stop >/dev/null 2>&1); done
 }
 start_apps(){
   for d in $STACKS; do [ -f "/opt/$d/docker-compose.yml" ] && (cd "/opt/$d" && sudo docker compose up -d >/dev/null 2>&1); done
-  for s in navidrome jellyfin apollo phantasos chrysos olympus; do sudo systemctl start "$s" 2>/dev/null; done
+  for s in navidrome jellyfin apollo phantasos chrysos chrysos-sync athena hermes clio echo olympus; do
+    systemctl list-unit-files "$s.service" >/dev/null 2>&1 && sudo systemctl start "$s" 2>/dev/null; done
 }
 dump(){ # container user db file
   running "$1" || return 0
@@ -45,7 +50,6 @@ pack(){
   W=$(mktemp -d); trap 'sudo rm -rf "$W"' EXIT
   say "Saving the databases"
   dump chrysos-postgres ghostfolio ghostfolio "$W/ghostfolio.sql" || warn "investments failed"
-  dump athena-db paperless paperless "$W/athena.sql" || warn "documents failed"
   sudo grep -E '^(ACCESS_TOKEN_SALT|JWT_SECRET_KEY)=' /opt/chrysos/.env > "$W/chrysos-keys.env" 2>/dev/null
   ok
   say "Stopping the apps"; stop_apps; ok
@@ -53,6 +57,13 @@ pack(){
   cp "$SETTINGS" "$W/settings.env"
   local list=(); for d in $DATA_DIRS; do sudo test -d "$d" && list+=("$d"); done
   sudo tar -cpf "$W/data.tar" --exclude='*/transcodes' --exclude='*/cache' "${list[@]}" 2>/dev/null
+  local mine=(); for f in $USER_DATA; do [ -e "$HOME/.mythstead/$f" ] && mine+=("$f"); done
+  [ ${#mine[@]} -gt 0 ] && tar -cf "$W/mythstead.tar" -C "$HOME/.mythstead" "${mine[@]}"
+  # your Drive's files (Nextcloud keeps them as its own user, so they travel in the pack, not with the media)
+  if sudo test -d "$MEDIA/drive"; then
+    local users=(); for u in $(sudo ls "$MEDIA/drive"); do sudo test -d "$MEDIA/drive/$u/files" && users+=("$u/files"); done
+    [ ${#users[@]} -gt 0 ] && sudo tar -cpf "$W/drive.tar" -C "$MEDIA/drive" "${users[@]}"
+  fi
   sudo tar -cf "$PACK" -C "$W" . && sudo chown "$(id -u):$(id -g)" "$PACK"; ok
   echo
   echo "${G}${B}Packed:${R} $PACK ($(du -h "$PACK" | cut -f1))"
@@ -86,17 +97,30 @@ from(){
   sudo -v || exit 1
 
   echo "  ${B}Copying media${R} (this can take hours for a big library; if it stops, run the same command again to carry on)"
-  rsync -a --partial --info=progress2 -e "${SSH[*]}" "$SRC:$MEDIA/" "$MEDIA/" || die "The media copy stopped. Run the same command again to carry on."
+  rsync -a --partial --info=progress2 --exclude=/drive/ -e "${SSH[*]}" "$SRC:$MEDIA/" "$MEDIA/" || die "The media copy stopped. Run the same command again to carry on."
   W=$(mktemp -d); trap 'sudo rm -rf "$W"' EXIT
   say "Fetching the pack"; rsync -a -e "${SSH[*]}" "$SRC:mythstead-move.tar" "$W/" && tar -xf "$W/mythstead-move.tar" -C "$W" && ok || die "Couldn't fetch the pack."
 
   say "Stopping the apps here"; stop_apps; ok
-  say "Loading music, films, passwords, budget, books and smart home"
+  say "Loading music, films, passwords, books and smart home"
   for d in $DATA_DIRS; do
     tar -tf "$W/data.tar" "${d#/}" >/dev/null 2>&1 || continue
     sudo rm -rf "$d.before-move"; sudo test -d "$d" && sudo mv "$d" "$d.before-move"
     sudo tar -xpf "$W/data.tar" -C / "${d#/}"
   done; ok
+  if [ -s "$W/mythstead.tar" ]; then
+    say "Loading budget, letters, Drive app and Olympus settings"
+    mkdir -p "$HOME/.mythstead"
+    for f in $(tar -tf "$W/mythstead.tar" | cut -d/ -f1 | sort -u); do
+      [ -e "$HOME/.mythstead/$f" ] && { rm -rf "$HOME/.mythstead/$f.before-move"; mv "$HOME/.mythstead/$f" "$HOME/.mythstead/$f.before-move"; }
+    done
+    tar -xf "$W/mythstead.tar" -C "$HOME/.mythstead" && ok || warn "didn't load (see support)"
+  fi
+  if [ -s "$W/drive.tar" ] && sudo test -d "$MEDIA/drive"; then
+    say "Loading your Drive's files"
+    sudo tar -xpf "$W/drive.tar" -C "$MEDIA/drive" && sudo chown -R 33:33 "$MEDIA/drive" && ok || warn "didn't load (see support)"
+    DRIVE_SCAN=1
+  fi
   # Investments: same login keys as before, then the database
   if [ -s "$W/ghostfolio.sql" ] && [ -f /opt/chrysos/.env ]; then
     say "Loading investments"
@@ -104,12 +128,11 @@ from(){
     (cd /opt/chrysos && sudo docker compose up -d postgres >/dev/null 2>&1); sleep 8
     sudo docker exec -i chrysos-postgres sh -c 'psql -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$W/ghostfolio.sql" >/dev/null 2>&1 && ok || warn "didn't load (see support)"
   fi
-  if [ -s "$W/athena.sql" ] && [ -f /opt/athena/docker-compose.yml ]; then
-    say "Loading documents"
-    (cd /opt/athena && sudo docker compose up -d db >/dev/null 2>&1); sleep 8
-    sudo docker exec -i athena-db psql -q -U paperless -d paperless < "$W/athena.sql" >/dev/null 2>&1 && ok || warn "didn't load (see support)"
-  fi
   say "Starting the apps"; start_apps; ok
+  if [ "${DRIVE_SCAN:-0}" = 1 ]; then
+    say "Letting your Drive find its files"; sleep 10
+    sudo docker exec -u www-data hermes php occ files:scan --all >/dev/null 2>&1 && ok || warn "run later:  sudo docker exec -u www-data hermes php occ files:scan --all"
+  fi
   "${SSH[@]}" -O exit "$SRC" 2>/dev/null
 
   echo
@@ -118,7 +141,7 @@ from(){
   echo "   - Phones: the apps now live at this PC's addresses:  mythstead addresses"
   echo "     (Bitwarden, Jellyfin and the others: change the server address in each app)"
   [[ ",$MYTHSTEAD_APPS," == *",mnemosyne,"* ]] && echo "   - Photos: in the Immich app, sign in to the new address; it re-syncs your library"
-  [[ ",$MYTHSTEAD_APPS," == *",hermes,"* ]] && echo "   - Drive: your files are here; sign in to the new Hermes address in the Nextcloud app"
+  [[ ",$MYTHSTEAD_APPS," == *",hermes,"* ]] && echo "   - Drive: your files are here; sign in to the new Hermes address in the Nextcloud app (share links need making again)"
   [[ ",$MYTHSTEAD_APPS," == *",aegis,"* ]] && echo "   - Ad blocking: switch it to this PC with  mythstead aegis-switch"
   [[ ",$MYTHSTEAD_APPS," == *",chrysos,"* ]] && echo "   - Trading 212 sync: run  mythstead trading212  again"
   echo "   - When you're happy, remove it from the old PC:  mythstead uninstall  (on the old PC)"
