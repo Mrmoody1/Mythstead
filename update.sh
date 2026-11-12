@@ -143,6 +143,17 @@ if has hermes || [ -d /opt/hermes ]; then
   unit hermes && ! systemctl is-active --quiet hermes && FAILED+=(hermes)
 fi
 
+# ---------- 6c. Aegis: the recommended settings (once; your own changes are kept) and names for your devices ----------
+if [ -x /opt/AdGuardHome/AdGuardHome ]; then
+  say "Aegis (ad blocking)"
+  if [ -f "$SDIR/aegis.json" ]; then
+    python3 "$DEST/apps/aegis/defaults.py" apply 2>&1 | tee -a "$LOG" | sed 's/^/  /' || true
+    ok "Up to date"
+  else
+    echo "  To see what it blocks and switch on the recommended settings: Olympus → Aegis → Your devices & setup → Connect"
+  fi
+fi
+
 # ---------- 7. phone addresses: each one points at the port its app really uses ----------
 # (an app that ended up on a different port, say 8092 instead of 8090, would otherwise not open on the phone)
 if command -v tailscale >/dev/null 2>&1; then

@@ -26,6 +26,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -424,6 +425,10 @@ def watcher():
             chrysos_reminder(reminded)
         except Exception:
             pass
+        try:
+            aegis_sync_names()
+        except Exception:
+            pass
         for k, url in installed_services().items():
             if k == "odysseus" and os.environ.get("ODYSSEUS_REMOTE") == "1":
                 continue                                  # on another PC that's often off on purpose: no alerts
@@ -431,7 +436,7 @@ def watcher():
             fails[k] = 0 if up else fails[k] + 1
             if fails[k] == 2 and k not in down:          # two misses in a row = really down
                 down.add(k)
-                notify(f"{NICE[k]} is down", f"{NICE[k]} stopped answering. Try: sudo systemctl restart {k}" if k not in ("odysseus", "cerberus", "budget", "investments", "mnemosyne", "audiobookshelf", "aegis", "nextcloud", "hestia") else f"{NICE[k]} stopped answering. Try: docker ps", "warning", "high")
+                notify(f"{NICE[k]} is down", f"{NICE[k]} stopped answering. " + ("Ads aren't being blocked. Try: sudo systemctl restart AdGuardHome" if k == "aegis" else f"Try: sudo systemctl restart {k}" if k not in ("odysseus", "cerberus", "budget", "investments", "mnemosyne", "audiobookshelf", "nextcloud", "hestia") else "Try: docker ps"), "warning", "high")
             elif up and k in down:
                 down.discard(k)
                 notify(f"{NICE[k]} is back", f"{NICE[k]} is running again.", "white_check_mark")
@@ -979,19 +984,33 @@ def restore_run(place, snap, path):
     return {"to": j["to"].replace(os.path.expanduser("~"), "~", 1)}
 
 
-# ---------- Aegis: what's been blocked, and pausing it ----------
+# ---------- Aegis: what's been blocked, which of your devices use it, and pausing it ----------
 _aegis = {"at": 0, "v": None}
+AEGIS_TOOL = os.environ.get("AEGIS_TOOL", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "aegis", "defaults.py"))
+AEGIS_SWITCH = os.environ.get("AEGIS_SWITCH_UNIT", "/etc/systemd/system/aegis-switch.service")
+_aegis_names = {"at": 0}
 
 
-def aegis_call(method, path, body=None):
-    with open(AEGIS_CONF) as f:
-        c = json.load(f)
+def aegis_creds():
+    try:
+        with open(AEGIS_CONF) as f:
+            c = json.load(f)
+        return c if c.get("user") and c.get("password") else None
+    except (OSError, ValueError):
+        return None
+
+
+def aegis_call(method, path, body=None, c=None, timeout=5):
+    c = c or aegis_creds()
+    if not c:
+        raise PermissionError("not connected")
     import base64
-    req = urllib.request.Request(c["url"].rstrip("/") + path, method=method,
-                                 data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Authorization": "Basic " + base64.b64encode(f'{c["user"]}:{c["password"]}'.encode()).decode(),
-                                          "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=5) as r:
+    hdr = {"Authorization": "Basic " + base64.b64encode(f'{c["user"]}:{c["password"]}'.encode()).decode()}
+    if body is not None:
+        hdr["Content-Type"] = "application/json"      # only with a body: AdGuard refuses an empty "JSON" request
+    req = urllib.request.Request((c.get("url") or URLS["aegis"]).rstrip("/") + path, method=method,
+                                 data=json.dumps(body).encode() if body is not None else None, headers=hdr)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         t = r.read()
     try:
         return json.loads(t)
@@ -999,22 +1018,121 @@ def aegis_call(method, path, body=None):
         return {}
 
 
+def aegis_answers():
+    """Is AdGuard Home running here at all? (Any answer counts, even "sign in first".)"""
+    try:
+        urllib.request.urlopen(URLS["aegis"] + "/control/status", timeout=3).read()
+        return True
+    except urllib.error.HTTPError:
+        return True
+    except Exception:
+        return False
+
+
+def aegis_tool(*args):
+    """defaults.py: the recommended settings (once) and names for your devices."""
+    if not os.path.exists(AEGIS_TOOL):
+        return False
+    try:
+        return subprocess.run([sys.executable, AEGIS_TOOL, *args], env={**os.environ, "AEGIS_CONF": AEGIS_CONF},
+                              capture_output=True, text=True, timeout=600).returncode == 0
+    except Exception:
+        return False
+
+
+def ts_ipv4():
+    try:
+        return subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=5).stdout.split()[0]
+    except Exception:
+        return ""
+
+
 def aegis_summary(fresh=False):
-    if not os.path.exists(AEGIS_CONF):
-        return {"installed": False}
     if not fresh and _aegis["v"] and time.time() - _aegis["at"] < 20:
         return _aegis["v"]
-    try:
-        st, stats = aegis_call("GET", "/control/status"), aegis_call("GET", "/control/stats")
-        q, b = stats.get("num_dns_queries", 0), stats.get("num_blocked_filtering", 0)
-        v = {"installed": True, "up": bool(st.get("running")), "on": bool(st.get("protection_enabled")),
-             "pausedMins": round((st.get("protection_disabled_duration") or 0) / 60000),
-             "queries": q, "blocked": b, "pct": round(b * 100 / q) if q else 0,
-             "top": [list(d.items())[0] for d in (stats.get("top_blocked_domains") or [])[:5]]}
-    except Exception:
-        v = {"installed": True, "up": False}
+    c = aegis_creds()
+    installed = bool(c) or os.path.exists("/opt/AdGuardHome/AdGuardHome") or aegis_answers()
+    if not installed:
+        v = {"installed": False}
+    elif not c:
+        v = {"installed": True, "connected": False, "up": aegis_answers()}
+    else:
+        try:
+            st, stats = aegis_call("GET", "/control/status"), aegis_call("GET", "/control/stats")
+            q, b = stats.get("num_dns_queries", 0), stats.get("num_blocked_filtering", 0)
+            v = {"installed": True, "connected": True, "up": bool(st.get("running")), "on": bool(st.get("protection_enabled")),
+                 "pausedMins": round((st.get("protection_disabled_duration") or 0) / 60000),
+                 "queries": q, "blocked": b, "pct": round(b * 100 / q) if q else 0,
+                 "top": [list(d.items())[0] for d in (stats.get("top_blocked_domains") or [])[:5]]}
+            # the devices that use it, by name where Aegis knows one
+            try:
+                cl = aegis_call("GET", "/control/clients")
+            except Exception:
+                cl = {}
+            name = {}
+            for x in cl.get("auto_clients") or []:
+                if x.get("ip") and x.get("name"):
+                    name[x["ip"]] = x["name"]
+            for x in cl.get("clients") or []:
+                for i in x.get("ids") or []:
+                    name[i] = x.get("name") or i
+            me = ts_ipv4()
+            addrs = [a for a in st.get("dns_addresses") or [] if ":" not in a]
+            devs = []
+            for d in stats.get("top_clients") or []:
+                ip, n = list(d.items())[0]
+                if ip in ("127.0.0.1", "::1") or ip in addrs:
+                    continue          # this PC asking itself
+                devs.append({"name": name.get(ip, ip), "ip": ip, "n": n, "ts": ip.startswith("100.")})
+            v["devices"] = devs[:12]
+            v["ip"] = me or next((a for a in addrs if a.startswith("100.")), "")
+            v["home"] = next((a for a in addrs if not a.startswith(("100.", "127."))), "")   # answering on the home network too
+            v["switch"] = os.path.exists(AEGIS_SWITCH)
+            v["using"] = sum(1 for d in devs if d["ts"])
+            try:
+                f = aegis_call("GET", "/control/filtering/status")
+                on = [x for x in f.get("filters") or [] if x.get("enabled")]
+                v["lists"], v["rules"] = len(on), sum(x.get("rules_count") or 0 for x in on)
+            except Exception:
+                pass
+            v["defaults"] = bool(c.get("defaults"))
+        except urllib.error.HTTPError as e:
+            v = {"installed": True, "connected": e.code not in (401, 403), "up": True, "wrong": e.code in (401, 403)}
+        except Exception:
+            v = {"installed": True, "connected": True, "up": False}
     _aegis["v"], _aegis["at"] = v, time.time()
     return v
+
+
+def aegis_connect(user, password):
+    """Sign Olympus in to Aegis (its own admin username and password), then apply the recommended settings."""
+    if not user or not password:
+        raise ValueError("Enter Aegis's admin username and password")
+    c = {"url": URLS["aegis"], "user": user, "password": password}
+    try:
+        aegis_call("GET", "/control/status", c=c)
+    except urllib.error.HTTPError as e:
+        raise ValueError("Aegis didn't accept that username and password" if e.code in (401, 403) else f"Aegis said no ({e.code})")
+    except Exception:
+        raise ValueError("Aegis isn't answering on this PC. Try: sudo systemctl restart AdGuardHome")
+    old = aegis_creds() or {}
+    if old.get("user") == user:
+        c["defaults"] = old.get("defaults", 0)
+    os.makedirs(os.path.dirname(AEGIS_CONF), exist_ok=True)
+    fd = os.open(AEGIS_CONF + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(c, f)
+    os.replace(AEGIS_CONF + ".tmp", AEGIS_CONF)
+    _aegis["v"] = None
+    threading.Thread(target=lambda: (aegis_tool("apply"), _aegis.__setitem__("v", None)), daemon=True).start()
+
+
+def aegis_sync_names():
+    """From the watcher, once an hour: new Tailscale devices show by name in Aegis."""
+    if time.time() - _aegis_names["at"] < 3600 or not aegis_creds():
+        return
+    _aegis_names["at"] = time.time()
+    aegis_tool("names")
 
 
 # ---------- getting started: what's been set up so far (for the welcome tour) ----------
@@ -1057,6 +1175,12 @@ def setup_status():
                 out["passwords"] = 'SIGNUPS_ALLOWED: "false"' in f.read()
         except OSError:
             out["passwords"] = False
+    if "aegis" in APPS:      # done once Olympus is connected to Aegis and your devices are using it
+        try:
+            a = aegis_summary()
+            out["adblock"] = bool(a.get("connected") and a.get("up") and (a.get("switch") or a.get("using") or a.get("home")))
+        except Exception:
+            out["adblock"] = False
     return out
 
 
@@ -2461,6 +2585,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json({"ok": True})
             except Exception as e:
                 return self._json({"ok": False, "error": str(e)[:200]})
+        if self.path == "/api/aegis/connect":
+            if not self._drop_allowed():
+                return
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                aegis_connect(str(body.get("user", "")).strip(), str(body.get("password", "")))
+                return self._json({"ok": True, **aegis_summary(fresh=True)})
+            except Exception as e:
+                return self._json({"ok": False, "error": str(e)[:200]})
+        if self.path == "/api/aegis/names":
+            if not self._drop_allowed():
+                return
+            ok = aegis_tool("names")
+            return self._json({"ok": ok, **aegis_summary(fresh=True)} if ok else {"ok": False, "error": "Couldn't reach Aegis"})
         if self.path == "/api/aegis/pause":
             if not self._drop_allowed():
                 return

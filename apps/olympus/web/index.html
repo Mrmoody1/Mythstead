@@ -761,6 +761,46 @@ footer button{color:var(--muted);text-decoration:underline}
 .iapps .row span:last-child{color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
 /* Talos */
 .sheet.talos{width:min(720px,100%)}
+.sheet.aeg{width:min(680px,100%)}
+.aconnect{display:grid;gap:10px}
+#aegMain:not(.hidden){display:grid;gap:18px}
+.aconnect .mini{justify-self:start;height:40px;padding:0 20px}
+.aconnect .note{margin:0}
+.adevs{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
+.adev{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--raised);border:1px solid var(--line-soft);min-width:0}
+.adev .ic{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 12%,var(--panel));color:var(--accent)}
+.adev .ic svg{width:16px;height:16px}
+.adev span.t{min-width:0}
+.adev b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adev small{display:block;font-size:11px;color:var(--muted)}
+.adevs .empty{grid-column:1/-1;padding:12px 14px;border-radius:12px;background:var(--raised);font-size:12px;color:var(--soft);line-height:1.5}
+.aways{display:grid;gap:8px}
+.away{border-radius:14px;background:var(--raised);border:1px solid var(--line-soft)}
+.away.on{border-color:rgba(127,185,138,.5)}
+.away>summary{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;list-style:none}
+.away>summary::-webkit-details-marker{display:none}
+.away .gic{flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 12%,var(--panel));color:var(--accent)}
+.away.on .gic{background:color-mix(in srgb,#7fb98a 12%,var(--panel));color:#7fb98a}
+.away .gt{flex:1;min-width:0}
+.away .gt b{font-size:13px}
+.away .gt small{display:block;font-size:11px;color:var(--muted);line-height:1.5;margin-top:2px}
+.away .gst{flex:none;font-size:11px;color:var(--muted);white-space:nowrap}
+.away.on .gst{color:#7fb98a}
+.away .gst.rec{color:var(--accent)}
+.away>summary::after{content:"";flex:none;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin:0 4px 4px 2px;transition:transform .15s}
+.away[open]>summary::after{transform:rotate(225deg);margin-bottom:-4px}
+.away .gbody{padding:0 16px 14px 62px;font-size:12px;color:var(--soft);line-height:1.6}
+.away ol{margin:0;padding-left:18px;display:grid;gap:6px}
+.away p{margin:8px 0 0}
+.away .warnp{color:#e0b25f}
+.acopy{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.acopy code{font-size:12px;padding:3px 8px;border-radius:6px;background:var(--panel);border:1px solid var(--line-soft)}
+.acopy .mini{height:28px;padding:0 10px;font-size:11px}
+.anotes .gbody{padding:0 16px 12px 62px;font-size:12px;color:var(--soft);line-height:1.6}
+.anotes .gbody p{margin:0 0 8px}
+.aacts{display:flex;gap:8px;flex-wrap:wrap}
+.aacts a.mini{display:inline-flex;align-items:center;text-decoration:none}
+@media (max-width:600px){ .away .gbody,.anotes .gbody{padding-left:16px} .away .gst{display:none} }
 .tchecks{display:flex;flex-direction:column;gap:6px}
 .tcheck2{display:flex;gap:10px;padding:10px 12px;border-radius:12px;background:var(--raised);font-size:12px}
 .tcheck2 .dot{margin-top:4px;flex:none}
@@ -933,6 +973,7 @@ body.on-windows .linux-only{display:none !important}
           <h4>Aegis · ad blocking</h4>
           <div class="alerts" id="aegisRow"><span class="dot"></span><span class="t">Aegis</span></div>
           <button class="fo" type="button" id="aegisBtn"><span class="ic" data-icon="pause"></span><span class="tx">Pause 10 min<small>For a site that won't load</small></span></button>
+          <button class="fo" type="button" id="aegisMore"><span class="ic" data-icon="phone"></span><span class="tx">Your devices &amp; setup<small>Which devices it covers, and how</small></span></button>
           <a class="fo" id="aegisAdmin" target="_blank" rel="noopener"><span class="ic" data-icon="aegis"></span><span class="tx">Open the admin page<small>Lists, blocked sites, settings</small></span></a>
         </div>
       </div>
@@ -1071,6 +1112,31 @@ body.on-windows .linux-only{display:none !important}
     <section class="linux-only"><h3 class="ih">Benchmark <small>a quick check of CPU, memory and disk speed (about 40 seconds), to compare before and after a change</small></h3><div id="perfBench"></div></section>
     <section class="linux-only"><h3 class="ih">Clean up</h3><div id="perfClean"><button type="button" class="mini" id="perfCheck">See what can be cleared</button></div>
       <p class="note">Only clears leftovers: old app versions from updates, logs older than 2 weeks, saved installer files and packages nothing uses any more. Never your files, media or apps.</p></section>
+  </div>
+</div>
+<div class="scrim hidden" id="aegScrim">
+  <div class="sheet wide aeg" id="aegSheet" role="dialog" aria-modal="true" aria-labelledby="aegTitle">
+    <button class="x" type="button" id="aegClose" aria-label="Close"><span data-icon="close"></span></button>
+    <h2 id="aegTitle">Aegis · ad blocking</h2>
+    <p class="sub">Blocks ads, trackers and scam sites for your devices, wherever they are.</p>
+    <div class="iverdict" id="aegHead"></div>
+    <form class="aconnect hidden" id="aegConnect" autocomplete="off">
+      <label class="field">Aegis admin username<input id="aegUser" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label class="field">Aegis admin password<input id="aegPass" type="password" autocomplete="current-password" required></label>
+      <button type="submit" class="mini go" id="aegGo">Connect</button>
+      <p class="note">The ones chosen when Aegis was set up (on your emergency kit). Only this PC keeps them.</p>
+    </form>
+    <div id="aegMain" class="hidden">
+      <div class="iglance" id="aegGlance"></div>
+      <section><h3 class="ih">Your devices using it</h3><div class="adevs" id="aegDevs"></div></section>
+      <section><h3 class="ih">How your devices use it</h3><div class="aways" id="aegWays"></div></section>
+      <details class="tgrp anotes"><summary><span class="gic" data-icon="info"></span><span class="gt"><b>Good to know</b><small>Android phones, YouTube, a site that won't load</small></span></summary><div class="gbody">
+        <p><b>Android:</b> Settings → Network &amp; internet → <b>Private DNS</b> → Off (or Automatic). Otherwise the phone skips Aegis.</p>
+        <p><b>YouTube:</b> its ads come from the same servers as the videos, so no ad blocker of this kind can stop them. In Firefox, the uBlock Origin add-on can.</p>
+        <p><b>A site won't load?</b> Pause Aegis for 10 minutes. If that fixes it, open the admin page, find the site under <b>Query log</b> and choose <b>Unblock</b>.</p>
+      </div></details>
+      <div class="aacts"><button type="button" class="mini" id="aegPause">Pause 10 min</button><a class="mini" id="aegAdmin" target="_blank" rel="noopener">Open the admin page</a></div>
+    </div>
   </div>
 </div>
 <div class="scrim hidden" id="talosScrim">
@@ -1219,6 +1285,7 @@ const ICONS = {
   dnetwork: P('<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01"/>'),
   dunknown: P('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6M12 17h.01"/>'),
   talos: P('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>'),
+  info: P('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'),
   pause: P('<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>'),
   eye: P('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   search: P('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'),
@@ -1535,8 +1602,17 @@ async function loadAegis(){
   let a; try { a = await (await fetch('/api/aegis')).json(); } catch { return; }
   const row = $('#aegisRow');
   $('#aegisAdmin').href = $('#t-aegis').href;
-  if (!a.installed) { row.querySelector('.t').innerHTML = 'Not set up<small>Ad blocking isn’t installed on this PC.</small>'; $('#aegisBtn').classList.add('hidden'); return; }
   const tip = $('#t-aegis .st');
+  aegData = a; if (!$('#aegScrim').classList.contains('hidden')) paintAegis();
+  if (!a.installed) { row.querySelector('.t').innerHTML = 'Not set up<small>Ad blocking isn’t installed. In a terminal: mythstead add aegis</small>'; $('#aegisBtn').classList.add('hidden'); $('#aegisMore').classList.add('hidden'); return; }
+  $('#aegisMore').classList.remove('hidden');
+  if (a.connected === false || a.wrong) {
+    row.querySelector('.dot').className = 'dot warn';
+    row.querySelector('.t').innerHTML = a.up ? 'Running, not connected<small>Olympus needs Aegis’s admin sign-in to show what it blocks.</small>' : 'Aegis<small>Not answering. Ads aren’t being blocked right now.</small>';
+    $('#aegisBtn').classList.add('hidden'); $('#aegisMore .tx').innerHTML = 'Connect Olympus to Aegis<small>One time, with its admin sign-in</small>';
+    if (tip) tip.textContent = a.up ? 'Ad blocking · connect it' : 'Ad blocking · not running'; return;
+  }
+  $('#aegisMore .tx').innerHTML = 'Your devices &amp; setup<small>' + (a.using ? `${a.using} of your devices use it` : 'None of your devices use it yet') + '</small>';
   if (!a.up) {
     row.querySelector('.dot').className = 'dot down';
     row.querySelector('.t').innerHTML = 'Aegis<small>Not answering. Ads aren’t being blocked right now.</small>';
@@ -1562,6 +1638,84 @@ $('#aegisBtn').addEventListener('click', async (e) => {
   try { const j = await adminPost('/api/aegis/pause', { minutes: +b.dataset.mins }); toast(+b.dataset.mins ? 'Ad blocking paused for 10 minutes' : 'Ad blocking is back on'); }
   catch (err) { toast(err.message); }
   b.disabled = false; loadAegis();
+});
+/* ---------- Aegis sheet: connect, your devices, and how they use it ---------- */
+let aegData = null;
+const aegCopy = (v, what) => `<span class="acopy"><code>${esc(v)}</code><button type="button" class="mini" data-acopy="${esc(v)}" aria-label="Copy ${esc(what || v)}">Copy</button></span>`;
+function paintAegis(){
+  const a = aegData || {}, head = $('#aegHead');
+  $('#aegAdmin').href = $('#t-aegis').href;
+  const need = a.installed && (a.connected === false || a.wrong);
+  $('#aegConnect').classList.toggle('hidden', !need || !a.up);
+  $('#aegMain').classList.toggle('hidden', !(a.installed && a.connected && a.up));
+  if (!a.installed) { head.className = 'iverdict'; head.innerHTML = '<b>Aegis isn’t installed</b><small>To add it, in a terminal on the PC: <code>mythstead add aegis</code></small>'; return; }
+  if (!a.up) { head.className = 'iverdict bad'; head.innerHTML = '<b>Aegis isn’t answering</b><small>Ads aren’t being blocked right now, and devices set to use it may not load websites. In a terminal on the PC: <code>sudo systemctl restart AdGuardHome</code></small>'; return; }
+  if (need) {
+    head.className = 'iverdict warn';
+    head.innerHTML = a.wrong ? '<b>Aegis’s password has changed</b><small>Sign in again so Olympus can keep showing what’s blocked.</small>'
+      : '<b>Aegis is running. Connect Olympus to it</b><small>Sign in once with Aegis’s admin username and password. Olympus then switches on the recommended settings (encrypted lookups, ad, tracker and scam lists, updated daily) and shows your devices by name.</small>';
+    return;
+  }
+  const n = fmtNum(a.blocked || 0);
+  head.className = 'iverdict ' + (!a.on ? 'warn' : a.using || a.switch || a.home ? 'good' : 'warn');
+  head.innerHTML = !a.on ? `<b>Paused</b><small>Blocking is off${a.pausedMins ? ` for ${a.pausedMins} more min` : ''}. It comes back on by itself.</small>`
+    : a.using || a.home ? `<b>Blocking is on</b><small>${n} ads and trackers blocked today${a.queries ? ` (${a.pct}% of lookups)` : ''}${a.top && a.top[0] ? '. Most blocked: ' + esc(a.top[0][0]) : ''}.</small>`
+    : a.switch ? '<b>Blocking is on</b><small>Your devices switch to it whenever this PC is on. Nothing from them yet today.</small>'
+    : '<b>Ready, but none of your devices use it yet</b><small>One setting in Tailscale and your phone starts using it. Pick the way that suits this PC below.</small>';
+  $('#aegPause').textContent = a.on ? 'Pause 10 min' : 'Turn back on'; $('#aegPause').dataset.mins = a.on ? '10' : '0';
+  $('#aegGlance').innerHTML = `<div><small>Blocked today</small><b>${n}${a.queries ? ` <i>${a.pct}%</i>` : ''}</b></div>
+    <div><small>Lookups today</small><b>${fmtNum(a.queries || 0)}</b></div>
+    <div><small>Block lists</small><b>${a.lists ?? '–'}${a.rules ? ` <i>${fmtNum(a.rules)} sites</i>` : ''}</b></div>`;
+  const devs = a.devices || [];
+  $('#aegDevs').innerHTML = devs.length ? devs.map(d => `<div class="adev"><span class="ic">${icon(d.ts ? 'phone' : 'house')}</span><span class="t"><b title="${esc(d.name)} · ${esc(d.ip)}">${esc(d.name)}</b><small title="${esc(d.ip)}">${fmtNum(d.n)} lookups today</small></span></div>`).join('')
+    : '<div class="empty">No devices have used Aegis today. Once one is set up below, it shows here by name.</div>';
+  const ip = a.ip || 'this PC’s Tailscale address';
+  const server = a.using && !a.switch, way = (cls, ic, title, sum, st, body, open) => `<details class="away ${cls}" ${open ? 'open' : ''}><summary><span class="gic">${icon(ic)}</span><span class="gt"><b>${title}</b><small>${sum}</small></span><span class="gst ${st[1] || ''}">${st[0]}</span></summary><div class="gbody">${body}</div></details>`;
+  const none = !a.using && !a.switch && !a.home;
+  $('#aegWays').innerHTML =
+    way(server ? 'on' : '', 'monitor', 'This PC is on all the time', 'A home server. The simplest: one setting, done once.', server ? ['✓ In use'] : none ? ['Recommended for servers', 'rec'] : [''],
+      `<ol><li>Open <a class="more" href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener">DNS in your Tailscale admin page</a>.</li>
+        <li>Under <b>Nameservers</b>, choose <b>Add nameserver → Custom</b> and enter ${aegCopy(ip, 'the address')} then <b>Save</b>.</li>
+        <li>Switch on <b>Override DNS servers</b>.</li></ol>
+        <p>Every device signed in to your Tailscale now uses Aegis, at home and out. Give it a minute, then it shows above.</p>
+        <p class="warnp">If this PC is off, those devices can’t load websites until it’s back. If it might be off at times, use the next option instead.</p>`, none)
+    + way(a.switch ? 'on' : '', 'phone', 'This PC gets switched off sometimes', 'It switches your devices to Aegis while it’s on, and back to normal before it shuts down or sleeps.', a.switch ? ['✓ Set up'] : [''],
+      a.switch ? '<p>All set. Your devices use Aegis whenever this PC is on, and normal internet when it’s off.</p>'
+        : `<p>It needs a Tailscale key that can only change DNS settings. In a terminal on the PC run ${aegCopy('mythstead aegis-switch', 'the command')} and it walks you through it (about 2 minutes).</p>`, false)
+    + way(a.home ? 'on' : '', 'house', 'Every device at home too', 'Smart TVs, consoles and guests’ phones, without Tailscale. Only on a PC that’s always on.', a.home ? ['✓ On'] : ['Optional'],
+      a.home ? `<p>Aegis answers on your home network at ${aegCopy(a.home, 'the address')}. Your router hands that out as the DNS server. To undo: ${aegCopy('mythstead aegis-home off', 'the command')}, then set the router’s DNS back to automatic.</p>`
+        : `<p>In a terminal on the PC run ${aegCopy('mythstead aegis-home', 'the command')}. It sets Aegis up on your home network and tells you the two settings to change in your router.</p>`, false);
+}
+async function openAegis(){
+  $('#aegScrim').classList.remove('hidden'); $('#aegClose').focus();
+  try { aegData = await (await fetch('/api/aegis')).json(); } catch {}
+  paintAegis();
+  if (!$('#aegConnect').classList.contains('hidden')) $('#aegUser').focus();
+}
+function closeAegis(){ $('#aegScrim').classList.add('hidden'); $('#aegPass').value = ''; }
+$('#aegisMore').addEventListener('click', () => { $('#aegisMenu').classList.add('hidden'); $('#t-aegis').setAttribute('aria-expanded', 'false'); openAegis(); });
+$('#aegClose').addEventListener('click', closeAegis);
+$('#aegScrim').addEventListener('click', (e) => { if (e.target.id === 'aegScrim') closeAegis(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#aegScrim').classList.contains('hidden')) closeAegis(); });
+$('#aegSheet').addEventListener('click', async (e) => {
+  const c = e.target.closest('[data-acopy]'); if (!c) return;
+  e.preventDefault();
+  try { await navigator.clipboard.writeText(c.dataset.acopy); toast('Copied'); } catch { toast('Select it and copy it'); }
+});
+$('#aegConnect').addEventListener('submit', async (e) => {
+  e.preventDefault(); const b = $('#aegGo'); b.disabled = true; b.textContent = 'Connecting…';
+  try {
+    aegData = await adminPost('/api/aegis/connect', { user: $('#aegUser').value.trim(), password: $('#aegPass').value });
+    $('#aegPass').value = ''; toast('Connected. Turning on the recommended settings…');
+    paintAegis(); loadAegis(); setTimeout(async () => { try { aegData = await (await fetch('/api/aegis')).json(); paintAegis(); } catch {} }, 8000);
+  } catch (err) { toast(err.message); }
+  b.disabled = false; b.textContent = 'Connect';
+});
+$('#aegPause').addEventListener('click', async (e) => {
+  const b = e.currentTarget; b.disabled = true;
+  try { aegData = await adminPost('/api/aegis/pause', { minutes: +b.dataset.mins }); toast(+b.dataset.mins ? 'Ad blocking paused for 10 minutes' : 'Ad blocking is back on'); paintAegis(); loadAegis(); }
+  catch (err) { toast(err.message); }
+  b.disabled = false;
 });
 async function loadAlerts(){
   try {
@@ -2181,8 +2335,8 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#res
 $('#setRestore').addEventListener('click', openRestore);
 
 /* ---------- welcome tour + getting started ---------- */
-const GS_ALL = [['phone', 'Apps on your phone'], ['alerts', 'Phone alerts'], ['passwords', 'Password vault'], ['backups', 'Backups'], ['inbox', 'Add something'], ['kit', 'Emergency kit']];
-let GS = GS_ALL.filter(([k]) => k !== 'passwords');
+const GS_ALL = [['phone', 'Apps on your phone'], ['alerts', 'Phone alerts'], ['passwords', 'Password vault'], ['adblock', 'Ad blocking'], ['backups', 'Backups'], ['inbox', 'Add something'], ['kit', 'Emergency kit']];
+let GS = GS_ALL.filter(([k]) => k !== 'passwords' && k !== 'adblock');
 let tourStep = 0, setupNow = {};
 // the tour: welcome, one page per checklist step, then done
 const tourOrder = () => ['welcome', ...GS.map(([k]) => k), 'done'];
@@ -2249,6 +2403,17 @@ const STEPS = {
       <li>Then close sign-ups, so nobody else can make an account. In a terminal on the PC: <code>mythstead cerberus-lock</code></li>
       <li>On your phone: install <b>Bitwarden</b>, tap the region menu → <b>Self-hosted</b>, and enter <code>${esc(APPS.cerberus)}</code></li></ol>
       ${check(setupNow.passwords, 'Done: your vault is made and locked.', 'Waiting for the account and  mythstead cerberus-lock…')}`,
+  adblock: async () => {
+    let a = {}; try { a = await (await fetch('/api/aegis')).json(); } catch {}
+    const what = !a.up ? 'Aegis isn’t answering yet. In a terminal on the PC: <code>sudo systemctl restart AdGuardHome</code>'
+      : a.connected === false || a.wrong ? 'First, connect Olympus to it with Aegis’s admin sign-in. Olympus then switches on the recommended settings for you.'
+      : 'Then choose how your devices use it: one setting in Tailscale if this PC is always on, or a 2-minute helper if it gets switched off.';
+    return `<h3>Ad blocking</h3>
+      <p><b>Aegis</b> blocks ads, trackers and scam sites on your phone and other devices, at home and out, through Tailscale.</p>
+      <p>${what}</p>
+      <button type="button" class="mini go" id="tourAeg">Set up ad blocking</button>
+      ${check(setupNow.adblock, 'Done: your devices are using Aegis.', 'Waiting for a device to use Aegis…')}`;
+  },
   kit: async () => `<h3>Your emergency kit</h3>
       <p>Some passwords can't be reset, so they need to live on paper, not only on this PC. <b>No printer needed:</b> copy this list into a notebook or onto any sheet, in pen, and fill it in.</p>
       <ul class="wdlist">
@@ -2268,6 +2433,7 @@ async function paintTour(){
   $('#tourBody').innerHTML = await STEPS[order[tourStep]]();
   $('#tourBack').style.visibility = tourStep ? 'visible' : 'hidden';
   $('#tourNext').textContent = tourStep === order.length - 1 ? 'Done' : tourStep === 0 ? 'Let’s go' : 'Next';
+  const ta = $('#tourAeg'); if (ta) ta.onclick = () => { closeTour(); openAegis(); };
   const k = $('#tourKit');
   if (k) k.onclick = async () => { k.disabled = true; try { await fetch('/api/setup/kit', { method: 'POST' }); } catch {} paintTour(); };
   const t = $('#tourTest');

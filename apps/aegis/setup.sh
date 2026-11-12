@@ -232,15 +232,37 @@ s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(5); s.sendto(
 data = s.recv(512); sys.exit(0 if (data[3] & 15) == 0 else 1)
 PY
 
-say "Switch it on for your phone"
-echo "  Aegis is installed but not in use yet, so nothing has changed for your devices."
-echo "  Switching it on takes 2 minutes in your Tailscale admin page, and your phone keeps"
-echo "  working normally whenever this PC is off."
-if [ -n "${MYTHSTEAD_GUIDED:-}" ]; then yn=n; else read -rp "  Switch it on now? [Y/n] " yn </dev/tty || yn=n; fi
-if [[ "${yn:-y}" =~ ^[Yy] ]]; then
-  switch_on || echo "  Not switched on. Try again any time:  mythstead aegis-switch"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+say "The recommended settings"
+if [ -f "$CONF" ]; then
+  python3 "$HERE/defaults.py" apply || echo "  ⚠ Not all of them yet. They're tried again at the next update, or connect Aegis in Olympus."
 else
-  echo "  Skipped. Switch it on any time:  mythstead aegis-switch"
+  echo "  Open Olympus → Aegis → Your devices & setup, and sign in with Aegis's admin username and password."
+  echo "  Olympus then switches them on (encrypted lookups, ad/tracker/scam lists updated daily)."
+fi
+
+say "Switch it on for your devices"
+if [ -f /etc/systemd/system/aegis-switch.service ]; then
+  echo "✓ Already on: your devices use Aegis whenever this PC is on."
+else
+  echo "  Aegis is installed but your devices don't use it yet, so nothing has changed for them."
+  echo "  Is this PC on all the time (a home server)?"
+  echo "    y = yes, it's always on: one setting in Tailscale, done once"
+  echo "    n = no, it gets switched off: it switches your devices over by itself (needs a Tailscale key, 2 minutes)"
+  if [ -n "${MYTHSTEAD_GUIDED:-}" ]; then on=s; else read -rp "  Always on? [y/n, or Enter to skip for now] " on </dev/tty || on=s; fi
+  case "${on:-s}" in
+    [Yy]*)
+      echo
+      echo "  1. Open https://login.tailscale.com/admin/dns"
+      echo "  2. Nameservers → Add nameserver → Custom → enter  $TSIP  → Save"
+      echo "  3. Switch on 'Override DNS servers'"
+      echo "  Every device on your Tailscale then uses Aegis, at home and out."
+      echo "  (If this PC is ever off, they can't load websites until it's back. If that might happen, run:"
+      echo "   mythstead aegis-switch)"
+      read -rp "  Press Enter when that's done " _ </dev/tty || true ;;
+    [Nn]*) switch_on || echo "  Not switched on. Try again any time:  mythstead aegis-switch" ;;
+    *) echo "  Skipped. Olympus shows both ways under Aegis → Your devices & setup." ;;
+  esac
 fi
 echo
 echo "  On an Android phone: Settings → Network & internet → Private DNS → Off (or Automatic),"
