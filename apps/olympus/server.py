@@ -1331,13 +1331,43 @@ def _median(vals):
     return v[len(v) // 2] if v else None
 
 
-def iris_verdict(now, hist, speeds):
-    """Where any slowness is coming from, in plain words."""
+STEP_NAMES = {"router": "the link between this PC and your router", "provider": "the link to your provider",
+              "internet": "the internet past your provider", "dns": "looking up website names"}
+_GOOD = {"level": "good", "title": "Everything looks normal", "detail": "Your home network, your provider and the internet are all responding as usual."}
+
+
+def iris_verdict(now, hist, speeds, hush=None):
+    """Where any slowness is coming from, in plain words. A problem has to last (3 checks in a row, about 15 minutes)
+    before it's shown, it's judged against what's normal for your connection, and one you've said is normal for you
+    stays quiet unless it gets much worse. An outage always shows straight away."""
     if not now:
         return {"level": "unknown", "title": "Not checked yet", "detail": "Iris checks your network every 5 minutes. The first check is on its way."}
     wifi = (now.get("link") or {}).get("wifi")
+    v = _verdict_at(now, hist, speeds, wifi)
+    if v["level"] == "warn" and v.get("where") != "speed":
+        before = [h for h in hist if h.get("at", 0) < now.get("at", 0)][-2:]
+        if len(before) < 2 or any(_verdict_at(h, hist, [], wifi).get("where") != v["where"] for h in before):
+            v = _GOOD
+    hushed = []
+    for where, h in (hush or {}).items():
+        hushed.append({"where": where, "what": STEP_NAMES.get(where, where)})
+        if v["level"] == "warn" and v.get("where") == where:
+            s = now.get(where) or {}
+            much_worse = s.get("loss", 0) >= 10 or (h.get("ms") and s.get("ms") and s["ms"] > 3 * h["ms"] + 20)
+            if not much_worse:
+                v = _GOOD
+    out = dict(v)
+    if v["level"] == "warn" and v.get("where") in STEP_NAMES:
+        out["hushable"] = True
+    out["hushed"] = hushed
+    return out
+
+
+def _verdict_at(now, hist, speeds, wifi):
     r, p, i, d = now.get("router") or {}, now.get("provider") or {}, now.get("internet") or {}, now.get("dns")
     med = lambda key: _median([(h.get(key) or {}).get("ms") for h in hist])
+    rm = med("router")
+    router_limit = max(40 if wifi else 15, 2.5 * rm if rm else 0)       # what's slow for *your* router, not any router
     if r.get("loss", 0) >= 100:
         return {"level": "bad", "where": "router", "title": "This PC can't reach your router",
                 "detail": "Check the cable or Wi-Fi on this PC, and that the router is switched on."}
@@ -1345,7 +1375,7 @@ def iris_verdict(now, hist, speeds):
         where = "provider" if p and p.get("loss", 0) >= 100 else "internet"
         return {"level": "bad", "where": where, "title": "The internet is down",
                 "detail": "Your router answers, but nothing past it does. It's your provider's side: check their status page, or restart the router."}
-    if r.get("loss", 0) >= 5 or (r.get("ms") or 0) > (40 if wifi else 15):
+    if r.get("loss", 0) >= 5 or (r.get("ms") or 0) > router_limit:
         return {"level": "warn", "where": "router", "title": "The slowdown is inside your home",
                 "detail": "Between this PC and your router" + (" (it's on Wi-Fi: try moving closer, or a cable)." if wifi else ". Try another cable or router port, or restart the router.")}
     pm, im = med("provider"), med("internet")
@@ -1366,9 +1396,9 @@ def iris_verdict(now, hist, speeds):
                 "detail": f"Finding a website's address took {d} ms (normally under 100). If Aegis is on, check it's running; otherwise it's your provider's lookups."}
     sp = [s for s in speeds if s.get("down")]
     if len(sp) >= 4 and sp[-1]["down"] < 0.5 * _median([s["down"] for s in sp[-28:]]):
-        return {"level": "warn", "where": "internet", "title": "Speed is lower than usual",
+        return {"level": "warn", "where": "speed", "title": "Speed is lower than usual",
                 "detail": f"The last test got {sp[-1]['down']:.0f} Mb/s, about half your usual. Something on your network may be using it, or your provider is busy."}
-    return {"level": "good", "title": "Everything looks normal", "detail": "Your home network, your provider and the internet are all responding as usual."}
+    return _GOOD
 
 
 # Devices are known by their hardware (MAC) address. Phones and laptops often use a made-up one, and some change it
@@ -1437,7 +1467,7 @@ def iris_summary():
             for m, r in recs.items() if r.get("name") and not r.get("same") and m not in here and time.time() - (r.get("last") or 0) < 30 * 86400]
     away.sort(key=lambda x: -(x["last"] or 0))
     return {"now": now, "history": hist, "speed": st.get("speed", [])[-60:], "speedRunning": _speed["running"],
-            "devices": devs, "away": away[:40], "verdict": iris_verdict(now, hist, st.get("speed", [])), "speedEveryHours": SPEED_EVERY // 3600}
+            "devices": devs, "away": away[:40], "verdict": iris_verdict(now, hist, st.get("speed", []), st.get("hush")), "speedEveryHours": SPEED_EVERY // 3600}
 
 
 def iris_check(state):
@@ -2280,13 +2310,25 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json({"ok": False, "setup": True, "error": "Per-app network use isn't switched on yet"})
             except Exception as e:
                 return self._json({"ok": False, "error": str(e)[:200]})
-        if self.path in ("/api/iris/speedtest", "/api/iris/name", "/api/iris/mine", "/api/iris/stranger", "/api/iris/forget"):
+        if self.path in ("/api/iris/speedtest", "/api/iris/name", "/api/iris/mine", "/api/iris/stranger", "/api/iris/forget", "/api/iris/hush"):
             if not self._drop_allowed():
                 return
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
                 if self.path == "/api/iris/speedtest":
                     threading.Thread(target=run_speed_test, daemon=True).start()
+                    return self._json({"ok": True})
+                if self.path == "/api/iris/hush":            # "this is normal for me" (or undo it)
+                    where = str(body.get("where", ""))
+                    if where not in STEP_NAMES:
+                        raise ValueError("That isn't a step Iris checks")
+                    with _iris_lock:
+                        st = iris_state(); hush = st.setdefault("hush", {})
+                        if body.get("on", True):
+                            hush[where] = {"at": time.time(), "ms": _median([(h.get(where) or {}).get("ms") for h in iris_history(24)[-6:]])}   # how it is now: that's your normal
+                        else:
+                            hush.pop(where, None)
+                        iris_save(st)
                     return self._json({"ok": True})
                 macs = [str(m).lower() for m in (body.get("macs") or [body.get("mac", "")])][:500]
                 if not macs or not all(re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", m) for m in macs):

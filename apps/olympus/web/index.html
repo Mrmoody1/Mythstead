@@ -628,18 +628,24 @@ footer button{color:var(--muted);text-decoration:underline}
 .icard{padding:18px 20px;border-radius:18px;background:var(--raised);border:1px solid var(--line-soft)}
 .iris2 .ih{font-size:14px;color:var(--text);margin:0 0 12px}
 .iris2 .ih small{display:block;margin:4px 0 0;font-weight:400;color:var(--muted);font-size:12px}
-.ihero{display:flex;align-items:center;gap:18px;padding:22px 24px;border-radius:20px;background:var(--raised);border:1px solid var(--line-soft)}
-.ihero .hic{flex:none;width:56px;height:56px;border-radius:50%;display:grid;place-items:center}
-.ihero .hic svg{width:30px;height:30px}
-.ihero b{display:block;font-size:20px;margin-bottom:4px}
+.ihero{display:flex;align-items:center;gap:16px;padding:18px 20px;border-radius:18px;background:var(--raised);border:1px solid var(--line-soft)}
+.ihero .htx{min-width:0}
+.ihero .hacts{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px}
+.ihero .hacts .note{margin:0}
+.ihero .hquiet{margin:8px 0 0;font-size:12px;color:var(--muted)}
+.linkish{color:var(--soft);text-decoration:underline;font-size:12px;padding:0}
+.linkish:hover{color:var(--text)}
+.ihero .hic{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;align-self:flex-start}
+.ihero .hic svg{width:24px;height:24px}
+.ihero b{display:block;font-size:17px;margin-bottom:4px}
 .ihero small{color:var(--soft);font-size:13px;line-height:1.55}
-.ihero.good{background:linear-gradient(135deg,rgba(127,185,138,.16),var(--raised) 60%);border-color:rgba(127,185,138,.4)} .ihero.good .hic{background:rgba(127,185,138,.2);color:#7fb98a}
-.ihero.warn{background:linear-gradient(135deg,rgba(224,178,95,.16),var(--raised) 60%);border-color:rgba(224,178,95,.45)} .ihero.warn .hic{background:rgba(224,178,95,.2);color:#e0b25f}
+.ihero.good .hic{background:rgba(127,185,138,.16);color:#7fb98a}
+.ihero.warn .hic{background:rgba(224,178,95,.16);color:#e0b25f}
 .ihero.bad{background:linear-gradient(135deg,rgba(224,106,95,.18),var(--raised) 60%);border-color:rgba(224,106,95,.5)} .ihero.bad .hic{background:rgba(224,106,95,.22);color:#e06a5f}
 .ihero.unknown .hic{background:var(--line);color:var(--soft)}
-.iattn{display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:16px;border:1px solid rgba(224,178,95,.5);background:rgba(224,178,95,.08);text-align:left;color:var(--text)}
-.iattn:hover{background:rgba(224,178,95,.14)}
-.iattn .hic{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(224,178,95,.2);color:#e0b25f}
+.iattn{display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:16px;border:1px solid var(--line-soft);background:var(--raised);text-align:left;color:var(--text)}
+.iattn:hover{border-color:var(--line)}
+.iattn .hic{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(224,178,95,.14);color:#e0b25f}
 .iattn span{flex:1}
 .iattn small{display:block;color:var(--soft);font-size:12px;margin-top:2px}
 .iattn em{font-style:normal;font-weight:600;color:#e0b25f;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
@@ -2680,12 +2686,15 @@ function paintIris(){
   const ln = n.link || {};
   const pcSub = !n.link ? '' : wifi ? `Wi-Fi${ln.ssid ? ' · ' + ln.ssid : ''}${ln.signal != null ? ' · signal ' + ln.signal + ' dBm' : ''}` : `Cable${ln.speed ? ' · ' + (ln.speed >= 1000 ? ln.speed / 1000 + ' Gb/s' : ln.speed + ' Mb/s') : ''}`;
   const node = (ic, name, sub) => `<div class="inode"><span class="ic">${icon(ic)}</span><b>${esc(name)}</b><small>${esc(sub || '')}</small></div>`;
-  const edge = (k) => { const s = n[k]; const lv = v.where === k && (v.level === 'warn' || v.level === 'bad') ? v.level : segLevel(s, wifi, k);
+  const edge = (k) => { const s = n[k]; const lv = v.where === k && (v.level === 'warn' || v.level === 'bad') ? v.level : !s ? 'unk' : s.loss >= 100 ? 'bad' : 'good';
     return `<div class="iedge ${lv}" title="Delay${s && s.jitter != null ? ', jitter (how much it jumps about)' : ''} and lost packets"><span class="ln"></span><small>${!s ? '—' : s.loss >= 100 ? 'no answer' : `${s.ms != null ? s.ms + ' ms' : ''}${s.jitter != null && s.jitter >= 1 ? ' ±' + s.jitter : ''}${s.loss ? ' · ' + s.loss + '% lost' : ''}`}</small></div>`; };
   $('#irisMap').innerHTML = node('monitor', 'This PC', pcSub) + edge('router') + node('router', 'Router', n.gateway || '')
     + edge('provider') + node('building', 'Provider', n.providerHop || '') + edge('internet') + node('globe', 'Internet', n.dns != null ? `lookups ${n.dns} ms` : '');
   $('#irisVerdict').className = 'ihero ' + (v.level || 'unknown');
-  $('#irisVerdict').innerHTML = `<span class="hic">${icon(v.level === 'good' ? 'ok' : v.level === 'unknown' || !v.level ? 'iris' : 'alert')}</span><div><b>${esc(v.title || '')}</b><small>${esc(v.detail || '')}</small></div>`;
+  const hushed = v.hushed || [];
+  $('#irisVerdict').innerHTML = `<span class="hic">${icon(v.level === 'good' ? 'ok' : v.level === 'unknown' || !v.level ? 'iris' : 'alert')}</span><div class="htx"><b>${esc(v.title || '')}</b><small>${esc(v.detail || '')}</small>
+      ${v.hushable ? `<div class="hacts"><button type="button" class="mini" data-hush="${esc(v.where)}">This is normal for me</button><span class="note">Iris stops warning about it, unless it gets much worse.</span></div>` : ''}
+      ${hushed.length && !v.hushable ? `<p class="hquiet">Not warning about ${hushed.map(h => `${esc(h.what)} <button type="button" class="linkish" data-unhush="${esc(h.where)}">warn me again</button>`).join(', ')}.</p>` : ''}</div>`;
   $('#irisWhen').textContent = n.at ? 'Your home network · checked ' + new Date(n.at * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : 'Your home network';
   $('#irisChart').innerHTML = irisChart(d.history || []);
   // speed
@@ -2776,6 +2785,11 @@ function irisTab(name, focus){
 }
 $('#irisSheet').addEventListener('click', (e) => { const t = e.target.closest('[data-itab],[data-goto]'); if (t) irisTab(t.dataset.itab || t.dataset.goto); });
 $('#irisAttn').addEventListener('click', () => irisTab('devices'));
+$('#irisVerdict').addEventListener('click', (e) => {
+  const h = e.target.closest('[data-hush],[data-unhush]'); if (!h) return;
+  const on = !!h.dataset.hush;
+  irisAct('/api/iris/hush', { where: h.dataset.hush || h.dataset.unhush, on }, on ? 'OK: Iris won’t warn about that again unless it gets much worse.' : 'Iris will warn about it again.');
+});
 $('#irisSheet .itabs').addEventListener('keydown', (e) => {
   const tabs = $$('#irisSheet [role=tab]'), i = tabs.indexOf(document.activeElement);
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); irisTab(tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length].dataset.itab, true); }
