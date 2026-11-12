@@ -520,38 +520,45 @@ def songs_in(folder):
 
 
 def same_album(folder, workdir, only=None):
-    """Give the songs in one album folder the same album details (name, artist, year, release ids), taken from
-    the version most of them already have. Returns how many songs changed. only: just these songs."""
+    """Songs in one album folder that have the same album name get the same album details (artist, year, release
+    ids), taken from the version most of them already have, so Apollo shows them as one album. The album's name
+    itself is never changed: a song you've put in an album keeps the album you chose.
+    Returns how many songs changed. only: just these songs (the newcomers follow the album, not the other way)."""
     songs = songs_in(folder)
     if len(songs) < 2:
         return 0
     parts = {p: album_part(raw_tags(p)) for p in songs}
-    key = lambda t: tuple(sorted((k.lower().replace(" ", "").replace("_", ""), v) for k, v in t.items()))
-    counts = {}
-    for p in songs:
-        if only and p in only:
-            continue                                              # the newcomers follow the album, not the other way
-        counts[key(parts[p])] = counts.get(key(parts[p]), 0) + 1
-    if not counts:                                                # all of them are new here: they agree among themselves
-        only = None
-        for p in songs:
-            counts[key(parts[p])] = counts.get(key(parts[p]), 0) + 1
-    ref_key = max(counts, key=counts.get)
-    ref = next(parts[p] for p in songs if key(parts[p]) == ref_key and not (only and p in only))
-    ref_norm = {k.lower().replace(" ", "").replace("_", ""): k for k in ref}
+    norm = lambda k: k.lower().replace(" ", "").replace("_", "")
+    name = lambda t: plain(next((v for k, v in t.items() if norm(k) == "album"), ""))
+    key = lambda t: tuple(sorted((norm(k), v) for k, v in t.items()))
     changed = 0
-    for p in songs:
-        if (only and p not in only) or key(parts[p]) == ref_key:
+    for album in {name(t) for t in parts.values()}:
+        group = [p for p in songs if name(parts[p]) == album]
+        if len(group) < 2:
             continue
-        mine = parts[p]
-        removes = [k for k in mine if k.lower().replace(" ", "").replace("_", "") not in ref_norm]
-        sets = {k: v for k, v in ref.items()}
-        for k in list(mine):                                      # same tag under another spelling: replace, don't double
-            n = k.lower().replace(" ", "").replace("_", "")
-            if n in ref_norm and ref_norm[n] != k:
-                removes.append(k)
-        if retag(p, sets, removes, workdir):
-            changed += 1
+        mine_only = only
+        counts = {}
+        for p in group:
+            if not (mine_only and p in mine_only):
+                counts[key(parts[p])] = counts.get(key(parts[p]), 0) + 1
+        if not counts:                                            # all of them are new here: they agree among themselves
+            mine_only = None
+            for p in group:
+                counts[key(parts[p])] = counts.get(key(parts[p]), 0) + 1
+        ref_key = max(counts, key=counts.get)
+        ref = next(parts[p] for p in group if key(parts[p]) == ref_key and not (mine_only and p in mine_only))
+        ref_norm = {norm(k): k for k in ref}
+        for p in group:
+            if (mine_only and p not in mine_only) or key(parts[p]) == ref_key:
+                continue
+            mine = parts[p]
+            removes = [k for k in mine if norm(k) not in ref_norm]
+            sets = dict(ref)
+            for k in list(mine):                                  # same tag under another spelling: replace, don't double
+                if norm(k) in ref_norm and ref_norm[norm(k)] != k:
+                    removes.append(k)
+            if retag(p, sets, removes, workdir):
+                changed += 1
     return changed
 
 
