@@ -141,6 +141,30 @@ def rescan(cred):
         pass
 
 
+def album_home(cred, artist, album, music, moving=()):
+    """The folder an album you already have is in (wherever its songs are), so songs moved to it go right beside them."""
+    try:
+        r = sub(cred, "search3", query=album, albumCount=50, artistCount=0, songCount=0).get("searchResult3") or {}
+    except Exception:
+        return None
+    want_al, want_ar = tidy.plain(album), tidy.plain(artist)
+    for al in r.get("album") or []:
+        if tidy.plain(al.get("name", "")) != want_al or (want_ar and tidy.plain(al.get("artist", "")) != want_ar):
+            continue
+        try:
+            songs = sub(cred, "getAlbum", id=al["id"]).get("album", {}).get("song") or []
+        except Exception:
+            continue
+        for s in songs:
+            if s.get("id") in moving:
+                continue
+            try:
+                return os.path.dirname(locate(s, music))
+            except Refused:
+                continue
+    return None
+
+
 def edit(cred, ids, title=None, artist=None, album=None, year=None):
     """New details for these songs; each is retagged and moved to music/Artist/Album/NN Title.ext."""
     admin(cred)
@@ -153,6 +177,7 @@ def edit(cred, ids, title=None, artist=None, album=None, year=None):
     music = music_dir()
     work = os.path.join(music, ".tagging")
     plan = []
+    home = album_home(cred, artist, album, music, ids) if album else None
     for sid in ids:
         s = sub(cred, "getSong", id=sid).get("song") or {}
         src = locate(s, music)
@@ -164,6 +189,8 @@ def edit(cred, ids, title=None, artist=None, album=None, year=None):
              "disc": s.get("discNumber"), "discs": None, "track": s.get("track"), "release_id": None}
         info = (tidy.safe(m["album_artist"]), tidy.safe(m["album"]), m["disc"], None, m["track"], tidy.safe(m["title"]))
         dst = tidy.destination(music, info, os.path.splitext(src)[1])
+        if home:                                                  # an album you have: right next to its songs
+            dst = os.path.join(home, os.path.basename(dst))
         # an album you already have may be in a folder with its year ("Homecoming (1973)"): use that folder
         adir = os.path.dirname(dst)
         if not os.path.isdir(adir) and os.path.isdir(os.path.dirname(adir)):
