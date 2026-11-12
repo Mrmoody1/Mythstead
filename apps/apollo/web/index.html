@@ -279,6 +279,18 @@ dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);c
 dialog.eddlg{width:min(460px,calc(100vw - 32px))}
 .eddlg form{display:flex;flex-direction:column;gap:12px}
 .eddlg h3{margin:0}
+.mvlist{display:flex;flex-direction:column;gap:2px;max-height:min(46vh,380px);overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px}
+.mvlist button{display:flex;align-items:center;gap:12px;padding:6px 8px;border-radius:8px;text-align:left;width:100%;min-height:48px}
+.mvlist button:hover{background:var(--hover)}
+.mvlist button.on{background:color-mix(in srgb,var(--accent) 18%,transparent);outline:1px solid var(--accent)}
+.mvlist img,.mvlist .ni{width:40px;height:40px;border-radius:6px;object-fit:cover;background:var(--panel);flex:none}
+.mvlist .t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mvlist .t b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mvlist .t small{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mvlist .none{color:var(--muted);padding:14px;font-size:13px}
+.mvnew{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px}
+.mvnew .field{flex:1 1 200px}
+#mvNew summary{cursor:pointer;color:var(--muted);font-size:13px}
 .eddlg .sub{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
 .eddlg .msg{margin:0;min-height:1em;font-size:13px;color:#e06a5f}
 .eddlg .msg.ok{color:var(--muted)}
@@ -492,6 +504,24 @@ dialog .primary{padding:0 22px}
     <div class="row">
       <button type="button" class="ghost" id="edCancel">Cancel</button>
       <button type="submit" class="primary" id="edOk">Save</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="mvDlg" class="eddlg">
+  <form method="dialog" id="mvForm">
+    <h3 id="mvTitle">Move to another album</h3>
+    <p class="sub" id="mvSub"></p>
+    <label class="field"><span>Find one of your albums or artists</span><input id="mvFind" type="search" autocomplete="off" placeholder="Album or artist…"></label>
+    <div class="mvlist" id="mvList" role="listbox" aria-label="Your albums"></div>
+    <details id="mvNew"><summary>Or a new album</summary>
+      <div class="mvnew">
+        <label class="field"><span>Artist</span><input name="artist" autocomplete="off" maxlength="200" list="edArtists"></label>
+        <label class="field"><span>Album</span><input name="album" autocomplete="off" maxlength="200"></label>
+      </div></details>
+    <p class="msg" id="mvMsg" aria-live="polite"></p>
+    <div class="row">
+      <button type="button" class="ghost" id="mvCancel">Cancel</button>
+      <button type="submit" class="primary" id="mvOk" disabled>Move</button>
     </div>
   </form>
 </dialog>
@@ -1818,6 +1848,63 @@ function editSongs(songs, ctx={}){
   };
   dlg.showModal(); (one ? f.title : f.artist).focus();
 }
+// Move songs (or a whole album) to an album you already have, or a new one: they're retagged and moved on the PC
+let albumsCache = null;
+async function moveSongs(songs, ctx={}){
+  const dlg = $('#mvDlg'), f = $('#mvForm'), list = $('#mvList'), find = $('#mvFind'), ok = $('#mvOk'), msg = $('#mvMsg');
+  const one = songs.length === 1 ? songs[0] : null;
+  $('#mvTitle').textContent = ctx.album ? 'Move this album' : one ? 'Move this song' : `Move ${songs.length} songs`;
+  $('#mvSub').textContent = (ctx.album ? `All ${songs.length} songs on “${songs[0].album}”` : one ? `“${one.title}”` : `${songs.length} songs`) +
+    ' will go to the album you pick, with its artist. Apollo moves the files on the PC for you.';
+  let pick = null;
+  find.value = ''; f.artist.value = ''; f.album.value = ''; $('#mvNew').open = false;
+  msg.textContent = ''; msg.className = 'msg'; ok.disabled = true;
+  const from = songs[0].albumId;
+  const paint = () => {
+    const q = find.value.trim().toLowerCase();
+    const rows = (albumsCache || []).filter(a => a.id !== from && (!q || (a.name + ' ' + (a.artist || '')).toLowerCase().includes(q))).slice(0, 200);
+    list.innerHTML = albumsCache == null ? '<div class="none">Loading your albums…</div>' : rows.length ? rows.map(a =>
+      `<button type="button" role="option" data-al="${esc(a.id)}" class="${pick && pick.id === a.id ? 'on' : ''}" aria-selected="${!!(pick && pick.id === a.id)}">${a.coverArt ? `<img src="${coverUrl(a.coverArt, 80)}" alt="" loading="lazy">` : '<span class="ni"></span>'}
+        <span class="t"><b>${esc(a.name)}</b><small>${esc(a.artist || '')}${a.year ? ' · ' + a.year : ''}</small></span></button>`).join('')
+      : `<div class="none">No album like that. Use “Or a new album” below.</div>`;
+    list.querySelectorAll('[data-al]').forEach(b => b.onclick = () => {
+      pick = albumsCache.find(a => a.id === b.dataset.al); f.artist.value = ''; f.album.value = ''; $('#mvNew').open = false;
+      ok.disabled = false; ok.textContent = `Move to ${pick.name}`; paint();
+    });
+  };
+  const typed = () => { if (f.artist.value.trim() || f.album.value.trim()) { pick = null; paint(); } ok.disabled = !(pick || (f.artist.value.trim() && f.album.value.trim())); if (!pick) ok.textContent = 'Move'; };
+  f.artist.oninput = typed; f.album.oninput = typed; find.oninput = paint;
+  $('#mvCancel').onclick = () => dlg.close();
+  paint(); fillSuggestions();
+  dlg.showModal(); find.focus();
+  if (albumsCache == null) {
+    try {
+      const all = []; let offset = 0;
+      for (;;) { const r = await api('getAlbumList2', { type: 'alphabeticalByName', size: 500, offset }); const got = (r.albumList2 && r.albumList2.album) || []; all.push(...got); if (got.length < 500 || all.length >= 5000) break; offset += 500; }
+      albumsCache = all;
+    } catch { albumsCache = []; }
+    paint();
+  }
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const artist = pick ? (pick.artist || '') : f.artist.value.trim(), album = pick ? pick.name : f.album.value.trim();
+    if (!artist || !album) { msg.textContent = 'Pick an album, or type the artist and album.'; return; }
+    ok.disabled = true; msg.className = 'msg ok'; msg.textContent = 'Moving…';
+    try { await libraryCall('edit', { ids: songs.map(x => x.id), artist, album }); }
+    catch (e) { msg.className = 'msg'; msg.textContent = e.message; ok.disabled = false; return; }
+    albumsCache = null;
+    dlg.close(); toast('Moving. Apollo is updating…');
+    afterRescan(async () => {
+      if (pick) location.hash = '#/album/' + encodeURIComponent(pick.id);
+      else {
+        const r = await api('search3', { query: album, albumCount: 20, artistCount: 0, songCount: 0 });
+        const al = ((r.searchResult3 && r.searchResult3.album) || []).find(a => a.name.toLowerCase() === album.toLowerCase());
+        if (al) location.hash = '#/album/' + encodeURIComponent(al.id); else render();
+      }
+      toast(`Now in ${album} by ${artist}`);
+    });
+  };
+}
 function removeSongs(songs, ctx={}){
   const one = songs.length === 1 ? songs[0] : null, dlg = $('#rmDlg');
   $('#rmTitle').textContent = ctx.album ? 'Remove album' : one ? 'Remove song' : `Remove ${songs.length} songs`;
@@ -1872,6 +1959,7 @@ async function openSongMenu(anchor, songs, ctx={}){
   }
   if (await isAdmin() && !ctx.inQueue && ctx.playlistId == null) {
     html += `<hr>`;
+    html += item('disc', ctx.album ? 'Move album to…' : one ? 'Move to another album…' : `Move ${songs.length} songs to…`, () => moveSongs(songs, ctx));
     html += item('edit', ctx.album ? 'Fix album details…' : one ? 'Fix song details…' : `Fix details of ${songs.length} songs…`, () => editSongs(songs, ctx));
     html += item('trash', ctx.album ? 'Remove album…' : one ? 'Remove song…' : `Remove ${songs.length} songs…`, () => removeSongs(songs, ctx));
   }

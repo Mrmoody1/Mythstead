@@ -233,7 +233,8 @@ def plain(text):
     """For comparing titles: small letters and numbers only, without any '(2009 Remaster)' or '- Remastered' ending."""
     text = re.sub(r"\s[-–]\s.*(remaster|version|mix|edit|live|mono|stereo).*$", "", text, flags=re.I)
     text = re.sub(r"[\(\[][^\)\]]*[\)\]]", " ", text)
-    return re.sub(r"[^a-z0-9]+", " ", text.lower().replace("&", " and ")).strip()
+    text = re.sub(r"['’`]", "", text.lower())                    # don't = dont
+    return re.sub(r"[^a-z0-9]+", " ", text.replace("&", " and ")).strip()
 
 
 def guess_from_name(path):
@@ -267,33 +268,38 @@ def credit(ac):
     return "".join((c.get("name") or (c.get("artist") or {}).get("name", "")) + (c.get("joinphrase") or "") for c in ac or []).strip()
 
 
-def recognise_by_name(path, guess=None):
-    """Look a song up by its file name (or by what you said it is) and its length. Returns (match or None, problem or None)."""
-    artist, title = guess or guess_from_name(path)
-    if len(plain(title)) < 2:
-        return None, None
-    secs = duration(path)
+def mb_recordings(title, artist):
+    """MusicBrainz's recordings called `title` (by `artist`, if given). Returns (data or None, why it failed)."""
     q = f'recording:"{title}"' + (f' AND artist:"{artist}"' if artist else "")
     url = f"{MUSICBRAINZ}/recording?" + urllib.parse.urlencode({"query": q.replace("\\", ""), "fmt": "json", "limit": "50"})
-    data, why = None, ""
+    why = ""
     for attempt in range(3):                                      # it sometimes says "busy, try again"
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=MB_UA), timeout=20) as r:
                 data = json.load(r)
-            break
+            time.sleep(1.1)                                       # MusicBrainz asks for at most one look-up a second
+            return data, ""
         except urllib.error.HTTPError as e:
             why = f"it answered {e.code}"
         except Exception as e:
             why = str(getattr(e, "reason", "") or e)[:80]
-        finally:
-            time.sleep(1.1 + attempt * 2)                         # MusicBrainz asks for at most one look-up a second
-    if data is None:
-        try:
-            with open(os.path.expanduser("~/.mythstead/music-recognise.log"), "a") as log:
-                log.write(f"{time.strftime('%Y-%m-%d %H:%M')}  {os.path.basename(path)}: couldn't reach {MUSICBRAINZ} ({why})\n")
-        except OSError:
-            pass
-        return None, f"couldn't reach the music database ({why}), will try again later"
+        time.sleep(1.1 + attempt * 2)
+    return None, why
+
+
+def note(line):
+    try:
+        with open(os.path.expanduser("~/.mythstead/music-recognise.log"), "a") as log:
+            log.write(f"{time.strftime('%Y-%m-%d %H:%M')}  {line}\n")
+    except OSError:
+        pass
+
+
+AMBIGUOUS = "more than one song has that name, so it's left for you to say which"
+
+
+def choose(data, title, artist, secs, prefer=()):
+    """The best recording in a MusicBrainz answer. Returns (match or None, problem or None, how many were called that)."""
     want = plain(title)
     named, timed = [], []
     for rec in data.get("recordings") or []:
@@ -307,22 +313,25 @@ def recognise_by_name(path, guess=None):
             timed.append((who, rec))                              # the same length too: very likely this recording
     # Prefer matches of the same length; a downloaded file's length can be off, so fall back to the name alone (more strictly)
     cands, need = (timed, 0.7) if timed else (named, 0.8)
-    note = f"{time.strftime('%Y-%m-%d %H:%M')}  {os.path.basename(path)}: looked for {artist or '?'} / {title} ({int(secs)}s): " \
-           f"{len(named)} by name, {len(timed)} also by length"
-    try:
-        with open(os.path.expanduser("~/.mythstead/music-recognise.log"), "a") as log:
-            log.write(note + "\n")
-    except OSError:
-        pass
     if not cands:
-        return None, None
-    # With only a title, use it only when nearly every match is the same artist (one song, not covers of it)
+        return None, None, 0
     counts = {}
     for who, _ in cands:
         counts[plain(who)] = counts.get(plain(who), 0) + 1
-    top = max(counts, key=counts.get)
-    if not artist and (counts[top] / len(cands) < need or (len(counts) > 1 and counts[top] < 2)):
-        return None, "more than one song has that name, so it's left for you to say which"
+    ranked = sorted(counts, key=counts.get, reverse=True)
+    top = ranked[0]
+    if not artist:
+        # With only a title: an artist you already have (in your library, or in this batch) settles it;
+        # otherwise only when one artist clearly owns the song (the original, not the covers of it)
+        mine = [w for w in ranked if w in prefer]
+        if mine:
+            top = mine[0]
+        elif counts[top] / len(cands) < need:
+            second = counts[ranked[1]] if len(ranked) > 1 else 0
+            if not (counts[top] >= 3 and counts[top] >= 2 * second):
+                return None, AMBIGUOUS, len(cands)
+        elif len(counts) > 1 and counts[top] < 2:
+            return None, AMBIGUOUS, len(cands)
     recs = [rec for who, rec in cands if plain(who) == top]
     best = None
     for rec in recs:
@@ -338,7 +347,7 @@ def recognise_by_name(path, guess=None):
             if best is None or (penalty, year) < best[0]:
                 best = ((penalty, year), rec, rel, rg)
     if not best:
-        return None, None
+        return None, None, len(cands)
     _, rec, rel, rg = best
     disc = track = None
     for med in rel.get("media") or []:
@@ -349,7 +358,49 @@ def recognise_by_name(path, guess=None):
     return {"title": rec["title"], "artist": credit(rec.get("artist-credit")),
             "album_artist": credit(rel.get("artist-credit")) or credit(rec.get("artist-credit")),
             "album": rg.get("title") or rel.get("title"), "year": int(year) if year.isdigit() else None,
-            "disc": disc, "discs": None, "track": track, "release_id": rel.get("id")}, None
+            "disc": disc, "discs": None, "track": track, "release_id": rel.get("id")}, None, len(cands)
+
+
+def recognise_by_name(path, guess=None, prefer=(), try_artists=()):
+    """Look a song up by its file name (or by what you said it is) and its length. Returns (match or None, problem or None).
+    prefer: artists you already have (plain names), to settle a title several artists have recorded.
+    try_artists: artists in this same batch, to look the title up with each of them."""
+    artist, title = guess or guess_from_name(path)
+    if len(plain(title)) < 2:
+        return None, None
+    secs = duration(path)
+    data, why = mb_recordings(title, artist)
+    if data is None:
+        note(f"{os.path.basename(path)}: couldn't reach {MUSICBRAINZ} ({why})")
+        return None, f"couldn't reach the music database ({why}), will try again later"
+    m, problem, n = choose(data, title, artist, secs, prefer)
+    note(f"{os.path.basename(path)}: looked for {artist or '?'} / {title} ({int(secs)}s): {n} found{', ' + problem if problem else ''}")
+    if m or artist or guess:
+        return m, problem
+    # Only a title: songs downloaded together are usually by the same artist, so try theirs
+    for who in list(dict.fromkeys(try_artists))[:4]:
+        data, _ = mb_recordings(title, who)
+        if data:
+            m2, _, _ = choose(data, title, who, secs)
+            if m2:
+                note(f"{os.path.basename(path)}: {title} by {who}, like the others in this batch")
+                return m2, None
+    if n:
+        return None, problem                                      # a real song's name, just by several artists
+    # Nothing's called that: the artist's name is probably in it too ('fleetwood-mac-the-chain'), so try splitting it
+    words = title.split()
+    splits = [(" ".join(words[:i]), " ".join(words[i:])) for i in range(1, min(5, len(words)))]
+    splits += [(" ".join(words[-i:]), " ".join(words[:-i])) for i in range(1, min(4, len(words)))]
+    for who, what in splits:
+        if len(plain(what)) < 2 or len(plain(who)) < 2:
+            continue
+        data, _ = mb_recordings(what, who)
+        if data:
+            m2, p2, _ = choose(data, what, who, secs)
+            if m2:
+                note(f"{os.path.basename(path)}: worked out as {what} by {who}")
+                return m2, None
+    return None, None
 
 
 def write_tags(path, m, workdir):
@@ -722,6 +773,20 @@ def main():
 
     moved, left, albums, cover_moves, releases, recognised, dupes = [], [], {}, {}, {}, 0, []
     key = acoustid_key() if shutil.which("fpcalc") else ""
+    # artists you already have: a song title several artists have recorded goes to the one in your library
+    have = set()
+    if os.path.isdir(music):
+        have = {plain(d) for d in os.listdir(music) if not d.startswith(".") and os.path.isdir(os.path.join(music, d))}
+    plan, pending, batch = [], [], []
+
+    def found(src, rel, m):
+        nonlocal recognised
+        if not a.dry_run and not write_tags(src, m, os.path.join(inbox, ".tagging")):
+            left.append(f"{rel}: recognised as {m['title']} by {m['artist']}, but couldn't write that into the file"); return
+        recognised += 1
+        batch.extend([m["album_artist"], m["artist"]])
+        plan.append((src, rel, (safe(m["album_artist"]), safe(m["album"]), m.get("disc"), m.get("discs"), m.get("track"), safe(m["title"])), m["release_id"]))
+
     for src in sorted(songs):
         rel = os.path.relpath(src, inbox)
         if re.search(r"(?i)audio ?books?", rel) or re.search(r"(?i)audio ?books?|spoken|speech", tags(src).get("genre", "")):
@@ -729,19 +794,32 @@ def main():
         if not settled(src):
             left.append(f"{rel}: still copying, will try again shortly"); continue
         info = identify(src, inbox)
-        release_id = named[1] if os.path.realpath(src) == named[0] else None
-        if not info:
-            m, problem = recognise(src, key) if key else (None, None)
-            if not m:                                             # by sound didn't work (or isn't available): try its name
-                m, by_name = recognise_by_name(src)
-                problem = by_name or problem
-            if not m:
-                left.append(f"{rel}: {problem or UNKNOWN}"); continue
-            if not a.dry_run and not write_tags(src, m, os.path.join(inbox, ".tagging")):
-                left.append(f"{rel}: recognised as {m['title']} by {m['artist']}, but couldn't write that into the file"); continue
-            recognised += 1
-            release_id = m["release_id"]
-            info = (safe(m["album_artist"]), safe(m["album"]), m.get("disc"), m.get("discs"), m.get("track"), safe(m["title"]))
+        if info:
+            plan.append((src, rel, info, named[1] if os.path.realpath(src) == named[0] else None))
+            if info[0]:
+                batch.append(info[0])
+            continue
+        m, problem = recognise(src, key) if key else (None, None)
+        if not m:                                                 # by sound didn't work (or isn't available): try its name
+            m, by_name = recognise_by_name(src, prefer=have)
+            problem = by_name or problem
+        if m:
+            found(src, rel, m)
+        else:
+            pending.append((src, rel, problem))
+    # songs downloaded together are usually by the same artists: look the rest up with theirs
+    others = [x for x in dict.fromkeys(batch) if x and plain(x) not in ("various artists", "unknown")]
+    for src, rel, problem in pending:
+        m = None
+        if others and not (problem or "").startswith("couldn't reach"):
+            m, again = recognise_by_name(src, prefer=have | {plain(x) for x in others}, try_artists=others)
+            problem = again or problem
+        if m:
+            found(src, rel, m)
+        else:
+            left.append(f"{rel}: {problem or UNKNOWN}")
+
+    for src, rel, info, release_id in plan:
         dst = destination(music, info, os.path.splitext(src)[1])
         if os.path.exists(dst):
             if same_file(src, dst):                               # a second copy of a song you have: tidy it away

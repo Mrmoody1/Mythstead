@@ -145,6 +145,52 @@ def saved_key():
         return ""
 
 
+def plain(text):
+    text = re.sub(r"['’`]", "", text.lower().replace("&", " and "))
+    text = re.sub(r"^(the|a|an) ", "", re.sub(r"[^a-z0-9]+", " ", text).strip())
+    return text
+
+
+TRAILERS = re.compile(r"(?i)\b(official )?(trailer|teaser|clip|featurette|behind the scenes)\b")
+
+
+def look_up_film(name, key):
+    """A film named like this, looked up in Jellyfin's film database (TheMovieDb): ('movie', title, year) or None.
+    Only when the name matches the film's own name, so 'Dune' finds Dune and never a film that merely mentions it."""
+    want = plain(name)
+    if len(want) < 2 or not key:
+        return None
+    body = json.dumps({"SearchInfo": {"Name": name}, "IncludeDisabledProviders": True}).encode()
+    req = urllib.request.Request(JELLYFIN + "/Items/RemoteSearch/Movie", data=body, method="POST",
+                                 headers={"Content-Type": "application/json",
+                                          "Authorization": f'MediaBrowser Client="Inbox", Device="PC", DeviceId="inbox", Version="1", Token="{key}"'})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            found = json.load(r) or []
+    except Exception:
+        return None
+    for f in found:                                               # the database lists the best-known film first
+        title, year = (f.get("Name") or "").strip(), f.get("ProductionYear")
+        if year and plain(title) == want:
+            return ("movie", re.sub(r'[<>:"/\\|?*]', "", title).strip(), int(year))
+    return None
+
+
+def guess_film(path, inbox, key):
+    """No year in the name: try the name (then its folder's) as a film's title."""
+    stem = os.path.splitext(os.path.basename(path))[0]
+    names = [] if GENERIC.match(stem) else [stem]
+    if os.path.dirname(path) != inbox:
+        names.append(os.path.basename(os.path.dirname(path)))
+    for n in names:
+        if TRAILERS.search(n):
+            return None
+        hit = look_up_film(clean(n), key)
+        if hit:
+            return hit
+    return None
+
+
 def refresh_library():
     """Ask Jellyfin to look for new files. True if it agreed."""
     key = saved_key()
@@ -205,11 +251,12 @@ def main():
                     continue                                     # release samples: skip quietly
                 videos.append(p)
 
+    key = saved_key()
     for src in sorted(videos):
         rel = os.path.relpath(src, inbox)
         if not settled(src):
             left.append(f"{rel}: still copying, will try again shortly"); continue
-        info = identify(src, inbox)
+        info = identify(src, inbox) or guess_film(src, inbox, key)
         if not info:
             left.append(f"{rel}: couldn't tell which film or show this is from its name. Say what it is, or name it like 'Film Name (2014).mkv' or 'Show Name S01E02.mkv'")
             continue
