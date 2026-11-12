@@ -118,7 +118,7 @@ if has apollo; then
   MD=$(grep -E '^MEDIA_DIR=' "$SETTINGS" | tail -1 | cut -d= -f2- | tr -d '"'); MD=${MD:-/srv/media}
   if [ -d "$MD/music" ]; then
     say "Checking your albums are in one piece"
-    timeout 1800 python3 "$DEST/apps/apollo/tidy-music.py" --media "$MD" --albums 2>&1 | tee -a "$LOG" | sed 's/^/  /'
+    timeout 600 python3 -u "$DEST/apps/apollo/tidy-music.py" --media "$MD" --albums </dev/null 2>&1 | tee -a "$LOG" | sed 's/^/  /'
   fi
 fi
 

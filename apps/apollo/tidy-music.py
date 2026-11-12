@@ -449,7 +449,7 @@ def write_tags(path, m, workdir):
     if m.get("track"): meta["track"] = str(m["track"])
     if m.get("disc"): meta["disc"] = f'{m["disc"]}/{m["discs"]}' if m.get("discs") else str(m["disc"])
     if m.get("year"): meta["date"] = str(m["year"])
-    cmd = ["ffmpeg", "-v", "error", "-y", "-i", path, "-map", "0", "-c", "copy", "-map_metadata", "0"]
+    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", path, "-map", "0", "-c", "copy", "-map_metadata", "0"]
     for k, v in meta.items():
         cmd += ["-metadata", f"{k}={v}"]
     if ext == ".mp3":
@@ -493,7 +493,7 @@ def retag(path, sets, removes, workdir):
     ext = os.path.splitext(path)[1].lower()
     os.makedirs(workdir, exist_ok=True)
     tmp = os.path.join(workdir, f"retag-{os.getpid()}{ext}")
-    cmd = ["ffmpeg", "-v", "error", "-y", "-i", path, "-map", "0", "-c", "copy", "-map_metadata", "0"]
+    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", path, "-map", "0", "-c", "copy", "-map_metadata", "0"]
     for k, v in sets.items():
         cmd += ["-metadata", f"{k}={v}"]
     for k in removes:
@@ -565,6 +565,8 @@ def tidy_albums(music, quiet=False):
         for al in sorted(os.listdir(d)):
             f = os.path.join(d, al)
             if os.path.isdir(f):
+                if not quiet:
+                    print(f"  … {ar} · {al}", flush=True)
                 n = same_album(f, os.path.join(music, ".tagging"))
                 if n:
                     total += n; albums += 1
