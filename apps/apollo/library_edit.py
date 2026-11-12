@@ -78,9 +78,24 @@ def locate(song, music):
                     pass
     if len(hits) == 1:
         return hits[0]
+    want = tidy.plain(song.get("title", ""))
     if len(hits) > 1:                                            # two files the same size: the one with its title in the name
-        want = tidy.plain(song.get("title", ""))
         named = [h for h in hits if want and want in tidy.plain(os.path.basename(h))]
+        if len(named) == 1:
+            return named[0]
+    # its details were just changed (so its size has too, and Apollo hasn't caught up): find it by its name and album
+    if want:
+        bare = lambda f: tidy.plain(re.sub(r"^\s*(\d+-)?\d{1,3}[ .-]+", "", os.path.splitext(f)[0]))
+        named = []
+        for root, dirs, files in os.walk(music):
+            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            for f in files:
+                if os.path.splitext(f)[1].lower() == ext and bare(f) == want:
+                    named.append(os.path.join(root, f))
+        if len(named) > 1:
+            al, ar = tidy.plain(song.get("album", "")), tidy.plain(song.get("artist", ""))
+            named = [h for h in named if al and al in tidy.plain(os.path.basename(os.path.dirname(h)))] or \
+                    [h for h in named if ar and ar in tidy.plain(os.path.dirname(h))] or named
         if len(named) == 1:
             return named[0]
     raise Refused(f"Couldn't find the file for “{song.get('title', 'this song')}” in {music}.", 404)
