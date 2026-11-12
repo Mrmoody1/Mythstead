@@ -56,7 +56,13 @@ if sudo test -f "$OLD/docker-compose.yml" && sudo grep -q paperless-ngx "$OLD/do
     # empty the export folder, but keep the folder itself: Paperless is using it (it's mounted inside it)
     sudo mkdir -p "$OLD/export" && sudo find "$OLD/export" -mindepth 1 -delete
     sudo chmod 777 "$OLD/export"
-    echo "  Copying everything out of Paperless (a few seconds per hundred documents)…"
+    # Paperless must see that folder from inside (an earlier version replaced it while Paperless was running): restart it if not
+    if ! pl test -d /usr/src/paperless/export -a -w /usr/src/paperless/export >/dev/null 2>&1; then
+      echo "  Restarting Paperless so it can see its export folder…"
+      (cd "$OLD" && sudo docker compose up -d --force-recreate webserver >/dev/null 2>&1)
+      for _ in $(seq 1 60); do pl test -d /usr/src/paperless/export >/dev/null 2>&1 && curl -s -m 2 -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 3; done
+    fi
+    echo "  Copying everything out of Paperless (a few seconds per hundred documents, so a few minutes for a lot)…"
     LOGX=$(mktemp)
     if ! { pl document_exporter ../export --no-progress-bar >"$LOGX" 2>&1 || pl document_exporter ../export >>"$LOGX" 2>&1; } \
        || ! sudo test -f "$OLD/export/manifest.json"; then
@@ -67,7 +73,8 @@ if sudo test -f "$OLD/docker-compose.yml" && sudo grep -q paperless-ngx "$OLD/do
     fi
     rm -f "$LOGX"
     sudo chown -R "$(id -u):$(id -g)" "$OLD/export"
-    if ! MEDIA_DIR="$MEDIA_DIR" python3 "$APP/server.py" --import-paperless "$OLD/export"; then
+    echo "  Bringing them into Athena (about a second each: for thousands, this is a good time for a cup of tea)…"
+    if ! MEDIA_DIR="$MEDIA_DIR" python3 -u "$APP/server.py" --import-paperless "$OLD/export"; then
       echo "⚠ Some documents couldn't be brought across (listed above). Paperless has been left running, so nothing is lost."
       echo "  Run  mythstead add athena  again to try once more."
       exit 1

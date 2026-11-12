@@ -1117,6 +1117,8 @@ def import_paperless(export):
             notes.setdefault(f.get("document"), []).append(f["note"])
     docs = list(by.get("documents.document", {}).values())
     added = same = failed = 0
+    missed = []
+    t0 = time.time()
     print(f"{len(docs)} documents to bring across", flush=True)
     for i, o in enumerate(docs, 1):
         f = o.get("fields") or {}
@@ -1124,7 +1126,7 @@ def import_paperless(export):
         orig = o.get("__exported_file_name__")
         src = os.path.join(export, arch) if arch and os.path.exists(os.path.join(export, arch)) else os.path.join(export, orig or "")
         if not os.path.isfile(src):
-            failed += 1; print(f"  ✗ {f.get('title')}: its file wasn't in the export", flush=True); continue
+            failed += 1; missed.append(f"{f.get('title')}: its file wasn't in the export"); print(f"  ✗ {missed[-1]}", flush=True); continue
         created = str(f.get("created") or "")[:10]
         try:
             when = dt.datetime.fromisoformat(str(f.get("added")).replace("Z", "+00:00")).timestamp()
@@ -1148,11 +1150,20 @@ def import_paperless(export):
                     index(c, doc_id, dict(c.execute("SELECT * FROM docs WHERE id=?", (doc_id,)).fetchone()))
         else:
             failed += 1
+            missed.append(f"{f.get('title')} ({orig or src}): {msg}")
             print(f"  ✗ {msg}", flush=True)
-        if i % 25 == 0:
-            print(f"  … {i} of {len(docs)}", flush=True)
+        if i % 50 == 0 and i < len(docs):
+            left = (time.time() - t0) / i * (len(docs) - i)
+            print(f"  … {i} of {len(docs)}, about {max(1, round(left / 60))} min to go", flush=True)
     print(f"Brought across {added}" + (f", {same} already here" if same else "") + (f", {failed} couldn't be" if failed else ""), flush=True)
-    return failed == 0
+    if missed:
+        note_file = os.path.join(DATA, "not-brought-across.txt")
+        with open(note_file, "w") as fh:
+            fh.write("These couldn't be brought across from Paperless. Their files are kept in /opt/athena/paperless-files\n"
+                     "(and in /opt/athena/export): add them to Athena by hand if you need them.\n\n" + "\n".join(missed) + "\n")
+        print(f"  The ones that couldn't be are listed in {note_file}", flush=True)
+    # a handful that won't read (a damaged file, say) shouldn't hold everything else back: their files are kept
+    return failed <= max(3, len(docs) // 100)
 
 
 def backup_copy():
