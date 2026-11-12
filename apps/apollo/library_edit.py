@@ -181,6 +181,12 @@ def edit(cred, ids, title=None, artist=None, album=None, year=None):
                         break
             tidy_folders(old, music)
         done.append(f"edited  {os.path.relpath(src, music)}  ->  {os.path.relpath(dst, music)}")
+    # songs moved into an album you have take on its details (year, release), so Apollo shows one album, not two
+    landed = {}
+    for _, dst, _ in plan:
+        landed.setdefault(os.path.dirname(dst), set()).add(dst)
+    for folder, new in landed.items():
+        tidy.same_album(folder, work, only=new)
     try:
         os.rmdir(work)
     except OSError:

@@ -268,9 +268,15 @@ def credit(ac):
     return "".join((c.get("name") or (c.get("artist") or {}).get("name", "")) + (c.get("joinphrase") or "") for c in ac or []).strip()
 
 
-def mb_recordings(title, artist):
-    """MusicBrainz's recordings called `title` (by `artist`, if given). Returns (data or None, why it failed)."""
-    q = f'recording:"{title}"' + (f' AND artist:"{artist}"' if artist else "")
+def mb_recordings(title, artist, fuzzy=False):
+    """MusicBrainz's recordings called `title` (by `artist`, if given). Returns (data or None, why it failed).
+    fuzzy: near matches of each word, so 'dont stop' finds "Don't Stop"."""
+    if fuzzy:
+        words = re.findall(r"[A-Za-z0-9]+", title)
+        q = "recording:(" + " AND ".join(w + ("~" if len(w) > 3 else "") for w in words) + ")" if words else f'recording:"{title}"'
+    else:
+        q = f'recording:"{title}"'
+    q += (f' AND artist:"{artist}"' if artist else "")
     url = f"{MUSICBRAINZ}/recording?" + urllib.parse.urlencode({"query": q.replace("\\", ""), "fmt": "json", "limit": "50"})
     why = ""
     for attempt in range(3):                                      # it sometimes says "busy, try again"
@@ -293,6 +299,24 @@ def note(line):
             log.write(f"{time.strftime('%Y-%m-%d %H:%M')}  {line}\n")
     except OSError:
         pass
+
+
+LIBRARY_ALBUMS = set()        # "artist/album" (plain) of the albums you have, filled in when the inbox is tidied
+
+
+def library_albums(music):
+    out = set()
+    try:
+        for ar in os.listdir(music):
+            d = os.path.join(music, ar)
+            if os.path.isdir(d) and not ar.startswith("."):
+                for al in os.listdir(d):
+                    if os.path.isdir(os.path.join(d, al)):
+                        name = re.sub(r" [(]\d{4}[)]$", "", al)
+                        out.add(plain(ar) + "/" + plain(name))
+    except OSError:
+        pass
+    return out
 
 
 AMBIGUOUS = "more than one song has that name, so it's left for you to say which"
@@ -343,6 +367,11 @@ def choose(data, title, artist, secs, prefer=()):
                        3 if {"live", "compilation", "remix", "soundtrack", "dj-mix"} & extra else 2)
             if (rel.get("status") or "Official") != "Official":
                 penalty += 4
+            by = plain(credit(rel.get("artist-credit")))
+            if by and by != plain(credit(rec.get("artist-credit"))) and by != "various artists":
+                penalty += 5                                      # someone else's album with it on ("... Plays Rumours")
+            if f"{by}/{plain(rg.get('title') or rel.get('title') or '')}" in LIBRARY_ALBUMS:
+                penalty -= 1                                      # an album you already have: put it with the others
             year = int((rel.get("date") or "9999")[:4] or 9999)
             if best is None or (penalty, year) < best[0]:
                 best = ((penalty, year), rec, rel, rg)
@@ -361,6 +390,19 @@ def choose(data, title, artist, secs, prefer=()):
             "disc": disc, "discs": None, "track": track, "release_id": rel.get("id")}, None, len(cands)
 
 
+def find(title, artist, secs, prefer=()):
+    """Look a title up (exactly, then nearly). Returns (match, problem, how many, None) or (None, None, 0, why it failed)."""
+    data, why = mb_recordings(title, artist)
+    if data is None:
+        return None, None, 0, why
+    m, problem, n = choose(data, title, artist, secs, prefer)
+    if n == 0:
+        data, _ = mb_recordings(title, artist, fuzzy=True)
+        if data:
+            m, problem, n = choose(data, title, artist, secs, prefer)
+    return m, problem, n, None
+
+
 def recognise_by_name(path, guess=None, prefer=(), try_artists=()):
     """Look a song up by its file name (or by what you said it is) and its length. Returns (match or None, problem or None).
     prefer: artists you already have (plain names), to settle a title several artists have recorded.
@@ -369,22 +411,19 @@ def recognise_by_name(path, guess=None, prefer=(), try_artists=()):
     if len(plain(title)) < 2:
         return None, None
     secs = duration(path)
-    data, why = mb_recordings(title, artist)
-    if data is None:
+    m, problem, n, why = find(title, artist, secs, prefer)
+    if why is not None:
         note(f"{os.path.basename(path)}: couldn't reach {MUSICBRAINZ} ({why})")
         return None, f"couldn't reach the music database ({why}), will try again later"
-    m, problem, n = choose(data, title, artist, secs, prefer)
     note(f"{os.path.basename(path)}: looked for {artist or '?'} / {title} ({int(secs)}s): {n} found{', ' + problem if problem else ''}")
     if m or artist or guess:
         return m, problem
     # Only a title: songs downloaded together are usually by the same artist, so try theirs
     for who in list(dict.fromkeys(try_artists))[:4]:
-        data, _ = mb_recordings(title, who)
-        if data:
-            m2, _, _ = choose(data, title, who, secs)
-            if m2:
-                note(f"{os.path.basename(path)}: {title} by {who}, like the others in this batch")
-                return m2, None
+        m2, _, _, _ = find(title, who, secs)
+        if m2:
+            note(f"{os.path.basename(path)}: {title} by {who}, like the others in this batch")
+            return m2, None
     if n:
         return None, problem                                      # a real song's name, just by several artists
     # Nothing's called that: the artist's name is probably in it too ('fleetwood-mac-the-chain'), so try splitting it
@@ -394,12 +433,10 @@ def recognise_by_name(path, guess=None, prefer=(), try_artists=()):
     for who, what in splits:
         if len(plain(what)) < 2 or len(plain(who)) < 2:
             continue
-        data, _ = mb_recordings(what, who)
-        if data:
-            m2, p2, _ = choose(data, what, who, secs)
-            if m2:
-                note(f"{os.path.basename(path)}: worked out as {what} by {who}")
-                return m2, None
+        m2, _, _, _ = find(what, who, secs)
+        if m2:
+            note(f"{os.path.basename(path)}: worked out as {what} by {who}")
+            return m2, None
     return None, None
 
 
@@ -429,6 +466,113 @@ def write_tags(path, m, workdir):
         try: os.remove(tmp)
         except OSError: pass
         return False
+
+
+# The details that make songs one album in Apollo (Navidrome tells albums apart by these, so they must match)
+ALBUM_KEY = re.compile(r"(?i)^(album|album_artist|album ?artist|albumartist|date|year|original ?date|originalyear|release ?date|"
+                       r"tdor|tory|release ?type|release ?status|barcode|label|catalog ?number|compilation|"
+                       r"musicbrainz[ _]?(album|release[ _]?group)[ _]?(id|artist ?id|type|status|release ?country)|"
+                       r"musicbrainz[ _]album[ _]artist[ _]id|musicbrainz_albumartistid|musicbrainz_albumid|musicbrainz_releasegroupid)$")
+
+
+def raw_tags(path):
+    try:
+        out = subprocess.run(["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", path],
+                             capture_output=True, text=True, timeout=30).stdout
+        return json.loads(out or "{}").get("format", {}).get("tags", {}) or {}
+    except Exception:
+        return {}
+
+
+def album_part(t):
+    return {k: v for k, v in t.items() if ALBUM_KEY.match(k.strip())}
+
+
+def retag(path, sets, removes, workdir):
+    """Set and remove tags in a song file (copy, then swap in)."""
+    ext = os.path.splitext(path)[1].lower()
+    os.makedirs(workdir, exist_ok=True)
+    tmp = os.path.join(workdir, f"retag-{os.getpid()}{ext}")
+    cmd = ["ffmpeg", "-v", "error", "-y", "-i", path, "-map", "0", "-c", "copy", "-map_metadata", "0"]
+    for k, v in sets.items():
+        cmd += ["-metadata", f"{k}={v}"]
+    for k in removes:
+        cmd += ["-metadata", f"{k}="]
+    if ext == ".mp3":
+        cmd += ["-id3v2_version", "3"]
+    try:
+        r = subprocess.run(cmd + [tmp], capture_output=True, text=True, timeout=300)
+        if r.returncode != 0 or not os.path.getsize(tmp):
+            raise RuntimeError(r.stderr[-200:])
+        os.replace(tmp, path)                                     # a new time on it, so Apollo reads it again
+        return True
+    except Exception:
+        try: os.remove(tmp)
+        except OSError: pass
+        return False
+
+
+def songs_in(folder):
+    try:
+        return sorted(os.path.join(folder, f) for f in os.listdir(folder) if os.path.splitext(f)[1].lower() in AUDIO)
+    except OSError:
+        return []
+
+
+def same_album(folder, workdir, only=None):
+    """Give the songs in one album folder the same album details (name, artist, year, release ids), taken from
+    the version most of them already have. Returns how many songs changed. only: just these songs."""
+    songs = songs_in(folder)
+    if len(songs) < 2:
+        return 0
+    parts = {p: album_part(raw_tags(p)) for p in songs}
+    key = lambda t: tuple(sorted((k.lower().replace(" ", "").replace("_", ""), v) for k, v in t.items()))
+    counts = {}
+    for p in songs:
+        if only and p in only:
+            continue                                              # the newcomers follow the album, not the other way
+        counts[key(parts[p])] = counts.get(key(parts[p]), 0) + 1
+    if not counts:                                                # all of them are new here: they agree among themselves
+        only = None
+        for p in songs:
+            counts[key(parts[p])] = counts.get(key(parts[p]), 0) + 1
+    ref_key = max(counts, key=counts.get)
+    ref = next(parts[p] for p in songs if key(parts[p]) == ref_key and not (only and p in only))
+    ref_norm = {k.lower().replace(" ", "").replace("_", ""): k for k in ref}
+    changed = 0
+    for p in songs:
+        if (only and p not in only) or key(parts[p]) == ref_key:
+            continue
+        mine = parts[p]
+        removes = [k for k in mine if k.lower().replace(" ", "").replace("_", "") not in ref_norm]
+        sets = {k: v for k, v in ref.items()}
+        for k in list(mine):                                      # same tag under another spelling: replace, don't double
+            n = k.lower().replace(" ", "").replace("_", "")
+            if n in ref_norm and ref_norm[n] != k:
+                removes.append(k)
+        if retag(p, sets, removes, workdir):
+            changed += 1
+    return changed
+
+
+def tidy_albums(music, quiet=False):
+    """Every album folder in the library: one album in Apollo, not several with the same name."""
+    total, albums = 0, 0
+    for ar in sorted(os.listdir(music)):
+        d = os.path.join(music, ar)
+        if not os.path.isdir(d) or ar.startswith("."):
+            continue
+        for al in sorted(os.listdir(d)):
+            f = os.path.join(d, al)
+            if os.path.isdir(f):
+                n = same_album(f, os.path.join(music, ".tagging"))
+                if n:
+                    total += n; albums += 1
+                    if not quiet:
+                        print(f"✓ {ar} · {al}: {n} song{'s' if n != 1 else ''} joined the rest of the album")
+    try: os.rmdir(os.path.join(music, ".tagging"))
+    except OSError: pass
+    return total, albums
 
 
 def fetch_cover(release_id, folder):
@@ -720,6 +864,7 @@ def main():
     ap.add_argument("--name", metavar="SONG", help="a song in the inbox you've said what it is (with --artist and --title)")
     ap.add_argument("--artist", default="")
     ap.add_argument("--title", default="")
+    ap.add_argument("--albums", action="store_true", help="make each album folder one album in Apollo (same album details)")
     ap.add_argument("--fix", nargs="+", metavar="SONG", help="recognise songs already in the library again and move them if wrong")
     a = ap.parse_args()
     if a.connect:
@@ -729,6 +874,13 @@ def main():
     media = a.media.rstrip("/")
     inbox = os.path.join(media, "inbox")
     music = (a.music or os.path.join(media, "music")).rstrip("/")
+    if a.albums:
+        if not os.path.isdir(music):
+            print(f"No music folder at {music}."); return 1
+        n, al = tidy_albums(music, a.quiet)
+        if n or not a.quiet:
+            print(f"{n} song{'s' if n != 1 else ''} in {al} album{'s' if al != 1 else ''} put together." if n else "Every album is already in one piece.")
+        return 0
     if a.lyrics:
         if not os.path.isdir(music):
             print(f"No music folder at {music}."); return 1
@@ -778,6 +930,7 @@ def main():
     if os.path.isdir(music):
         have = {plain(d) for d in os.listdir(music) if not d.startswith(".") and os.path.isdir(os.path.join(music, d))}
     plan, pending, batch = [], [], []
+    LIBRARY_ALBUMS.update(library_albums(music))
 
     def found(src, rel, m):
         nonlocal recognised
@@ -850,6 +1003,11 @@ def main():
                 pass
         for folder, release_id in releases.items():               # album covers for recognised songs
             fetch_cover(release_id, folder)
+        joined = {}
+        for _, dst in moved:
+            joined.setdefault(os.path.dirname(dst), set()).add(dst)
+        for folder, new in joined.items():                        # songs added to an album you have: one album, not two
+            same_album(folder, os.path.join(music, ".tagging"), only=new)
         for root, dirs, files in os.walk(inbox, topdown=False):  # tidy away folders that are now empty
             if root not in (inbox, os.path.join(inbox, "documents")) and not os.listdir(root):
                 try: os.rmdir(root)
@@ -868,7 +1026,7 @@ def main():
     if not a.dry_run and os.path.isdir(music):
         missing_covers(music, a.quiet)                            # albums with no cover: find one
         missing_lyrics(music, a.quiet)                            # songs with no lyrics: find them
-    if not moved and not left and not a.quiet:
+    if not moved and not left and not dupes and not a.quiet:
         print("No music in the inbox.")
     if moved and not a.dry_run:
         stamp = time.strftime("%Y-%m-%d %H:%M")

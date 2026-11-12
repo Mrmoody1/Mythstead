@@ -113,6 +113,15 @@ if has apollo || has phantasos; then
     || warn "Voice control didn't finish. Everything else is updated; run the update again later to try once more."
 fi
 
+# ---------- 5b. music: each album folder is one album in Apollo (songs added at different times can disagree) ----------
+if has apollo; then
+  MD=$(grep -E '^MEDIA_DIR=' "$SETTINGS" | tail -1 | cut -d= -f2- | tr -d '"'); MD=${MD:-/srv/media}
+  if [ -d "$MD/music" ]; then
+    say "Checking your albums are in one piece"
+    timeout 1800 python3 "$DEST/apps/apollo/tidy-music.py" --media "$MD" --albums 2>&1 | tee -a "$LOG" | sed 's/^/  /'
+  fi
+fi
+
 # ---------- 6. Clio's own app, on top of Audiobookshelf (when Clio is installed) ----------
 if has clio || [ -d /opt/clio ]; then
   if unit clio; then say "Updating Clio (books)"; else say "Adding Clio's own app (books, in the same style as Apollo and Phantasos)"; fi
