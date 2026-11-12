@@ -5,6 +5,7 @@
 /* ================= little helpers ================= */
 const P = (d, extra='') => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;
 const ICONS = {
+  pound: P('<circle cx="12" cy="12" r="9"/><path d="M14.8 9a3 3 0 0 0-2.8-1.6c-1.7 0-3 1-3 2.3 0 3.1 6 1.6 6 4.6 0 1.3-1.3 2.3-3 2.3a3.2 3.2 0 0 1-3-1.8M12 6v1.4M12 16.6V18"/>'),
   logo: P('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>', 'width="22" height="22"'),
   home: P('<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'),
   docs: P('<path d="M8 3h8l4 4v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M15 3v5h5"/><path d="M3 7v12a2 2 0 0 0 2 2"/>'),
@@ -115,6 +116,7 @@ function dueCard(d){
   </div>`;
 }
 const hermesUrl = () => { const h = me && me.hermes; if (!h) return null; return location.hostname.endsWith('.ts.net') ? `https://${location.hostname}:${h.ts}` : `http://${location.hostname}:${h.port}`; };
+const chrysosUrl = () => { const c = me && me.chrysos; if (!c) return null; return location.hostname.endsWith('.ts.net') ? `https://${location.hostname}:${c.ts}` : `http://${location.hostname}:${c.port}`; };
 const inDrive = (path) => { const parts = ('Letters & bills/' + path).split('/'); const name = parts.pop(); return `${hermesUrl()}/#/files/${parts.map(encodeURIComponent).join('/')}?open=${encodeURIComponent(name)}`; };
 const here = () => new URLSearchParams((location.hash.split('?')[1]) || '');
 const currentFolder = () => location.hash.startsWith('#/all') ? here().get('folder') || '' : '';
@@ -190,6 +192,7 @@ const routes = {
           <a class="ghost" href="/api/docs/${d.id}/file?download=1">${icon('dl')}Download</a>
           ${d.original ? `<a class="ghost" href="/api/docs/${d.id}/original">${icon('dl')}As added</a>` : ''}
           <button class="ghost" id="reread" type="button">${icon('refresh')}Read again</button>
+          ${chrysosUrl() && (d.amount || /bill|council tax|receipt|payslip/i.test(d.kind)) ? `<a class="ghost" href="${esc(chrysosUrl() + (d.due && !d.paid ? '/#/bills' : '/#/payments?month=all&q=' + encodeURIComponent(d.sender || '')))}" target="_blank" rel="noopener" title="Chrysos, your budget: bills here are ticked off when the payment comes in">${icon('pound')}${d.due && !d.paid ? 'In your bills' : 'Payments to ' + esc(d.sender || 'them')}</a>` : ''}
           ${hermesUrl() && me.admin ? `<a class="ghost" href="${esc(inDrive(d.path))}" target="_blank" rel="noopener" title="Hermes shows Athena's letters in Letters &amp; bills: copy this one into any of your folders there">${icon('folderIn')}Open in your Drive</a>` : ''}
           ${owner ? `<button class="ghost rm" id="del" type="button">${icon('trash')}Delete</button>` : ''}
         </div>

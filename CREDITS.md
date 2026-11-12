@@ -10,7 +10,6 @@ The heavy lifting is done by these excellent free and open-source projects. **Th
 | [Jellyfin](https://jellyfin.org) | The film server behind Phantasos | GPL-2.0 | repo.jellyfin.org |
 | [Vaultwarden](https://github.com/dani-garcia/vaultwarden) | The password server behind Cerberus (works with the Bitwarden apps) | AGPL-3.0 | Docker Hub: vaultwarden/server |
 | [Ghostfolio](https://ghostfol.io) | Investments, in Chrysos | AGPL-3.0 | Docker Hub: ghostfolio/ghostfolio |
-| [Actual Budget](https://actualbudget.org) | Budgeting, in Chrysos | MIT | Docker Hub: actualbudget/actual-server |
 | [PostgreSQL](https://www.postgresql.org) and [Redis](https://redis.io) | Databases used by Ghostfolio | PostgreSQL / see project | Docker Hub official images |
 | [ntfy](https://ntfy.sh) | Phone alerts | Apache-2.0 / GPL-2.0 | Docker Hub: binwiederhier/ntfy |
 | [restic](https://restic.net) | Encrypted backups | BSD-2-Clause | github.com/restic/restic |

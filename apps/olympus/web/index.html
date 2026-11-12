@@ -876,6 +876,10 @@ a.mini{display:inline-flex;align-items:center;text-decoration:none}
 .pfix .t{flex:1;min-width:220px}.pfix .t small{display:block;color:var(--soft);margin-top:3px;line-height:1.5}
 .pfix .go{border-color:var(--accent);color:var(--text)}
 body.on-windows .linux-only{display:none !important}
+.glance{display:flex;flex-direction:column;gap:4px;margin:2px 4px 8px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,#e0b35f 10%,var(--raised));border:1px solid color-mix(in srgb,#e0b35f 35%,transparent);text-decoration:none;color:var(--text)}
+.glance .gl{font-size:13px}.glance .gl b{font-size:18px;color:#e0b35f}.glance .gl b.over{color:#f0a49c}
+.glance small{font-size:11px;color:var(--muted)}
+.glance .due{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--soft);margin-top:4px}
 </style>
 </head>
 <body>
@@ -985,7 +989,8 @@ body.on-windows .linux-only{display:none !important}
         <button class="ex" id="x-chrysos" aria-expanded="false" aria-controls="moneyMenu"><span class="dot"></span><span class="ic" data-icon="coins"></span><span class="nm">Chrysos</span></button>
         <div class="flyout hidden" id="moneyMenu">
           <h4>Chrysos · your money</h4>
-          <a class="fo" id="t-budget" target="_blank" rel="noopener"><span class="ic" data-icon="wallet"></span><span class="tx">Budget<small class="st">Monthly budget &amp; spending</small></span><span class="dot"></span></a>
+          <a class="glance hidden" id="chGlance" target="_blank" rel="noopener"></a>
+          <a class="fo" id="t-budget" target="_blank" rel="noopener"><span class="ic" data-icon="wallet"></span><span class="tx">Budget<small class="st">Spending, bills, statements</small></span><span class="dot"></span></a>
           <a class="fo" id="t-investments" target="_blank" rel="noopener"><span class="ic" data-icon="chart"></span><span class="tx">Investments<small class="st">ISAs &amp; portfolio</small></span><span class="dot"></span></a>
           <div class="fo-sep"></div>
           <button class="fo" id="openBalances"><span class="ic" data-icon="pencil"></span><span class="tx">Update balances<small id="balHint">Moneybox LISA · Cash ISA</small></span></button>
@@ -1396,7 +1401,20 @@ if (!has('apollo')) { $('#nu').closest('fieldset').classList.add('hidden'); $('#
 if (!has('phantasos')) { $('#same').closest('label').classList.add('hidden'); }
 const moneyBtn = $('#x-chrysos'), moneyMenu = $('#moneyMenu');
 const setMoney = (open) => { moneyMenu.classList.toggle('hidden', !open); moneyBtn.setAttribute('aria-expanded', open); };
-moneyBtn.addEventListener('click', (e) => { e.stopPropagation(); setMoney(moneyMenu.classList.contains('hidden')); });
+moneyBtn.addEventListener('click', (e) => { e.stopPropagation(); const open = moneyMenu.classList.contains('hidden'); setMoney(open); if (open) loadGlance(); });
+/* this month at a glance, from Chrysos (signed-in people only) */
+const gbp = (p) => '£' + (Math.abs(p || 0) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+async function loadGlance(){
+  const g = $('#chGlance');
+  let d; try { d = await (await fetch('/api/chrysos/glance', { headers: adminHeaders() })).json(); } catch { d = null; }
+  if (!d || !d.setup || d.error || d.signin) { g.classList.add('hidden'); return; }
+  g.href = $('#t-budget').href;
+  const left = d.budget ? (d.left >= 0 ? `<b>${gbp(d.left)}</b> left this month` : `<b class="over">${gbp(-d.left)}</b> over this month`) : `<b>${gbp(d.spent)}</b> spent this month`;
+  const bits = [d.daysLeft ? `${d.daysLeft} days to go` : '', d.unsorted ? `${d.unsorted} to sort` : '', d.waiting ? `${d.waiting} statement${d.waiting > 1 ? 's' : ''} waiting` : '', d.late ? `${d.late} bill${d.late > 1 ? 's' : ''} late` : ''].filter(Boolean);
+  const due = (d.dueSoon || []).slice(0, 2).map(x => `<span>${esc(x.name)} · ${gbp(x.amount)} · ${new Date(x.due).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>`).join('');
+  g.innerHTML = `<span class="gl">${left}</span><small>${esc(bits.join(' · '))}</small>${due ? `<span class="due">${due}</span>` : ''}`;
+  g.classList.remove('hidden');
+}
 document.addEventListener('click', (e) => { if (!moneyMenu.contains(e.target)) setMoney(false); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { setMoney(false); closeBalances(); } });
 

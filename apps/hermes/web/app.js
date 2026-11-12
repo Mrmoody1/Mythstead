@@ -35,6 +35,7 @@ const ICONS = {
   logout: P('<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l-5-5 5-5M5 12h11"/>'),
   mail: P('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'),
   athena: P('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>'),
+  money: P('<circle cx="12" cy="12" r="9"/><path d="M14.8 9a3 3 0 0 0-2.8-1.6c-1.7 0-3 1-3 2.3 0 3.1 6 1.6 6 4.6 0 1.3-1.3 2.3-3 2.3a3.2 3.2 0 0 1-3-1.8M12 6v1.4M12 16.6V18"/>'),
   camera: P('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
   phone: P('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>'),
   laptop: P('<rect x="4" y="5" width="16" height="11" rx="1"/><path d="M2 19h20"/>'),
@@ -78,12 +79,12 @@ function ago(t){
 const touchy = matchMedia('(hover: none)').matches;
 const say = (m) => { const s = $('#say'); s.textContent = ''; setTimeout(() => { s.textContent = m; }, 30); };   // for screen readers
 let toastT;
-function toast(m, undo){
+function toast(m, undo, link){
   const t = $('#toast');
-  t.innerHTML = `<span>${esc(m)}</span>` + (undo ? `<button type="button">${icon('undo')}Undo</button>` : '');
-  t.classList.toggle('act', !!undo);
+  t.innerHTML = `<span>${esc(m)}</span>` + (undo ? `<button type="button">${icon('undo')}Undo</button>` : '') + (link ? `<a class="tlink" href="${esc(link.href)}" target="_blank" rel="noopener">${esc(link.label)}</a>` : '');
+  t.classList.toggle('act', !!undo || !!link);
   if (undo) t.querySelector('button').onclick = () => { t.classList.remove('show'); undo(); };
-  t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), undo ? 8000 : 3000);
+  t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), undo || link ? 8000 : 3000);
 }
 function kind(i){
   if (i.dir) return 'dir';
@@ -104,6 +105,8 @@ const KIND_NAME = { dir: 'Folder', img: 'Picture', vid: 'Video', aud: 'Sound', p
 const ATH = () => (me && me.athena) || null;
 const athMount = () => (ATH() && ATH().mount) || null;
 const isRO = (p) => !!athMount() && (p === athMount() || p.startsWith(athMount() + '/'));   // Athena's letters: read-only here
+const forChrysos = (i) => !i.dir && /\.(csv|ofx|qfx|qif|tsv)$/i.test(i.name);
+const chrysosUrl = () => { const c = me && me.chrysos; if (!c) return null; return location.hostname.endsWith('.ts.net') ? `https://${location.hostname}:${c.ts}` : `http://${location.hostname}:${c.port}`; };
 const forAthena = (i) => !i.dir && /\.(pdf|jpe?g|png|webp|heic|heif|tiff?)$/i.test(i.name);
 const athenaUrl = () => { const a = ATH(); if (!a) return null; return location.hostname.endsWith('.ts.net') ? `https://${location.hostname}:${a.ts}` : `http://${location.hostname}:${a.port}`; };
 const fileUrl = (p, dl) => '/api/file?path=' + encodeURIComponent(p) + (dl ? '&dl=1' : '');
@@ -445,6 +448,7 @@ function actionsFor(ps){
     ['move', 'Move to…', 'folderIn'],
     ['copy', 'Copy to…', 'copy'],
     toAth && ['athena', 'Send to Athena', 'athena'],
+    !!(me && me.chrysos) && ps.every(p => forChrysos(ITEMS.get(p) || { name: p })) && ['chrysos', 'Add to Chrysos', 'money'],
     one && ['share', 'Share link', 'link'],
     ['star', allStar ? 'Unstar' : 'Star', allStar ? 'starOn' : 'star'],
     ['download', ps.length > 1 || it.dir ? 'Download .zip' : 'Download', 'dl'],
@@ -528,6 +532,13 @@ const ACT = {
   },
   delete: (ps) => binThem(ps),
   athena: (ps) => sendToAthena(ps),
+  async chrysos(ps){
+    try {
+      const r = await api('to-chrysos', { method: 'POST', body: { paths: ps } });
+      if (!r.done.length) { toast(r.errors[0] || 'Nothing was sent.'); return; }
+      toast(`Sent to Chrysos. Open it to look through and add ${r.done.length === 1 ? 'it' : 'them'}`, null, { label: 'Open Chrysos', href: chrysosUrl() + '/#/import' });
+    } catch (e) { toast(e.message); }
+  },
   all: () => { onScreen().forEach(p => SEL.add(p)); paintSel(); say(`Picked all ${SEL.size}`); },
 };
 $('#selActs').addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) ACT[b.dataset.act](picked()); });
@@ -1008,7 +1019,7 @@ function showLogin(){ $('#app').classList.add('hidden'); $('#login').classList.r
 async function showApp(){
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
   $('#meName').textContent = me.name || me.user; $('#meAv').textContent = (me.name || me.user).charAt(0);
-  try { me.athena = (await api('me')).athena; } catch {}
+  try { const m = await api('me'); me.athena = m.athena; me.chrysos = m.chrysos; } catch {}
   await render();
   loadSide();
 }

@@ -36,7 +36,7 @@ case "${1:-help}" in
     has phantasos && row "$(dot up_svc phantasos)" "$FILMS_NAME" "$(l "$PORT_PHANTASOS")" "$(u "$TS_PHANTASOS")"
     has apollo    && [ -f /etc/systemd/system/echo.service ] && row "$(dot up_svc echo)" "Echo (voice)" "in $HOME_NAME and $MUSIC_NAME" ""
     has cerberus  && row "$(dot up_ctr cerberus)" "$PASSWORDS_NAME" "$(l "$PORT_CERBERUS")" "$(u "$TS_CERBERUS")"
-    has chrysos   && row "$(dot up_ctr chrysos-actual)" "$MONEY_NAME budget" "$(l "$PORT_BUDGET")" "$(u "$TS_BUDGET")" \
+    has chrysos   && row "$(dot up_svc chrysos)" "$MONEY_NAME budget" "$(l "$PORT_BUDGET")" "$(u "$TS_BUDGET")" \
                   && row "$(dot up_ctr chrysos-ghostfolio)" "$MONEY_NAME investments" "$(l "$PORT_INVESTMENTS")" "$(u "$TS_INVESTMENTS")"
     has odysseus  && row "$(dot curl -fs -m 3 -o /dev/null "$ODYSSEUS_URL")" "Odysseus" "$ODYSSEUS_URL" "(recommended, yours)"
     for a in $OPTIONAL; do has "$a" || continue
@@ -153,7 +153,24 @@ case "${1:-help}" in
         fi
       fi
     fi
-    # 3. old downloaded versions of apps that nothing uses now
+    # 3. Actual Budget, the old Chrysos budget (only once Chrysos has brought it across)
+    if sudo docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx chrysos-actual; then
+      found=1; echo
+      if [ -f "$HOME/.mythstead/chrysos/from-actual/.done" ] && systemctl is-active --quiet chrysos; then
+        echo "▸ Actual Budget, the old Chrysos budget: $(sudo du -sh /opt/chrysos/actual 2>/dev/null | cut -f1) in /opt/chrysos/actual, plus its program."
+        echo "  Chrysos has brought your budget across (a copy of Actual's files stays in ~/.mythstead/chrysos/from-actual)."
+        if yes "  Remove Actual for good?"; then
+          sudo docker rm -f chrysos-actual >/dev/null 2>&1
+          sudo docker image rm actualbudget/actual-server:latest >/dev/null 2>&1 || true
+          sudo rm -rf /opt/chrysos/actual
+          echo "  ✓ Gone"
+        fi
+      else
+        echo "▸ Actual Budget (the old Chrysos budget) is still there because Chrysos hasn't brought it across yet."
+        echo "  Run the update first, or in Chrysos: Settings → From Actual Budget. Then run this again."
+      fi
+    fi
+    # 4. old downloaded versions of apps that nothing uses now
     if command -v docker >/dev/null; then
       reclaim=$(sudo docker system df --format '{{.Type}} {{.Reclaimable}}' 2>/dev/null | awk '$1=="Images"{print $2}')
       case "$reclaim" in ""|0B|0) ;; *)

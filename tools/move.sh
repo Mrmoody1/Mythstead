@@ -25,12 +25,12 @@ DATA_DIRS="/var/lib/navidrome /var/lib/jellyfin /etc/jellyfin /opt/cerberus/data
 STACKS="cerberus chrysos clio hestia athena"
 
 stop_apps(){
-  for s in olympus apollo phantasos navidrome jellyfin; do sudo systemctl stop "$s" 2>/dev/null; done
+  for s in olympus apollo phantasos chrysos navidrome jellyfin; do sudo systemctl stop "$s" 2>/dev/null; done
   for d in $STACKS; do [ -f "/opt/$d/docker-compose.yml" ] && (cd "/opt/$d" && sudo docker compose stop >/dev/null 2>&1); done
 }
 start_apps(){
   for d in $STACKS; do [ -f "/opt/$d/docker-compose.yml" ] && (cd "/opt/$d" && sudo docker compose up -d >/dev/null 2>&1); done
-  for s in navidrome jellyfin apollo phantasos olympus; do sudo systemctl start "$s" 2>/dev/null; done
+  for s in navidrome jellyfin apollo phantasos chrysos olympus; do sudo systemctl start "$s" 2>/dev/null; done
 }
 dump(){ # container user db file
   running "$1" || return 0

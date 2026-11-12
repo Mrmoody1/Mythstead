@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Chrysos: your money, at home.
-#   Budget       Actual Budget  (port 5006, phone: https …:5443)
-#   Investments  Ghostfolio     (port 3333, phone: https …:3443)
+#   Budget       Chrysos's own app (budget-setup.sh; phone: https …:5443)
+#   Investments  Ghostfolio        (port 3333, phone: https …:3443)
 # Run as yourself:  bash chrysos-setup.sh      (safe to run again to update)
 set -euo pipefail
 DIR=/opt/chrysos
-PB=${PORT_BUDGET:-5006}; PI=${PORT_INVESTMENTS:-3333}; TB=${TS_BUDGET:-5443}; TI=${TS_INVESTMENTS:-3443}
+PI=${PORT_INVESTMENTS:-3333}; TB=${TS_BUDGET:-5443}; TI=${TS_INVESTMENTS:-3443}
 say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
 wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
@@ -16,7 +16,7 @@ HOST=$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys;print(j
 sudo -v
 
 # Ports must be free (or already ours).
-for p in $PB $PI; do
+for p in $PI; do
   if ss -ltn | awk '{print $4}' | grep -qE "[:.]$p\$" && ! docker ps --format '{{.Names}}' | grep -q '^chrysos-'; then
     echo "✗ Port $p is already used by something else:"; sudo ss -ltnp | grep ":$p " ; exit 1
   fi
@@ -24,7 +24,7 @@ done
 
 say "Setting up Chrysos in $DIR"
 sudo install -d -m 755 "$DIR"
-sudo install -d -m 700 "$DIR/actual" "$DIR/postgres"
+sudo install -d -m 700 "$DIR/postgres"
 if ! sudo test -s "$DIR/.env"; then
   gen(){ python3 -c 'import secrets;print(secrets.token_hex(24))'; }
   PGP=$(gen); RP=$(gen)
@@ -47,13 +47,6 @@ sudo sed -i 's/sslmode=prefer/sslmode=disable/' "$DIR/.env"
 sudo tee "$DIR/docker-compose.yml" >/dev/null <<'EOF'
 name: chrysos
 services:
-  actual:
-    image: actualbudget/actual-server:latest
-    container_name: chrysos-actual
-    restart: unless-stopped
-    ports: ["127.0.0.1:__PB__:5006"]
-    volumes: ["/opt/chrysos/actual:/data"]
-
   ghostfolio:
     image: ghostfolio/ghostfolio:latest
     container_name: chrysos-ghostfolio
@@ -96,7 +89,7 @@ services:
       retries: 5
 EOF
 
-sudo sed -i "s/__PB__/$PB/; s/__PI__/$PI/" "$DIR/docker-compose.yml"
+sudo sed -i "s/__PI__/$PI/" "$DIR/docker-compose.yml"
 
 say "Downloading and starting (first time takes a few minutes, longer on a slow connection)"
 # show each app as it downloads and starts, so it never looks stuck
@@ -113,30 +106,29 @@ wait_for(){ # name url tries
   for _ in $(seq 1 "$3"); do curl -fsS -m 3 "$2" >/dev/null 2>&1 && { echo " ✓"; return 0; }; printf '.'; sleep 3; done
   echo " ✗"; return 1
 }
-wait_for "Budget (Actual)" http://127.0.0.1:$PB/ 40 || { echo "See why: docker logs chrysos-actual --tail 30"; exit 1; }
 wait_for "Investments (Ghostfolio)" http://127.0.0.1:$PI/api/v1/health 80 || { echo "See why: docker logs chrysos-ghostfolio --tail 30"; exit 1; }
 
 say "Making them reachable on your phone over Tailscale"
-timeout 30 sudo tailscale serve --bg --https=$TB $PB >/dev/null 2>&1 || echo "⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
 timeout 30 sudo tailscale serve --bg --https=$TI $PI >/dev/null 2>&1 || echo "⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
+
+bash "$(dirname "${BASH_SOURCE[0]}")/budget-setup.sh"
 
 say "Done"
 if [ -n "${MYTHSTEAD_AUTO:-}" ]; then
   echo "  Budget:       https://$HOST:$TB"
   echo "  Investments:  https://$HOST:$TI"
-  echo "  Your budget password and investments account are made for you next."
+  echo "  The budget uses your Mythstead account. Your investments account is made for you next."
 else
 cat <<EOF
   Budget:       https://$HOST:$TB
   Investments:  https://$HOST:$TI
   (If you use Olympus, both are behind its Chrysos icon.)
 
-  Budget (Actual): on first open it asks you to set a server password.
-    Put that password on your emergency kit.
+  Budget (Chrysos): sign in with your Mythstead account (the one for Olympus and Apollo).
 
   Investments (Ghostfolio): click "Get started". It gives you a SECURITY TOKEN instead of a password.
     Copy it and write it on your emergency kit. It's the only way to log in.
     Then: avatar → Admin Control → Settings → turn off "User sign up".
 EOF
-wd "Your Budget password, and the Investments security token."
+wd "Your Investments security token."
 fi

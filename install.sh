@@ -71,7 +71,7 @@ cat <<EOF
   with ${HOME_NAME} as the home screen, reachable from your phone anywhere.
 
   It installs free open-source apps from their official sources
-  (Navidrome, Jellyfin, Vaultwarden, Ghostfolio, Actual Budget, ntfy, Tailscale, Docker)
+  (Navidrome, Jellyfin, Vaultwarden, Ghostfolio, ntfy, Tailscale, Docker)
   and changes some system settings. Read CREDITS.md and LICENSE.txt first.
 
 EOF
@@ -402,7 +402,6 @@ if [[ " ${WANT[*]} " =~ " chrysos " ]]; then
   say "Setting up $MONEY_NAME (money)"
   AUTO=""; [ $NEW_CHRYSOS = 1 ] && [ -n "${MYTHSTEAD_PASS:-}" ] && AUTO=1
   MYTHSTEAD_AUTO=$AUTO sg docker -c "bash '$DEST/apps/chrysos/setup.sh'" 2>&1 | tee -a "$LOG" || warn "$MONEY_NAME didn't finish. See $LOG"
-  acct actual "http://127.0.0.1:$P_BUD" || true
   if [ $NEW_CHRYSOS = 1 ]; then
     # Investments (Ghostfolio) logs in with a security token instead of a password: make it and show it once
     TOK=$(MYTHSTEAD_USER=x MYTHSTEAD_PASS=x python3 "$DEST/tools/first-accounts.py" ghostfolio "http://127.0.0.1:$P_INV" 2>&1 || true)

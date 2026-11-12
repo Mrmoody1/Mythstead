@@ -155,7 +155,7 @@ KNOWN = ["HMRC", "DVLA", "DWP", "NHS", "TV Licensing", "Royal Mail", "Post Offic
          "First Direct", "Metro Bank", "Virgin Money", "American Express", "Capital One", "Tesco Bank", "Chase", "Revolut",
          "Virgin Media", "BT", "Sky", "EE", "Vodafone", "O2", "Three", "TalkTalk", "Plusnet", "giffgaff",
          "Aviva", "Admiral", "Direct Line", "LV=", "AXA", "Churchill", "Hastings", "Legal & General", "Royal London", "Scottish Widows",
-         "Amazon", "Apple", "Argos", "Currys", "John Lewis", "Tesco", "Sainsbury's", "Asda", "IKEA", "Greene King", "Moneybox", "Trading 212",
+         "Amazon", "Apple", "Argos", "Currys", "John Lewis", "Tesco", "Sainsbury's", "Asda", "IKEA", "Moneybox", "Trading 212",
          "Vanguard", "Nest", "NEST Pensions", "Experian", "Equifax", "Rightmove", "Openreach"]
 COMPANY = re.compile(r"\b([A-Z][A-Za-z&'.\- ]{2,40}?\s(?:Ltd|Limited|PLC|plc|LLP|Council|Bank|Building Society|Energy|Water|Insurance|Group|Services|Trust|University|College|School|Surgery|Hospital))\b")
 DOMAIN = re.compile(r"\b(?:www\.|@)?([a-z0-9-]{2,30})\.(?:co\.uk|com|org\.uk|gov\.uk|net|uk|org|energy|bank)\b", re.I)
@@ -174,7 +174,7 @@ SPECIFIC = {"Council tax": 2, "Payslip": 1, "Tax": 1, "Bank statement": 1, "Pens
 
 
 def flat(text):
-    """The text with the page layout's runs of spaces made single ('Greene       King' -> 'Greene King')."""
+    """The text with the page layout's runs of spaces made single ('Octopus       Energy' -> 'Octopus Energy')."""
     return re.sub(r"[ \t]{2,}", " ", text)
 
 

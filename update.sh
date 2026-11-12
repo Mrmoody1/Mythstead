@@ -129,6 +129,15 @@ if has athena || [ -d /opt/athena ]; then
   systemctl cat athena.service >/dev/null 2>&1 && ! systemctl is-active --quiet athena && FAILED+=(athena)
 fi
 
+# ---------- 5d. Chrysos (money): its own budget app now; brings an Actual budget across the first time ----------
+if has chrysos || [ -d /opt/chrysos ]; then
+  if unit chrysos; then say "Updating Chrysos (budget)"; else say "Moving Chrysos to Mythstead's own budget app"; fi
+  bash "$DEST/apps/chrysos/budget-setup.sh" </dev/null 2>&1 | tee -a "$LOG" | sed 's/^/  /'
+  unit chrysos && ! systemctl is-active --quiet chrysos && FAILED+=(chrysos)
+  # settings.env may have a new budget port: read it again for what follows
+  . "$SDIR/settings.env" 2>/dev/null || true
+fi
+
 # ---------- 6. Clio's own app, on top of Audiobookshelf (when Clio is installed) ----------
 if has clio || [ -d /opt/clio ]; then
   if unit clio; then say "Updating Clio (books)"; else say "Adding Clio's own app (books, in the same style as Apollo and Phantasos)"; fi
@@ -165,7 +174,7 @@ for hp, conf in (d.get("Web") or {}).items():
     for h in (conf.get("Handlers") or {}).values():
         m = re.search(r":(\d+)/?$", h.get("Proxy") or "")
         if m: print(hp.rsplit(":", 1)[-1], m.group(1))' 2>/dev/null)
-  for app in OLYMPUS APOLLO PHANTASOS CLIO HERMES; do
+  for app in OLYMPUS APOLLO PHANTASOS CLIO HERMES BUDGET; do
     ts=$(eval echo "\${TS_$app:-}"); lp=$(eval echo "\${PORT_$app:-}")
     [ -n "$ts" ] && [ -n "$lp" ] || continue
     curl -s -m 2 -o /dev/null "http://127.0.0.1:$lp/" || continue          # not installed, or not running

@@ -347,6 +347,40 @@ def chrysos_balances():
     return {"setup": True, "accounts": out}
 
 
+CHRYSOS_KEY = os.path.expanduser(os.environ.get("CHRYSOS_KEY", "~/.mythstead/chrysos/olympus.key"))
+_members = {}
+
+
+def is_member(u, t, s):
+    """True if these are real Mythstead (Navidrome) login details, admin or not."""
+    if not (u and t and s):
+        return False
+    key = (u, t, s)
+    if time.time() - _members.get(key, 0) < 600:
+        return True
+    q = urllib.parse.urlencode({"u": u, "t": t, "s": s, "v": "1.16.1", "c": "olympus", "f": "json"})
+    try:
+        with urllib.request.urlopen(f"{BACKENDS['/nav/']}/rest/ping.view?{q}", timeout=8) as r:
+            ok = json.load(r).get("subsonic-response", {}).get("status") == "ok"
+    except Exception:
+        ok = False
+    if ok:
+        _members[key] = time.time()
+    return ok
+
+
+def chrysos_glance():
+    """This month from Chrysos (the budget app), for the home page."""
+    try:
+        with open(CHRYSOS_KEY) as f:
+            key = f.read().strip()
+    except OSError:
+        return {"setup": False}
+    req = urllib.request.Request(URLS["budget"] + "/api/glance", headers={"X-Chrysos-Key": key})
+    with urllib.request.urlopen(req, timeout=8) as r:
+        return {"setup": True, **json.load(r)}
+
+
 def chrysos_reminder(state):
     """1st of each month, after 10am: one nudge to update the hand-kept balances."""
     now = time.localtime()
@@ -436,7 +470,7 @@ def watcher():
             fails[k] = 0 if up else fails[k] + 1
             if fails[k] == 2 and k not in down:          # two misses in a row = really down
                 down.add(k)
-                notify(f"{NICE[k]} is down", f"{NICE[k]} stopped answering. " + ("Ads aren't being blocked. Try: sudo systemctl restart AdGuardHome" if k == "aegis" else f"Try: sudo systemctl restart {k}" if k not in ("odysseus", "cerberus", "budget", "investments", "mnemosyne", "audiobookshelf", "nextcloud", "hestia") else "Try: docker ps"), "warning", "high")
+                notify(f"{NICE[k]} is down", f"{NICE[k]} stopped answering. " + ("Ads aren't being blocked. Try: sudo systemctl restart AdGuardHome" if k == "aegis" else "Try: sudo systemctl restart chrysos" if k == "budget" else f"Try: sudo systemctl restart {k}" if k not in ("odysseus", "cerberus", "investments", "mnemosyne", "audiobookshelf", "nextcloud", "hestia") else "Try: docker ps"), "warning", "high")
             elif up and k in down:
                 down.discard(k)
                 notify(f"{NICE[k]} is back", f"{NICE[k]} is running again.", "white_check_mark")
@@ -2068,7 +2102,7 @@ PORT_NAMES = {11434: ("AI models (Ollama)", "ai"), 53: ("Aegis, blocking ads for
               8096: ("Jellyfin, Phantasos's film library", "phantasos"), 13378: ("Audiobookshelf, Clio's books", "clio"), 8081: ("Nextcloud, Hermes's syncing", "hermes"),
               8091: ("Phone alerts (ntfy)", "ntfy"), 8092: ("Echo's voice", "echo"), 8093: ("Echo, voice control", "echo"), 8094: ("Echo's other voices", "echo"),
               2283: ("Mnemosyne, your photos", "mnemosyne"), 3080: ("Aegis's settings page", "aegis"), 8123: ("Hestia, your smart home", "hestia"),
-              8222: ("Cerberus, your passwords", "cerberus"), 5006: ("Chrysos budget", "chrysos"), 3333: ("Chrysos investments", "chrysos"),
+              8222: ("Cerberus, your passwords", "cerberus"), 5006: ("Chrysos budget", "chrysos"), 8089: ("Chrysos budget", "chrysos"), 3333: ("Chrysos investments", "chrysos"),
               7011: ("Odysseus, your AI workspace", "odysseus"), 8010: ("Athena, letters and bills", "athena")}
 APP_TITLES = {"olympus": "Olympus", "apollo": "Apollo, your music", "phantasos": "Phantasos, films and shows", "clio": "Clio, books",
               "audiobookshelf": "Audiobookshelf, Clio's books", "athena": "Athena, letters and bills", "hermes": "Hermes, your Drive",
@@ -2345,6 +2379,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(results)
         if self.path == "/api/system":
             return self._json(system())
+        if self.path == "/api/chrysos/glance":
+            h = self.headers
+            if not is_member(h.get("X-Nav-U", ""), h.get("X-Nav-T", ""), h.get("X-Nav-S", "")):
+                return self._json({"signin": True})
+            try:
+                return self._json(chrysos_glance())
+            except Exception:
+                return self._json({"setup": True, "error": True})
         if self.path == "/api/chrysos/balances":
             try:
                 return self._json(chrysos_balances())

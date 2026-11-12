@@ -500,7 +500,8 @@ class Handler(SimpleHTTPRequestHandler):
         sess = session_of(self)
         if u.path == "/api/me":
             hermes = {"port": int(os.environ["PORT_HERMES"]), "ts": int(os.environ.get("TS_HERMES") or 7844)} if str(os.environ.get("PORT_HERMES", "")).isdigit() else None
-            return self.j({"user": sess["user"], "admin": sess["admin"], "hermes": hermes} if sess else {"user": None})
+            chrysos = {"port": int(os.environ["PORT_CHRYSOS"]), "ts": int(os.environ.get("TS_BUDGET") or 5443)} if str(os.environ.get("PORT_CHRYSOS", "")).isdigit() else None
+            return self.j({"user": sess["user"], "admin": sess["admin"], "hermes": hermes, "chrysos": chrysos} if sess else {"user": None})
         if u.path == "/api/health":
             return self.j({"ok": True})
         if not sess:

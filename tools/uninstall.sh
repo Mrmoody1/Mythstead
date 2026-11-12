@@ -48,7 +48,7 @@ fi
 
 # 2. Background jobs and services
 step "Stopping Mythstead's services"
-UNITS="olympus apollo phantasos clio athena hermes echo echo-voice echo-kokoro apollo-tidy.timer phantasos-tidy.timer clio-tidy.timer athena-dump.timer hermes-dump.timer
+UNITS="olympus apollo phantasos clio athena hermes chrysos echo echo-voice echo-kokoro apollo-tidy.timer phantasos-tidy.timer clio-tidy.timer athena-dump.timer hermes-dump.timer
   argus-health.timer iris-scan.timer talos-check.timer mythstead-update.timer mythstead-backup.timer chrysos-sync.timer
   aegis-switch aegis-switch-check.timer"
 for u in $UNITS; do sudo systemctl disable --now "$u" >/dev/null 2>&1; done

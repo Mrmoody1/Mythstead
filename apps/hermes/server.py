@@ -48,6 +48,8 @@ NS = {"d": "DAV:", "oc": "http://owncloud.org/ns", "nc": "http://nextcloud.org/n
 PROPS = """<d:getlastmodified/><d:getcontentlength/><d:getcontenttype/><d:resourcetype/><d:getetag/><d:displayname/>
 <oc:fileid/><oc:size/><oc:favorite/><oc:share-types/><oc:permissions/><nc:has-preview/><nc:mount-type/>"""
 ATHENA_INBOX = os.environ.get("ATHENA_INBOX", "").rstrip("/")     # Athena reads what's put here (letters, bills)
+CHRYSOS_INBOX = os.environ.get("CHRYSOS_INBOX", "").rstrip("/")   # Chrysos offers bank statements put here for import
+CHRYSOS_TYPES = {".csv", ".ofx", ".qfx", ".qif", ".tsv"}
 ATHENA_MOUNT = "/Letters & bills"                                # Athena's documents, read-only in your Drive
 ATHENA_TYPES = {".pdf", ".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".tif", ".tiff"}
 NOOP = urllib.request.build_opener(type("NoRedirect", (urllib.request.HTTPRedirectHandler,), {"redirect_request": lambda *a, **k: None}))
@@ -355,7 +357,9 @@ class Handler(SimpleHTTPRequestHandler):
             m = self.propfind(s, ATHENA_MOUNT, "0")
             athena = {"mount": ATHENA_MOUNT if m.status == 207 else None, "port": int(os.environ.get("ATHENA_PORT_LOCAL", "8010")),
                       "ts": int(os.environ.get("TS_ATHENA", "8843"))}
-        return self.j({"user": s["uid"], "name": s["name"], "used": used, "free": free, "disk": disk, "athena": athena,
+        chrysos = {"port": int(os.environ.get("CHRYSOS_PORT_LOCAL") or os.environ.get("PORT_CHRYSOS") or 8089),
+                   "ts": int(os.environ.get("TS_BUDGET") or 5443)} if CHRYSOS_INBOX else None
+        return self.j({"user": s["uid"], "name": s["name"], "used": used, "free": free, "disk": disk, "athena": athena, "chrysos": chrysos,
                        "sync": PUBLIC or None, "classic": (PUBLIC or "") + "/index.php/apps/files/"})
 
     # ---------- handing letters and bills to Athena (it reads them and files them)
@@ -397,6 +401,40 @@ class Handler(SimpleHTTPRequestHandler):
             with a.stream:
                 err = self.to_inbox(s, posixpath.basename(p), a.stream)
             (errors.append(err) if err else done.append(p))
+        return self.j({"done": done, "errors": errors[:5]})
+
+    def post_to_chrysos(self, s, q):
+        """Bank statements from your Drive to Chrysos, to look through and add (a copy: they stay here too)."""
+        if not CHRYSOS_INBOX:
+            return self.j({"error": "Chrysos isn't on this PC."}, 404)
+        done, errors = [], []
+        os.makedirs(CHRYSOS_INBOX, exist_ok=True)
+        for p in (self.body().get("paths") or [])[:50]:
+            p = clean(p)
+            name = name_ok(posixpath.basename(p))
+            if not name or posixpath.splitext(name)[1].lower() not in CHRYSOS_TYPES:
+                errors.append(f"“{name or p}” isn't a bank statement file (CSV, OFX or QIF)."); continue
+            a = self.nc(s, "GET", dav(s["uid"], p), stream=True, timeout=300)
+            if a.status != 200:
+                errors.append(f"“{name}” couldn't be opened."); continue
+            stem, ext = posixpath.splitext(name)
+            dest, n = os.path.join(CHRYSOS_INBOX, name), 2
+            while os.path.exists(dest):
+                dest, n = os.path.join(CHRYSOS_INBOX, f"{stem} ({n}){ext}"), n + 1
+            with a.stream, open(dest + ".part", "wb") as f:
+                copied = 0
+                while True:
+                    chunk = a.stream.read(1 << 20)
+                    if not chunk:
+                        break
+                    copied += len(chunk)
+                    if copied > 20_000_000:
+                        break
+                    f.write(chunk)
+            if copied > 20_000_000:
+                os.remove(dest + ".part"); errors.append(f"“{name}” is over 20 MB."); continue
+            os.replace(dest + ".part", dest)
+            done.append(p)
         return self.j({"done": done, "errors": errors[:5]})
 
     def put_athena_upload(self, s, q):

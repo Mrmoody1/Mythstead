@@ -11,7 +11,7 @@ import glob, json, os, pwd, re, subprocess, sys, time
 OUT = os.environ.get("TALOS_OUT", "/var/lib/talos")
 OURS = re.compile(r"^(olympus|apollo|theia|phantasos|argus-health|iris-scan|olympus-update|mythstead-update|homelab-backup|mythstead-backup|aegis-switch|"
                   r"theia-tidy|phantasos-tidy|apollo-tidy|clio-tidy|athena-dump|hermes-dump|talos-check|AdGuardHome|chrysos-sync|plutus-sync|mythstead-ntfy|"
-                  r"clio|athena|hermes|echo|echo-voice|echo-kokoro|navidrome|ntfy|mythstead-[a-z-]+|iris-[a-z-]+|kronos[a-z-]*)[.-]")
+                  r"clio|chrysos|athena|hermes|echo|echo-voice|echo-kokoro|navidrome|ntfy|mythstead-[a-z-]+|iris-[a-z-]+|kronos[a-z-]*)[.-]")
 KNOWN_PORTS = {"jellyfin": "Jellyfin, the film library behind Phantasos", "navidrome": "Navidrome, the music library behind Apollo",
                "sshd": "SSH: logging in to this PC from another computer", "avahi-daemon": "Device discovery on your home network (normal)",
                "cupsd": "Printing", "AdGuardHome": "Aegis (ad blocking)", "tailscaled": "Tailscale", "dnsmasq": "Virtual machines' network (libvirt)",

@@ -71,6 +71,12 @@ for m in json.load(sys.stdin):
   done
 fi
 
+# Chrysos (your budget): bank statements in your Drive can be sent to it
+CHRYSOS_ENV=""
+if systemctl cat chrysos.service >/dev/null 2>&1; then
+  CHRYSOS_ENV="Environment=CHRYSOS_INBOX=$MEDIA_DIR/inbox/statements"
+fi
+
 sudo systemctl stop hermes 2>/dev/null || true
 sudo tee /etc/systemd/system/hermes.service >/dev/null <<UNIT
 [Unit]
@@ -88,6 +94,7 @@ Environment=NEXTCLOUD_URL=http://127.0.0.1:$NC_PORT
 Environment=HERMES_PUBLIC=${HOST:+https://$HOST:$NC_TS}
 Environment=HERMES_DATA=$HOME/.mythstead/hermes
 Environment=ATHENA_INBOX=$MEDIA_DIR/inbox/documents
+$CHRYSOS_ENV
 Restart=on-failure
 RestartSec=3
 
