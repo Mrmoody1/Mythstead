@@ -8,6 +8,7 @@ The heavy lifting is done by separate free programs, run as programs (never link
 """
 import datetime as dt
 import os
+import sys
 import re
 import shlex
 import shutil
@@ -73,7 +74,10 @@ def read_pdf(src, out):
         return None
     shutil.copyfile(src, out)
     tail = (r.stderr or "").strip().splitlines()[-1:] or [""]
-    return "its words couldn't be read" + (f" ({tail[0][:120]})" if tail[0] else "")
+    print(f"athena: reading {os.path.basename(src)} failed: {tail[0][:300]}", file=sys.stderr, flush=True)   # the details, for the log
+    if len(text_of(src).strip()) > 40:                             # its words are already in it: nothing lost
+        return None
+    return "its words couldn't be read (it's kept as it is; the details are in Athena's log)"
 
 
 def text_of(pdf):
@@ -135,13 +139,13 @@ KINDS = [
     # (kind, words that say so: the more of them, the surer)
     ("Payslip", ["payslip", "pay slip", "net pay", "gross pay", "tax code", "ni number", "national insurance", "pay period", "ytd", "employee no"]),
     ("Bank statement", ["statement", "sort code", "account number", "balance brought forward", "opening balance", "closing balance", "money in", "money out"]),
-    ("Bill", ["your bill", "amount due", "total due", "amount to pay", "please pay", "direct debit", "account balance", "invoice", "bill date", "payment due", "pay by"]),
-    ("Council tax", ["council tax", "band ", "billing authority"]),
+    ("Bill", ["your bill", "amount due", "total due", "amount to pay", "please pay", "direct debit", "account balance", "invoice", "bill date", "payment due", "pay by", "total to pay", "due date", "monthly bill", "balance to pay"]),
+    ("Council tax", ["council tax", "re:\\bband [a-h]\\b", "billing authority"]),
     ("Tax", ["hmrc", "hm revenue", "self assessment", "p60", "p45", "p11d", "tax year", "tax return", "unique taxpayer"]),
     ("Insurance", ["policy number", "insurance", "premium", "policyholder", "renewal", "cover start", "excess"]),
     ("Pension", ["pension", "annual benefit statement", "retirement"]),
     ("Receipt", ["receipt", "thank you for your purchase", "order number", "order confirmation", "vat receipt", "card payment"]),
-    ("Medical", ["nhs", "appointment", "gp surgery", "prescription", "hospital", "clinic"]),
+    ("Medical", ["nhs", "appointment", "gp surgery", "surgery", "practice nurse", "doctor", "prescription", "hospital", "clinic", "dentist"]),
     ("Vehicle", ["dvla", "vehicle", "mot", "registration number", "v5c", "car tax", "vehicle tax"]),
     ("Contract", ["agreement", "tenancy", "contract", "terms and conditions", "signed", "landlord", "tenant"]),
     ("Warranty", ["warranty", "guarantee", "serial number"]),
@@ -157,7 +161,9 @@ KNOWN = ["HMRC", "DVLA", "DWP", "NHS", "TV Licensing", "Royal Mail", "Post Offic
          "Aviva", "Admiral", "Direct Line", "LV=", "AXA", "Churchill", "Hastings", "Legal & General", "Royal London", "Scottish Widows",
          "Amazon", "Apple", "Argos", "Currys", "John Lewis", "Tesco", "Sainsbury's", "Asda", "IKEA", "Moneybox", "Trading 212",
          "Vanguard", "Nest", "NEST Pensions", "Experian", "Equifax", "Rightmove", "Openreach"]
-COMPANY = re.compile(r"\b([A-Z][A-Za-z&'.\- ]{2,40}?\s(?:Ltd|Limited|PLC|plc|LLP|Council|Bank|Building Society|Energy|Water|Insurance|Group|Services|Trust|University|College|School|Surgery|Hospital))\b")
+COMPANY = re.compile(r"\b([A-Z][A-Za-z&'.\- ]{2,40}?\s(?:Ltd|Limited|PLC|plc|LLP|Council|Bank|Building Society|Energy|Water|Insurance|Group|Services|Trust|"
+                     r"University|College|School|Surgery|Hospital|Practice|Dental|Pharmacy|Broadband|Telecom|Mobile|Media|Motors|Garage|"
+                     r"Garden Centre|Centre|Lettings|Estates|Housing|Association|Solicitors|Accountants|Finance|Credit|Loans|Club|Gym))\b")
 DOMAIN = re.compile(r"\b(?:www\.|@)?([a-z0-9-]{2,30})\.(?:co\.uk|com|org\.uk|gov\.uk|net|uk|org|energy|bank)\b", re.I)
 MONEY = re.compile(r"£\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})|\d+\.\d{2})")
 DUE_WORDS = re.compile(r"(?i)(due|pay(?:ment)?\s+(?:by|date|due)|by\s+direct\s+debit\s+on|will\s+be\s+(?:taken|collected)\s+on|before|renew\s+(?:by|before)|expires?|reply\s+by)")
@@ -182,7 +188,7 @@ def guess_kind(text):
     low = flat(text[:6000]).lower()
     best, score = "Letter", 0
     for kind, words in KINDS:
-        n = sum(1 for w in words if w in low)
+        n = sum(1 for w in words if (re.search(w[3:], low) if w.startswith("re:") else w in low))
         n = n + SPECIFIC.get(kind, 0) if n else 0                 # "council tax" says more than "direct debit"
         enough = n >= 2 or (n >= 1 and kind in ("Tax", "Council tax", "Vehicle", "Payslip"))
         if enough and n > score:
@@ -226,6 +232,11 @@ def guess_sender(text, learned):
     for m in COMPANY.finditer(head):
         if plain(m.group(1)) not in NOT_SENDERS:
             return re.sub(r"\s+", " ", m.group(1)).strip(" -.")
+    # 6. the letterhead: a short name on the very first line (not a date, an address or "Dear …")
+    first = next((ln.strip() for ln in head.splitlines() if ln.strip()), "")
+    if 3 <= len(first) <= 40 and not re.search(r"\d|@|dear\b|^(mr|mrs|ms|miss|dr)\b", first, re.I) and 1 <= len(first.split()) <= 5 \
+            and all(w[:1].isupper() or w.lower() in ("and", "&", "of", "the") for w in first.split()):
+        return first
     return ""
 
 

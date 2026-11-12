@@ -3198,7 +3198,7 @@ function paintReach(g){
       : `<div class="tgrp none"><span class="gic">${icon('house')}</span><span class="gt"><b>Your home network</b><small>Nothing here is open to other devices at home.</small></span><span class="gst">✓ Fine</span></div>`)
     + grp('ts', 'phone', 'Your own devices, through Tailscale', ts.length ? `${esc(names(ts))}: what your phone opens. Only your devices can.` : 'Nothing', ts, false, 0)
     + grp('blocked', 'shield', 'Blocked by the firewall', bl.length ? `${esc(names(bl, 3))}. They listen, but nothing outside this PC gets through.` : 'Nothing', bl, false, 0)
-    + grp('pc', 'monitor', 'Only this PC', `${esc(names(pc, 3))}. Nothing else can reach them.`, pc, false, 0);
+    + grp('pc', 'monitor', 'Only this PC', pc.length ? `${esc(names(pc, 3))}. Nothing else can reach them.` : 'Nothing at the moment.', pc, false, 0);
 }
 $('#talosPorts').addEventListener('click', async (e) => {
   const c = e.target.closest('[data-copy]');

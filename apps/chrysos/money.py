@@ -43,15 +43,16 @@ DEFAULT_CATEGORIES = [
 
 # Well-known UK names -> category. Checked against the tidied payee (and the raw text), whole words, in order.
 KNOWN = [
+    ("Rent or mortgage", "lettings|letting agents?|landlord|\\brent\\b|mortgage|estate agents?"),
     ("Eating out", "uber eats|deliveroo|just eat|justeat|mcdonalds|mcdonald's|greggs|costa|starbucks|pret|nandos|wetherspoon|kfc|burger king|subway|domino|pizza hut|papa john|five guys|wagamama|leon|caffe nero|cafe|coffee|restaurant|takeaway|bar & grill|pub\\b"),
     ("Groceries", "tesco|sainsbury|asda|aldi|lidl|morrisons|co-?op|waitrose|m&s food|marks & spencer simply food|iceland|ocado|farmfoods|spar|budgens|one stop|costcutter|nisa|premier stores"),
     ("Fuel", "shell|bp\\b|esso|texaco|gulf|jet\\b|petrol|fuel|esso|murco|applegreen"),
     ("Transport", "tfl|trainline|gwr|great western|lner|avanti|crosscountry|southern rail|stagecoach|first bus|national express|megabus|uber\\b|bolt\\.eu|freenow|addison lee|parking|ringgo|paybyphone|justpark|dvla|ncp"),
     ("Subscriptions", "netflix|spotify|disney|apple\\.com|itunes|google \\*|youtube|prime video|amazon prime|now tv|nowtv|audible|xbox|playstation|nintendo|patreon|icloud|microsoft|adobe|dropbox|chatgpt|openai|anthropic|claude\\.ai|duolingo|gym|puregym|the gym|david lloyd|nuffield"),
-    ("Energy", "octopus|british gas|edf|e\\.on|eon next|ovo|scottish ?power|sse\\b|shell energy|so energy|utility warehouse|bulb"),
+    ("Energy", "octopus|british gas|edf|e\\.on|eon next|ovo|scottish ?power|sse\\b|shell energy|so energy|utility warehouse|bulb|energy\\b|electric(ity)?\\b|\\bgas\\b"),
     ("Water", "water"),
     ("Council tax", "council|council tax"),
-    ("Phone & internet", "vodafone|\\bee\\b|\\bo2\\b|three\\.co|\\bthree\\b|virgin media|\\bbt\\b|bt group|sky\\b|giffgaff|plusnet|talktalk|smarty|lebara|voxi|id mobile|tesco mobile|hyperoptic|community fibre|zen internet|tv licen[cs]e"),
+    ("Phone & internet", "vodafone|\\bee\\b|\\bo2\\b|three\\.co|\\bthree\\b|virgin media|\\bbt\\b|bt group|sky\\b|giffgaff|plusnet|talktalk|smarty|lebara|voxi|id mobile|tesco mobile|hyperoptic|community fibre|zen internet|tv licen[cs]e|broadband|fibre\\b|telecom|mobile\\b"),
     ("Insurance", "aviva|admiral|direct line|lv=|\\blv\\b|axa|churchill|hastings|more ?than|esure|legal & general|royal london|vitality|bupa|insurance|petplan"),
     ("Health & beauty", "boots|superdrug|pharmacy|chemist|dentist|optician|specsavers|vision express|barber|hair|salon|nhs"),
     ("Pets", "pets at home|petplan|vet\\b|vets\\b|zooplus|jollyes"),
