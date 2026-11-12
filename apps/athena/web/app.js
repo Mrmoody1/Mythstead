@@ -114,6 +114,8 @@ function dueCard(d){
     <div class="acts"><button class="ghost" data-paid="${d.id}">${icon('check')}Paid</button><a class="ghost" href="#/doc/${d.id}">Open</a></div>
   </div>`;
 }
+const hermesUrl = () => { const h = me && me.hermes; if (!h) return null; return location.hostname.endsWith('.ts.net') ? `https://${location.hostname}:${h.ts}` : `http://${location.hostname}:${h.port}`; };
+const inDrive = (path) => { const parts = ('Letters & bills/' + path).split('/'); const name = parts.pop(); return `${hermesUrl()}/#/files/${parts.map(encodeURIComponent).join('/')}?open=${encodeURIComponent(name)}`; };
 const here = () => new URLSearchParams((location.hash.split('?')[1]) || '');
 const currentFolder = () => location.hash.startsWith('#/all') ? here().get('folder') || '' : '';
 
@@ -188,6 +190,7 @@ const routes = {
           <a class="ghost" href="/api/docs/${d.id}/file?download=1">${icon('dl')}Download</a>
           ${d.original ? `<a class="ghost" href="/api/docs/${d.id}/original">${icon('dl')}As added</a>` : ''}
           <button class="ghost" id="reread" type="button">${icon('refresh')}Read again</button>
+          ${hermesUrl() && me.admin ? `<a class="ghost" href="${esc(inDrive(d.path))}" target="_blank" rel="noopener" title="Hermes shows Athena's letters in Letters &amp; bills: copy this one into any of your folders there">${icon('folderIn')}Open in your Drive</a>` : ''}
           ${owner ? `<button class="ghost rm" id="del" type="button">${icon('trash')}Delete</button>` : ''}
         </div>
         <p class="sub" style="font-size:11px">${plural(d.pages, 'page')} · ${size(d.size)} · added ${new Date(d.added * 1000).toLocaleDateString()}${d.owner ? ' by ' + esc(d.owner) : ''}<br>On the PC: <span id="onPc">documents/${esc(d.path)}</span></p>
@@ -782,6 +785,8 @@ function showLogin(){ $('#app').classList.add('hidden'); $('#login').classList.r
 async function showApp(){
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
   $('#meName').textContent = me.user; $('#meAv').textContent = me.user.charAt(0);
+  if (!('hermes' in me)) { try { me = { ...me, ...(await api('me')) }; } catch {} }
+  const hn = $('#hermesNav'); if (hn && hermesUrl()) { hn.href = hermesUrl(); hn.classList.remove('hidden'); }
   await loadFacets();
   render();
 }

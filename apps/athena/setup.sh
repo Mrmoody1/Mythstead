@@ -109,6 +109,7 @@ Wants=network-online.target
 User=$USER
 WorkingDirectory=$APP
 ExecStart=/usr/bin/python3 $APP/server.py
+EnvironmentFile=-$SETTINGS
 Environment=MEDIA_DIR=$MEDIA_DIR
 Environment=ATHENA_PORT=$PORT
 Environment=NAVIDROME_URL=$NAV

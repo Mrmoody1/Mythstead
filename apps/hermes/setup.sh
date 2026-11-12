@@ -22,6 +22,7 @@ URL="https://$HOST:$TS_PORT"
 sudo -v
 say "Setting up Hermes in $DIR (files are kept in $DATA)"
 sudo mkdir -p "$DIR/html" "$DIR/pgdata" "$DIR/redis" "$DIR/backup" "$DIR/secrets" "$DATA"
+sudo mkdir -p "$MEDIA_DIR/documents"     # Athena's letters and bills, shown read-only in your Drive (when Athena is added)
 sudo chown 33:33 "$DATA" && sudo chmod 770 "$DATA"        # Nextcloud runs as www-data (33)
 sudo chmod 700 "$DIR/secrets"
 
@@ -93,6 +94,7 @@ services:
     volumes:
       - $DIR/html:/var/www/html
       - $DATA:/var/www/html/data
+      - $MEDIA_DIR/documents:/mnt/athena:ro
       - $DIR/mythstead-https.conf:/etc/apache2/conf-enabled/mythstead-https.conf:ro
 $( [ "$1" = 1 ] && printf '      - %s/secrets:/run/secrets:ro\n' "$DIR" )
     environment:
@@ -116,6 +118,7 @@ $admin
     volumes:
       - $DIR/html:/var/www/html
       - $DATA:/var/www/html/data
+      - $MEDIA_DIR/documents:/mnt/athena:ro
 EOF
 }
 # Opened through Tailscale's phone address (https) it says https; opened on this PC (localhost) it stays plain http.
@@ -142,6 +145,8 @@ if [ $FIRST = 1 ]; then          # forget the one-time secrets
   sudo docker exec -u www-data hermes php occ background:cron >/dev/null       # background jobs via the cron container
   sudo docker exec -u www-data hermes php occ maintenance:repair --include-expensive >/dev/null 2>&1 || true
   sudo docker exec -u www-data hermes php occ config:system:set default_phone_region --value=GB >/dev/null || true
+  sudo docker exec -u www-data hermes php occ config:system:set skeletondirectory --value= >/dev/null || true   # your Drive starts empty
+  sudo docker exec -u www-data hermes php occ config:system:set templatedirectory --value= >/dev/null || true
 fi
 
 # older versions kept the Tailscale address for everything; make sure that's gone

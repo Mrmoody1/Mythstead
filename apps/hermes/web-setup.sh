@@ -21,8 +21,49 @@ if [ -z "$PORT" ]; then
   while in_use "$PORT" || [[ "$TAKEN" == *" $PORT "* ]]; do PORT=$((PORT + 1)); done
 fi
 
+MEDIA_DIR=$(setting MEDIA_DIR); MEDIA_DIR=${MEDIA_DIR:-/srv/media}
+occ(){ sudo docker exec -u www-data hermes php occ "$@"; }
 # Nextcloud must answer Hermes on this PC's own address (127.0.0.1)
 if sudo docker ps --format '{{.Names}}' 2>/dev/null | grep -qx hermes; then
+  # new accounts start empty: no Nextcloud sample photos, templates or manual  (mythstead cleanup removes ones already there)
+  occ config:system:set skeletondirectory --value= >/dev/null 2>&1
+  occ config:system:set templatedirectory --value= >/dev/null 2>&1
+
+  # Athena's letters and bills, in your Drive as a read-only folder "Letters & bills" (copy them into your own folders)
+  if systemctl cat athena.service >/dev/null 2>&1; then
+    COMPOSE=/opt/hermes/docker-compose.yml
+    if ! sudo grep -q '/mnt/athena' "$COMPOSE"; then
+      echo "  Showing Athena's letters and bills in your Drive (Nextcloud restarts for a moment)"
+      sudo mkdir -p "$MEDIA_DIR/documents"
+      sudo python3 - "$COMPOSE" "$MEDIA_DIR/documents" <<'PY'
+import sys
+p, docs = sys.argv[1], sys.argv[2]
+out = []
+for line in open(p).read().splitlines():
+    out.append(line)
+    if line.strip().endswith(":/var/www/html/data"):
+        out.append(line[:len(line) - len(line.lstrip())] + f"- {docs}:/mnt/athena:ro")
+open(p, "w").write("\n".join(out) + "\n")
+PY
+      (cd /opt/hermes && sudo docker compose up -d >/dev/null 2>&1)
+      for _ in $(seq 1 40); do occ status --output=json 2>/dev/null | grep -q '"installed":true' && break; sleep 3; done
+    fi
+    occ app:enable files_external >/dev/null 2>&1
+    MID=$(occ files_external:list --output=json 2>/dev/null | python3 -c 'import json,sys
+for m in json.load(sys.stdin):
+    if m.get("mount_point") == "/Letters & bills": print(m["mount_id"]); break' 2>/dev/null)
+    if [ -z "$MID" ]; then
+      MID=$(occ files_external:create "Letters & bills" local null::null -c datadir=/mnt/athena 2>/dev/null | grep -oE '[0-9]+$')
+      [ -n "$MID" ] && occ files_external:applicable --add-group=admin "$MID" >/dev/null 2>&1   # the main account(s): Athena keeps some letters private
+    fi
+    [ -n "$MID" ] && { occ files_external:option "$MID" readonly true >/dev/null 2>&1; occ files_external:option "$MID" enable_sharing false >/dev/null 2>&1; }
+    # Athena's own working folder stays out of sight
+    occ config:system:get blacklisted_files 2>/dev/null | grep -qx '.athena' || {
+      occ config:system:set blacklisted_files 0 --value=.htaccess >/dev/null 2>&1
+      occ config:system:set blacklisted_files 1 --value=.athena >/dev/null 2>&1; }
+    [ -n "$MID" ] && echo "  Athena's letters and bills are in your Drive, in Letters & bills (read-only: copy them into your own folders)"
+  fi
+
   have=$(sudo docker exec -u www-data hermes php occ config:system:get trusted_domains 2>/dev/null || true)
   n=$(printf '%s\n' "$have" | grep -c . || true)
   for d in 127.0.0.1 localhost; do
@@ -46,6 +87,7 @@ Environment=HERMES_PORT=$PORT
 Environment=NEXTCLOUD_URL=http://127.0.0.1:$NC_PORT
 Environment=HERMES_PUBLIC=${HOST:+https://$HOST:$NC_TS}
 Environment=HERMES_DATA=$HOME/.mythstead/hermes
+Environment=ATHENA_INBOX=$MEDIA_DIR/inbox/documents
 Restart=on-failure
 RestartSec=3
 

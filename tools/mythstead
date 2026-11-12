@@ -103,6 +103,68 @@ case "${1:-help}" in
     sudo systemctl restart olympus
     echo "✓ $(opt_info "$a" | cut -d'|' -f1) is in ${HOME_NAME} now. Backups include it from tonight." ;;
   hestia-connect) bash "$DEST/apps/hestia/setup.sh" connect ;;
+  cleanup)               # things Mythstead doesn't need any more; each one asks first
+    yes(){ local a; read -rp "$1 [y/N] " a </dev/tty; [[ "$a" =~ ^[Yy] ]]; }
+    found=0
+    echo "${C}Tidying up what ${PRODUCT_NAME} doesn't need any more${R}  (each one asks first; your own files are never touched)"
+    # 1. Paperless, the old Athena (only once Athena has taken over from it)
+    if sudo test -f /opt/athena/docker-compose.yml && sudo grep -q paperless-ngx /opt/athena/docker-compose.yml 2>/dev/null; then
+      found=1; echo
+      if sudo test -f /opt/athena/MOVED-TO-ATHENA.txt && systemctl is-active --quiet athena; then
+        echo "▸ Paperless, the old Athena: $(sudo du -sh /opt/athena 2>/dev/null | cut -f1) in /opt/athena, plus its programs."
+        echo "  Athena has taken over from it (your documents are in Athena now)."
+        if yes "  Remove Paperless for good?"; then
+          (cd /opt/athena && sudo docker compose down -v --remove-orphans >/dev/null 2>&1)
+          for img in ghcr.io/paperless-ngx/paperless-ngx:latest docker.io/library/postgres:18 docker.io/valkey/valkey:9-alpine; do
+            sudo docker image rm "$img" >/dev/null 2>&1 || true        # one another app still uses is kept (Docker refuses)
+          done
+          sudo rm -rf /opt/athena
+          echo "  ✓ Gone"
+        fi
+      else
+        echo "▸ Paperless (the old Athena) is still there because Athena hasn't taken over from it yet."
+        echo "  Run the update first; it brings your documents across. Then run this again."
+      fi
+    fi
+    # 2. Nextcloud's sample files in your Drive (photos, templates, its manual): only ones exactly as Nextcloud left them
+    if sudo docker ps --format '{{.Names}}' 2>/dev/null | grep -qx hermes; then
+      samples='U=/var/www/html/data/$2/files; cd /var/www/html/core/skeleton 2>/dev/null || exit 0
+        find . -type f | while IFS= read -r f; do t="$U/${f#./}"; [ -f "$t" ] && cmp -s "$f" "$t" && { [ "$1" = rm ] && rm -f "$t"; echo x; }; done | wc -l
+        [ "$1" = rm ] && find . -mindepth 1 -type d | sort -r | while IFS= read -r d; do rmdir "$U/${d#./}" 2>/dev/null; done; true'
+      users=$(sudo docker exec -u www-data hermes php occ user:list --output=json 2>/dev/null | python3 -c 'import json,sys; print(" ".join(json.load(sys.stdin)))' 2>/dev/null)
+      total=0; with=""
+      for u in $users; do
+        n=$(sudo docker exec -u www-data hermes bash -c "$samples" _ count "$u" 2>/dev/null | head -n1 | tr -dc '0-9'); n=${n:-0}
+        [ "$n" -gt 0 ] && { total=$((total + n)); with="$with $u"; }
+      done
+      # new accounts start empty from now on
+      sudo docker exec -u www-data hermes php occ config:system:set skeletondirectory --value= >/dev/null 2>&1
+      sudo docker exec -u www-data hermes php occ config:system:set templatedirectory --value= >/dev/null 2>&1
+      if [ "$total" -gt 0 ]; then
+        found=1; echo
+        echo "▸ Nextcloud's sample files in your Drive: $total (its photos, templates and manual), for:$with"
+        echo "  Only ones exactly as Nextcloud left them: anything you've added or changed stays."
+        if yes "  Remove them?"; then
+          for u in $with; do
+            sudo docker exec -u www-data hermes bash -c "$samples" _ rm "$u" >/dev/null
+            sudo docker exec -u www-data hermes php occ files:scan --path="/$u/files" >/dev/null 2>&1
+          done
+          echo "  ✓ Gone (new accounts start empty from now on)"
+        fi
+      fi
+    fi
+    # 3. old downloaded versions of apps that nothing uses now
+    if command -v docker >/dev/null; then
+      reclaim=$(sudo docker system df --format '{{.Type}} {{.Reclaimable}}' 2>/dev/null | awk '$1=="Images"{print $2}')
+      case "$reclaim" in ""|0B|0) ;; *)
+        found=1; echo
+        echo "▸ Old downloaded versions of apps that nothing uses any more: about $reclaim"
+        if yes "  Remove them? (anything an installed app uses is kept)"; then
+          sudo docker image prune -af >/dev/null 2>&1 && echo "  ✓ Gone"
+        fi ;;
+      esac
+    fi
+    [ "$found" = 1 ] && echo || echo "Nothing to tidy: it's all in use." ;;
   drive-password)        # Hermes (your Drive): see the account names, and set a new password for one
     sudo docker ps --format '{{.Names}}' | grep -qx hermes || { echo "Hermes's Drive (Nextcloud) isn't running. Start it:  cd /opt/hermes && sudo docker compose up -d"; exit 1; }
     echo "Your Drive's accounts:"
@@ -171,6 +233,7 @@ ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
   mythstead music           file what's in the music inbox now  (also: music --connect for song recognition)
   mythstead books           file what's in the books inbox now (after: mythstead add clio)
   mythstead add             add photos, books, ad blocking, documents, your own Drive or smart home
+  mythstead cleanup         remove what's not needed any more (the old Paperless, Nextcloud's sample files, old app downloads); asks first
   mythstead drive-password  forgot your Drive (Hermes) password? See the account name and set a new one
   mythstead hestia-connect  show your lights and plugs in ${HOME_NAME} (after: mythstead add hestia)
   mythstead aegis-switch    let Aegis switch itself on and off for your phone (after: mythstead add aegis)

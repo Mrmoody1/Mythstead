@@ -46,7 +46,10 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "hermes.db")
 NS = {"d": "DAV:", "oc": "http://owncloud.org/ns", "nc": "http://nextcloud.org/ns"}
 PROPS = """<d:getlastmodified/><d:getcontentlength/><d:getcontenttype/><d:resourcetype/><d:getetag/><d:displayname/>
-<oc:fileid/><oc:size/><oc:favorite/><oc:share-types/><oc:permissions/><nc:has-preview/>"""
+<oc:fileid/><oc:size/><oc:favorite/><oc:share-types/><oc:permissions/><nc:has-preview/><nc:mount-type/>"""
+ATHENA_INBOX = os.environ.get("ATHENA_INBOX", "").rstrip("/")     # Athena reads what's put here (letters, bills)
+ATHENA_MOUNT = "/Letters & bills"                                # Athena's documents, read-only in your Drive
+ATHENA_TYPES = {".pdf", ".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".tif", ".tiff"}
 NOOP = urllib.request.build_opener(type("NoRedirect", (urllib.request.HTTPRedirectHandler,), {"redirect_request": lambda *a, **k: None}))
 
 
@@ -147,6 +150,8 @@ def parse(xml_bytes, uid, base=None):
         path = href[len(prefix):] if href.startswith(prefix) else href
         is_dir = prop.find("d:resourcetype/d:collection", NS) is not None
         path = "/" + path.strip("/")
+        if any(part.startswith(".") for part in path.split("/")):
+            continue                                   # hidden things (an app's own working files) stay hidden
         size = prop.findtext("oc:size", None, NS) or prop.findtext("d:getcontentlength", None, NS) or "0"
         shares = [s.text for s in prop.findall("oc:share-types/oc:share-type", NS)]
         out.append({
@@ -160,6 +165,7 @@ def parse(xml_bytes, uid, base=None):
             "shared": bool(shares), "link": "3" in shares,
             "preview": prop.findtext("nc:has-preview", "false", NS) == "true",
             "perms": prop.findtext("oc:permissions", "", NS) or "",
+            "ext": prop.findtext("nc:mount-type", "", NS) == "external",
             "_prop": prop,
         })
     return out
@@ -260,7 +266,7 @@ class Handler(SimpleHTTPRequestHandler):
         s = self.session()
         if not s:
             return self.j({"error": "Sign in first."}, 401)
-        fn = getattr(self, f"{method.lower()}_{name.replace('/', '_')}", None)
+        fn = getattr(self, f"{method.lower()}_{name.replace('/', '_').replace('-', '_')}", None)
         if not fn:
             return self.j({"error": "Not found"}, 404)
         try:
@@ -344,8 +350,64 @@ class Handler(SimpleHTTPRequestHandler):
             disk = {"total": du.total, "free": du.free}
         except OSError:
             pass
-        return self.j({"user": s["uid"], "name": s["name"], "used": used, "free": free, "disk": disk,
+        athena = None
+        if ATHENA_INBOX:
+            m = self.propfind(s, ATHENA_MOUNT, "0")
+            athena = {"mount": ATHENA_MOUNT if m.status == 207 else None, "port": int(os.environ.get("ATHENA_PORT_LOCAL", "8010")),
+                      "ts": int(os.environ.get("TS_ATHENA", "8843"))}
+        return self.j({"user": s["uid"], "name": s["name"], "used": used, "free": free, "disk": disk, "athena": athena,
                        "sync": PUBLIC or None, "classic": (PUBLIC or "") + "/index.php/apps/files/"})
+
+    # ---------- handing letters and bills to Athena (it reads them and files them)
+    def to_inbox(self, s, name, source, length=None):
+        name = name_ok(posixpath.basename(name))
+        if not name or posixpath.splitext(name)[1].lower() not in ATHENA_TYPES:
+            return f"“{name or 'That'}” isn't a PDF or a photo, so Athena can't read it."
+        os.makedirs(ATHENA_INBOX, exist_ok=True)
+        dest = os.path.join(ATHENA_INBOX, f"{int(time.time() * 1000)}-{name}")
+        with open(dest + ".athena.json", "w") as f:                      # who it's from (Athena reads this with the file)
+            json.dump({"owner": s["uid"], "shared": True, "name": name}, f)
+        tmp = dest + ".part"
+        with open(tmp, "wb") as f:
+            if length is None:
+                shutil.copyfileobj(source, f, 1 << 20)
+            else:
+                left = length
+                while left > 0:
+                    chunk = source.read(min(1 << 20, left))
+                    if not chunk:
+                        break
+                    f.write(chunk); left -= len(chunk)
+                if left:
+                    os.remove(tmp); os.remove(dest + ".athena.json")
+                    return "The upload was cut off."
+        os.replace(tmp, dest)
+        return None
+
+    def post_to_athena(self, s, q):
+        """Files from your Drive to Athena (a copy: they stay in your Drive too)."""
+        if not ATHENA_INBOX:
+            return self.j({"error": "Athena isn't on this PC."}, 404)
+        done, errors = [], []
+        for p in (self.body().get("paths") or [])[:500]:
+            p = clean(p)
+            a = self.nc(s, "GET", dav(s["uid"], p), stream=True, timeout=600)
+            if a.status != 200:
+                errors.append(f"“{posixpath.basename(p)}” couldn't be opened."); continue
+            with a.stream:
+                err = self.to_inbox(s, posixpath.basename(p), a.stream)
+            (errors.append(err) if err else done.append(p))
+        return self.j({"done": done, "errors": errors[:5]})
+
+    def put_athena_upload(self, s, q):
+        """A file from your computer straight to Athena."""
+        if not ATHENA_INBOX:
+            return self.j({"error": "Athena isn't on this PC."}, 404)
+        n = int(self.headers.get("Content-Length") or 0)
+        err = self.to_inbox(s, q.get("name") or "", self.rfile, n)
+        if err:
+            return self.j({"error": err}, 400)
+        return self.j({"ok": True})
 
     # ---------- looking at your files
     def propfind(self, s, path, depth="1"):

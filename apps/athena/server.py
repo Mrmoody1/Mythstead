@@ -499,7 +499,8 @@ class Handler(SimpleHTTPRequestHandler):
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
         sess = session_of(self)
         if u.path == "/api/me":
-            return self.j({"user": sess["user"], "admin": sess["admin"]} if sess else {"user": None})
+            hermes = {"port": int(os.environ["PORT_HERMES"]), "ts": int(os.environ.get("TS_HERMES") or 7844)} if str(os.environ.get("PORT_HERMES", "")).isdigit() else None
+            return self.j({"user": sess["user"], "admin": sess["admin"], "hermes": hermes} if sess else {"user": None})
         if u.path == "/api/health":
             return self.j({"ok": True})
         if not sess:

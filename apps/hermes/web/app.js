@@ -33,6 +33,8 @@ const ICONS = {
   back: P('<path d="M15 18l-6-6 6-6"/>'),
   next: P('<path d="M9 18l6-6-6-6"/>'),
   logout: P('<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l-5-5 5-5M5 12h11"/>'),
+  mail: P('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'),
+  athena: P('<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>'),
   camera: P('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
   phone: P('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>'),
   laptop: P('<rect x="4" y="5" width="16" height="11" rx="1"/><path d="M2 19h20"/>'),
@@ -99,6 +101,11 @@ function kind(i){
   return 'other';
 }
 const KIND_NAME = { dir: 'Folder', img: 'Picture', vid: 'Video', aud: 'Sound', pdf: 'PDF', zip: 'Archive', sheet: 'Spreadsheet', slide: 'Slides', doc: 'Document', code: 'Code', txt: 'Text', other: 'File' };
+const ATH = () => (me && me.athena) || null;
+const athMount = () => (ATH() && ATH().mount) || null;
+const isRO = (p) => !!athMount() && (p === athMount() || p.startsWith(athMount() + '/'));   // Athena's letters: read-only here
+const forAthena = (i) => !i.dir && /\.(pdf|jpe?g|png|webp|heic|heif|tiff?)$/i.test(i.name);
+const athenaUrl = () => { const a = ATH(); if (!a) return null; return location.hostname.endsWith('.ts.net') ? `https://${location.hostname}:${a.ts}` : `http://${location.hostname}:${a.port}`; };
 const fileUrl = (p, dl) => '/api/file?path=' + encodeURIComponent(p) + (dl ? '&dl=1' : '');
 const hashOf = (p) => '#/files' + (p === '/' ? '' : p.split('/').map(encodeURIComponent).join('/'));
 
@@ -135,10 +142,16 @@ function label(i){
 function badges(i){
   return (i.star ? `<span class="st" title="Starred">${icon('starOn')}</span>` : '') + (i.shared ? `<span title="Shared">${icon('link')}</span>` : '');
 }
+function dropAttr(i){
+  if (!i.dir) return '';
+  if (i.path === athMount()) return 'data-drop="athena"';
+  if (isRO(i.path)) return '';
+  return `data-drop="folder:${esc(i.path)}"`;
+}
 function card(i, { where = false } = {}){
   ITEMS.set(i.path, i);
   const href = i.dir ? hashOf(i.path) : fileUrl(i.path);
-  return `<a class="it ${i.dir ? 'dir' : ''}" href="${href}" data-path="${esc(i.path)}" data-pick draggable="true" tabindex="-1" ${i.dir ? `data-drop="folder:${esc(i.path)}"` : ''} aria-label="${esc(label(i))}">
+  return `<a class="it ${i.dir ? 'dir' : ''}" href="${href}" data-path="${esc(i.path)}" data-pick draggable="true" tabindex="-1" ${dropAttr(i)} aria-label="${esc(label(i))}">
     <span class="tick" aria-hidden="true">${icon('check')}</span>
     <span class="pv">${pic(i)}<span class="badges">${badges(i)}</span></span>
     <span class="nm">${esc(i.name)}</span>
@@ -147,7 +160,7 @@ function card(i, { where = false } = {}){
 function row(i, { where = false } = {}){
   ITEMS.set(i.path, i);
   const href = i.dir ? hashOf(i.path) : fileUrl(i.path);
-  return `<a class="row" href="${href}" data-path="${esc(i.path)}" data-pick draggable="true" tabindex="-1" ${i.dir ? `data-drop="folder:${esc(i.path)}"` : ''} aria-label="${esc(label(i))}">
+  return `<a class="row" href="${href}" data-path="${esc(i.path)}" data-pick draggable="true" tabindex="-1" ${dropAttr(i)} aria-label="${esc(label(i))}">
     <span class="tick" aria-hidden="true">${icon('check')}</span>
     <span class="rname"><span class="ic">${pic(i, 96)}</span><span><b>${esc(i.name)}${i.star ? `<span class="st">${icon('starOn')}</span>` : ''}${i.shared ? icon('link') : ''}</b><small class="mob">${esc([i.dir ? '' : size(i.size), ago(i.mtime)].filter(Boolean).join(' · '))}</small></span></span>
     ${where ? `<span class="rc">${esc(parent(i.path) === '/' ? 'My files' : parent(i.path).slice(1))}</span>` : ''}
@@ -176,7 +189,7 @@ function crumbs(path){
   let acc = '', html = `<nav class="crumbs" aria-label="Where you are"><a href="#/files" data-drop="folder:/">My files</a>`;
   parts.forEach((p, i) => {
     acc += '/' + p;
-    html += `<span class="sep" aria-hidden="true">/</span>` + (i === parts.length - 1 ? `<span class="cur" aria-current="page">${esc(p)}</span>` : `<a href="${hashOf(acc)}" data-drop="folder:${esc(acc)}">${esc(p)}</a>`);
+    html += `<span class="sep" aria-hidden="true">/</span>` + (i === parts.length - 1 ? `<span class="cur" aria-current="page">${esc(p)}</span>` : `<a href="${hashOf(acc)}" ${acc === athMount() ? 'data-drop="athena"' : isRO(acc) ? '' : `data-drop="folder:${esc(acc)}"`}>${esc(p)}</a>`);
   });
   return html + '</nav>';
 }
@@ -191,6 +204,7 @@ const routes = {
       recent.items.forEach(i => ITEMS.set(i.path, i));
       html += `<section class="sec" aria-label="Recent files"><div class="sechead"><h2 style="font-size:15px">Recent</h2><a href="#/recent">See all</a></div><div class="strip">${recent.items.map(i => card(i, { where: true }).replace('data-pick', 'data-recent').replace('tabindex="-1"', 'tabindex="0"').replace(/<span class="tick"[^]*?<\/span>/, '')).join('')}</div></section>`;
     }
+    if (isRO(path)) html += `<div class="tip">${icon('athena')}<span><b>Athena's letters and bills</b>, as Athena files them. They're read-only here: ${touchy ? 'pick some and choose Copy to…' : 'drag them into your own folders'} to keep a copy, or ${touchy ? 'add files here' : 'drop files here'} to send them to Athena. To rename or sort them, use Athena.</span>${athenaUrl() ? `<a class="ghost" href="${esc(athenaUrl())}" target="_blank" rel="noopener">${icon('open')}Open Athena</a>` : ''}</div>`;
     if (!n) html += `<div class="empty">${icon('folder')}<b>${path === '/' ? 'Your Drive is empty' : 'This folder is empty'}</b>${touchy ? 'Tap Add to put files or photos here.' : 'Drop files or whole folders from your computer here, or press Upload.'}</div>`;
     else html += itemsHTML(r.items);
     if (n && !store.get('tipSeen')) html += `<div class="tip">${icon('pick')}<span><b>Tip:</b> ${touchy ? 'press and hold a file to pick it, then tap others. Tap Pick to choose several' : 'drag files onto a folder to move them (hold Ctrl to copy). Ctrl-click or Shift-click to pick several, right-click for more, arrow keys and Space work too'}. Everything can be undone.</span><button class="ibtn" id="tipX" type="button" aria-label="Got it, hide this tip">${icon('x')}</button></div>`;
@@ -257,7 +271,7 @@ function parseHash(){
   const parts = path.split('/');
   const route = routes[parts[0]] ? parts[0] : 'files';
   const arg = route === 'files' ? clean('/' + parts.slice(1).map(decodeURIComponent).join('/')) : route === 'search' ? new URLSearchParams(qs).get('q') || '' : '';
-  return { route, path: route === 'files' ? arg : null, arg };
+  return { route, path: route === 'files' ? arg : null, arg, open: route === 'files' ? new URLSearchParams(qs || '').get('open') : null };
 }
 const clean = (p) => ('/' + p.split('/').filter(Boolean).join('/'));
 function markNav(){
@@ -287,6 +301,7 @@ async function render({ keepFocus = false } = {}){
   for (const p of [...SEL]) if (!view().querySelector(`[data-pick][data-path="${CSS.escape(p)}"]`)) SEL.delete(p);
   paintSel(); paintCut();
   (AFTER[here.route] || (() => {}))();
+  if (here.open && newPage) { const p = join(here.path, here.open); const el = view().querySelector(`[data-pick][data-path="${CSS.escape(p)}"]`); if (el) { el.focus(); openViewer(p); } }
   AFTER.common();
   // keyboard: one thing in the list can be reached with Tab; arrows move from there
   const items = $$('[data-pick]', view());
@@ -380,7 +395,7 @@ function pickFolder(title, start, verb, avoid = []){
       let r;
       try { r = await api('folders?path=' + encodeURIComponent(at)); } catch (e) { toast(e.message); at = '/'; r = await api('folders?path=/'); }
       const parts = at.split('/').filter(Boolean); let acc = '';
-      const bad = (p) => avoid.some(a => (p + '/').startsWith(a + '/'));
+      const bad = (p) => avoid.some(a => (p + '/').startsWith(a + '/')) || isRO(p);
       openSheet(title, `<div class="pcrumbs" aria-label="Where">${at === '/' ? '<b>My files</b>' : '<button type="button" data-go="/">My files</button>'}${parts.map((p, i) => { acc += '/' + p; return '<span aria-hidden="true">/</span>' + (i === parts.length - 1 ? `<b>${esc(p)}</b>` : `<button type="button" data-go="${esc(acc)}">${esc(p)}</button>`); }).join('')}</div>
         <div class="picklist" role="list">${at !== '/' ? `<button type="button" class="pickit" data-go="${esc(parent(at))}">${icon('back')}<span>Up to ${esc(base(parent(at)))}</span></button>` : ''}
           ${r.items.map(f => `<button type="button" class="pickit" data-go="${esc(f.path)}" ${bad(f.path) ? 'disabled' : ''}><span class="t-dir">${icon('k-dir')}</span><span>${esc(f.name)}</span>${icon('next')}</button>`).join('') || '<p class="sub" style="padding:10px">No folders in here.</p>'}</div>
@@ -422,11 +437,14 @@ function paintSel(){
 function paintCut(){ $$('[data-pick]', view()).forEach(el => el.classList.toggle('cut', !!(clip && clip.cut && clip.paths.includes(el.dataset.path)))); }
 function actionsFor(ps){
   const one = ps.length === 1, it = ITEMS.get(ps[0]) || {}, allStar = ps.every(p => (ITEMS.get(p) || {}).star);
+  const ro = ps.some(isRO), toAth = !!ATH() && !ro && ps.every(p => forAthena(ITEMS.get(p) || { name: p }));
+  if (ro) return [one && ['open', it.dir ? 'Open' : 'Look', 'open'], ['copy', 'Copy to…', 'copy'], ['download', ps.length > 1 || it.dir ? 'Download .zip' : 'Download', 'dl'], ['all', 'Pick all', 'pick']].filter(Boolean);
   return [
     one && ['open', it.dir ? 'Open' : 'Look', 'open'],
     one && ['rename', 'Rename', 'pen'],
     ['move', 'Move to…', 'folderIn'],
     ['copy', 'Copy to…', 'copy'],
+    toAth && ['athena', 'Send to Athena', 'athena'],
     one && ['share', 'Share link', 'link'],
     ['star', allStar ? 'Unstar' : 'Star', allStar ? 'starOn' : 'star'],
     ['download', ps.length > 1 || it.dir ? 'Download .zip' : 'Download', 'dl'],
@@ -434,8 +452,19 @@ function actionsFor(ps){
     ['all', 'Pick all', 'pick'],
   ].filter(Boolean);
 }
-function inFolder(){ return here.route === 'files' ? here.path : '/'; }
+function inFolder(){ return here.route === 'files' && !isRO(here.path) ? here.path : '/'; }
+async function sendToAthena(ps){
+  const files = ps.filter(p => { const i = ITEMS.get(p) || { name: p }; return forAthena(i); });
+  if (!files.length) { toast('Athena reads PDFs and photos of letters: pick one of those.'); return; }
+  try {
+    const r = await api('to-athena', { method: 'POST', body: { paths: files } });
+    toast(r.done.length ? `Sent ${plural(r.done.length, 'file')} to Athena: it reads and files ${r.done.length === 1 ? 'it' : 'them'} in a moment (${r.done.length === 1 ? 'it stays' : 'they stay'} here too)` : (r.errors[0] || 'Nothing was sent.'));
+  } catch (e) { toast(e.message); }
+}
 async function moveThem(ps, into, copy = false){
+  if (isRO(into) && into !== athMount()) { toast('Athena’s folders are read-only here. Drop files on Letters & bills to send them to Athena.'); return; }
+  if (into === athMount()) return sendToAthena(ps);
+  if (ps.some(isRO)) copy = true;          // Athena's letters stay where Athena keeps them: you get a copy
   ps = ps.filter(p => p !== into && parent(p) !== into || copy);
   if (!ps.length) { toast(copy ? 'Nothing to copy.' : 'They’re already there.'); return; }
   try {
@@ -498,6 +527,7 @@ const ACT = {
     toast(one ? 'Downloading' : 'Making a .zip as it downloads…');
   },
   delete: (ps) => binThem(ps),
+  athena: (ps) => sendToAthena(ps),
   all: () => { onScreen().forEach(p => SEL.add(p)); paintSel(); say(`Picked all ${SEL.size}`); },
 };
 $('#selActs').addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) ACT[b.dataset.act](picked()); });
@@ -688,7 +718,7 @@ function dropTarget(e){
     if (d.startsWith('folder:') && dragging && dragging.some(p => (d.slice(7) + '/').startsWith(p + '/'))) return null;   // not into itself
     return t;
   }
-  if (isFiles(e) && d.startsWith('folder:')) return t;
+  if (isFiles(e) && (d.startsWith('folder:') || d === 'athena')) return t;
   return null;
 }
 document.addEventListener('dragover', (e) => {
@@ -699,7 +729,7 @@ document.addEventListener('dragover', (e) => {
   const copy = isFiles(e) || e.ctrlKey || e.altKey || e.metaKey;
   e.dataTransfer.dropEffect = copy ? 'copy' : 'move';
   t.classList.add('over');
-  if (isFiles(e)) $('#dropText').textContent = `Drop to upload into ${t.dataset.drop.slice(7) === '/' ? 'My files' : base(t.dataset.drop.slice(7))}`;
+  if (isFiles(e)) $('#dropText').textContent = t.dataset.drop === 'athena' ? 'Drop to send them to Athena (it reads and files letters and bills)' : `Drop to upload into ${t.dataset.drop.slice(7) === '/' ? 'My files' : base(t.dataset.drop.slice(7))}`;
 });
 document.addEventListener('drop', async (e) => {
   const t = dropTarget(e);
@@ -707,20 +737,21 @@ document.addEventListener('drop', async (e) => {
   if (!t) return;
   e.preventDefault(); e.stopPropagation(); hideCover();
   const d = t.dataset.drop;
-  if (isFiles(e)) { const got = await filesFrom(e.dataTransfer); return upload(got, d.slice(7)); }
+  if (isFiles(e)) { const got = await filesFrom(e.dataTransfer); return d === 'athena' ? uploadAthena(got) : upload(got, d.slice(7)); }
   const ps = JSON.parse(e.dataTransfer.getData(DRAG) || '[]');
   if (!ps.length) return;
-  if (d === 'bin') return binThem(ps);
+  if (d === 'athena') return sendToAthena(ps);
+  if (d === 'bin') { if (ps.some(isRO)) { toast('Athena’s letters can only be deleted in Athena.'); return; } return binThem(ps); }
   if (d === 'star') return api('star', { method: 'POST', body: { paths: ps, on: true } }).then(() => { toast(`Starred ${them(ps)}`); refresh(); });
   moveThem(ps, d.slice(7), e.ctrlKey || e.altKey || e.metaKey);
 }, true);
 // files and folders from the computer, dropped on the page itself: into the folder you're in
 let depth = 0;
 function hideCover(){ depth = 0; $('#dropCover').classList.remove('on'); }
-addEventListener('dragenter', (e) => { if (isFiles(e) && me) { e.preventDefault(); depth++; $('#dropText').textContent = `Drop to upload into ${here.route === 'files' && here.path !== '/' ? base(here.path) : 'My files'}`; $('#dropCover').classList.add('on'); } });
+addEventListener('dragenter', (e) => { if (isFiles(e) && me) { e.preventDefault(); depth++; $('#dropText').textContent = here.route === 'files' && isRO(here.path) ? 'Drop to send them to Athena' : `Drop to upload into ${here.route === 'files' && here.path !== '/' ? base(here.path) : 'My files'}`; $('#dropCover').classList.add('on'); } });
 addEventListener('dragleave', (e) => { if (isFiles(e) && --depth <= 0) hideCover(); });
 addEventListener('dragover', (e) => { if (isFiles(e)) e.preventDefault(); });
-addEventListener('drop', async (e) => { if (!isFiles(e)) return; e.preventDefault(); hideCover(); if (me) upload(await filesFrom(e.dataTransfer), inFolder()); });
+addEventListener('drop', async (e) => { if (!isFiles(e)) return; e.preventDefault(); hideCover(); if (!me) return; const got = await filesFrom(e.dataTransfer); here.route === 'files' && isRO(here.path) ? uploadAthena(got) : upload(got, inFolder()); });
 
 // what was dropped: files, and the files inside dropped folders (kept in their folders)
 async function filesFrom(dt){
@@ -755,6 +786,7 @@ function xhr(method, url, body, onProgress, job){
 }
 async function sendOne(job){
   const f = job.file, mtime = Math.floor((f.lastModified || Date.now()) / 1000);
+  if (job.athena) { await xhr('PUT', '/api/athena-upload?' + new URLSearchParams({ name: f.name }), f, (n) => { job.sent = n; paintUps(); }, job); return; }
   if (f.size <= SMALL) {
     const q = new URLSearchParams({ folder: job.folder, name: f.name, conflict: job.conflict, mtime });
     const r = await xhr('PUT', '/api/upload?' + q, f, (n) => { job.sent = n; paintUps(); }, job);
@@ -809,6 +841,15 @@ function uploadsDone(){
   clearTimeout(upsHideT);
   if (!UPS.some(j => j.state === 'failed')) upsHideT = setTimeout(() => { if (!UPS.some(j => j.state === 'waiting' || j.state === 'sending')) { UPS.length = 0; $('#ups').classList.remove('on'); } }, 4000);
 }
+function uploadAthena(got){
+  const ok = (got || []).filter(g => forAthena({ name: g.file.name }));
+  if (!ok.length) { toast('Athena reads PDFs and photos of letters: those weren’t any.'); return; }
+  if (ok.length < got.length) toast(`${plural(got.length - ok.length, 'file')} skipped: Athena reads PDFs and photos`);
+  const batch = lastBatchAt = Date.now();
+  ok.forEach(g => UPS.push({ file: g.file, name: g.file.name, folder: 'Athena', size: g.file.size, sent: 0, state: 'waiting', athena: true, batch }));
+  clearTimeout(upsHideT); $('#ups').classList.add('on'); $('#ups').classList.remove('min');
+  paintUps(); say(`Sending ${plural(ok.length, 'file')} to Athena`); startWorkers();
+}
 async function upload(got, folder){
   if (!got || (!got.length && !(got.dirs || []).length)) return;
   folder = folder || '/';
@@ -855,7 +896,7 @@ function paintUps(){
     const idx = UPS.indexOf(j);
     const st = { waiting: 'Waiting', sending: `${size(j.sent)} of ${size(j.size)}`, done: '✓ Added', failed: j.err || 'Didn’t upload', skipped: 'Skipped (already there)', cancelled: 'Cancelled' }[j.state];
     return `<div class="up"><span>${esc(j.name)}</span>${j.state === 'sending' || j.state === 'waiting' ? `<button type="button" data-cancel="${idx}" aria-label="Cancel ${esc(j.name)}">Cancel</button>` : j.state === 'failed' ? `<button type="button" data-retry="${idx}" aria-label="Try ${esc(j.name)} again">Try again</button>` : '<span></span>'}
-      <small class="${j.state === 'failed' ? 'bad' : j.state === 'done' ? 'ok' : ''}">${esc(st)} · ${esc(j.folder === '/' ? 'My files' : base(j.folder))}</small>
+      <small class="${j.state === 'failed' ? 'bad' : j.state === 'done' ? 'ok' : ''}">${esc(j.athena && j.state === 'done' ? '✓ Sent: Athena reads it next' : st)} · ${esc(j.athena ? 'to Athena' : j.folder === '/' ? 'My files' : base(j.folder))}</small>
       ${j.state === 'sending' ? `<span class="pbar"><i style="width:${j.size ? 100 * j.sent / j.size : 0}%"></i></span>` : ''}</div>`;
   }).join('');
 }
@@ -873,6 +914,7 @@ addEventListener('beforeunload', (e) => { if (UPS.some(j => j.state === 'waiting
 
 // buttons that add things
 async function newFolder(){
+  if (here.route === 'files' && isRO(here.path)) { toast('Athena keeps its own folders: make yours in My files.'); location.hash = '#/files'; return; }
   const v = await ask('New folder', 'New folder', { note: here.route === 'files' && here.path !== '/' ? `In ${base(here.path)}` : 'In My files', button: 'Make it' });
   if (!v) return;
   try { const r = await api('mkdir', { method: 'POST', body: { path: join(inFolder(), v), unique: true } }); cameFrom = r.path; toast(`Made “${r.name}”`); if (here.route !== 'files') location.hash = hashOf(inFolder()); refresh(); }
@@ -945,8 +987,14 @@ viewer.addEventListener('keydown', (e) => {
 async function loadSide(){
   try { places = (await api('folders?path=/')).items; } catch {}
   $('#placeNav').innerHTML = `<div class="navlabel">Folders<button class="lbtn" id="sideNew" type="button" title="New folder" aria-label="New folder">${icon('plus')}</button></div>` +
-    places.slice(0, 14).map(f => `<a class="nav" href="${hashOf(f.path)}" data-route="place:${esc(f.path)}" data-drop="folder:${esc(f.path)}">${icon('folder')}<span class="nm">${esc(f.name)}</span></a>`).join('');
+    places.filter(f => f.path !== athMount()).slice(0, 14).map(f => `<a class="nav" href="${hashOf(f.path)}" data-route="place:${esc(f.path)}" data-drop="folder:${esc(f.path)}">${icon('folder')}<span class="nm">${esc(f.name)}</span></a>`).join('');
   $('#sideNew').onclick = newFolder;
+  const a = ATH(), li = $('#athNav');
+  if (a && li) {
+    li.classList.remove('hidden');
+    li.href = a.mount ? hashOf(a.mount) : athenaUrl();
+    if (a.mount) { li.removeAttribute('target'); li.dataset.route = 'place:' + a.mount; } else li.target = '_blank';
+  }
   markNav();
   try {
     const m = await api('me');
@@ -960,6 +1008,7 @@ function showLogin(){ $('#app').classList.add('hidden'); $('#login').classList.r
 async function showApp(){
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
   $('#meName').textContent = me.name || me.user; $('#meAv').textContent = (me.name || me.user).charAt(0);
+  try { me.athena = (await api('me')).athena; } catch {}
   await render();
   loadSide();
 }
