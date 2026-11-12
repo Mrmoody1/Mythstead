@@ -52,6 +52,12 @@ def to_pdf(sources, out, work):
     return "Athena reads PDFs and photos of pages (JPEG, PNG, WebP, HEIC, TIFF)"
 
 
+def join_pdfs(paths, out):
+    """Several PDFs into one, in order. Returns a problem, or None."""
+    r = run(["pdfunite", *paths, out], 300)
+    return None if r.returncode == 0 and os.path.exists(out) else "couldn't join them"
+
+
 def read_pdf(src, out):
     """Make `out` a searchable copy of `src` (the words on scanned pages are read). Returns a note on problems."""
     cmd = OCRMYPDF + ["--skip-text", "--rotate-pages", "--rotate-pages-threshold", "8", "-l", LANG,

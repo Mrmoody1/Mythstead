@@ -76,11 +76,16 @@ def setup_db():
         CREATE TABLE IF NOT EXISTS senders (name TEXT PRIMARY KEY, marks TEXT DEFAULT '[]');
         CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user TEXT, admin INTEGER, expires REAL);
         CREATE TABLE IF NOT EXISTS prefs (user TEXT PRIMARY KEY, data TEXT DEFAULT '{}');
+        CREATE TABLE IF NOT EXISTS folders (name TEXT PRIMARY KEY COLLATE NOCASE, added REAL);
+        CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT);
         """)
+        if "folder" not in {r[1] for r in c.execute("PRAGMA table_info(docs)")}:
+            c.execute("ALTER TABLE docs ADD COLUMN folder TEXT DEFAULT ''")
 
 
 def row(d, full=False):
-    out = {k: d[k] for k in ("id", "title", "sender", "kind", "date", "due", "amount", "paid", "pages", "size", "owner", "shared", "added", "problem")}
+    out = {k: d[k] for k in ("id", "title", "sender", "kind", "date", "due", "amount", "paid", "pages", "size", "owner", "shared", "added", "problem", "folder")}
+    out["folder"] = out["folder"] or ""
     out["tags"] = json.loads(d["tags"] or "[]")
     out["notes"] = d["notes"]
     out["paid"] = bool(d["paid"]); out["shared"] = bool(d["shared"])
@@ -125,11 +130,62 @@ def safe(name, fallback="Document"):
     return re.sub(r"\s{2,}", " ", name)[:90] or fallback
 
 
-def file_name(d):
+# How documents are named and sorted on the PC (Settings → Naming). Changing it renames every document to match.
+NAME_STYLES = {                     # what a file is called
+    "date-sender-title": "{date} {sender} - {title}",
+    "sender-title-date": "{sender} - {title} ({date})",
+    "title-sender-date": "{title} - {sender} - {date}",
+    "date-title": "{date} {title}",
+}
+LAYOUTS = {                         # which folders it goes in (inside your own folder, if it's in one)
+    "year": ["{year}"],
+    "year-sender": ["{year}", "{sender}"],
+    "sender": ["{sender}"],
+    "kind": ["{kind}"],
+    "none": [],
+}
+NAMING_DEFAULT = {"name": "date-sender-title", "layout": "year"}
+
+
+def naming():
+    with db() as c:
+        got = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM config WHERE key IN ('name', 'layout')")}
+    return {"name": got.get("name") if got.get("name") in NAME_STYLES else NAMING_DEFAULT["name"],
+            "layout": got.get("layout") if got.get("layout") in LAYOUTS else NAMING_DEFAULT["layout"]}
+
+
+def folder_name(name):
+    """A folder name that's safe on any PC, or '' if it can't be one."""
+    name = safe(name, "")[:60].strip()
+    return "" if name.lower() in ("inbox", "athena") else name
+
+
+def file_name(d, n=None):
+    n = n or naming()
     date = d.get("date") or dt.date.fromtimestamp(d.get("added") or time.time()).isoformat()
-    year = date[:4]
-    who = f"{safe(d['sender'])} - " if d.get("sender") else ""
-    return os.path.join(year, f"{date} {who}{safe(d['title'])}.pdf")
+    parts = {"date": date, "year": date[:4], "title": safe(d.get("title")), "sender": safe(d.get("sender"), ""),
+             "kind": safe(d.get("kind"), "Other")}
+    base = NAME_STYLES[n["name"]].format(**parts)
+    if not parts["sender"]:                                   # nobody to name: no dangling " - "
+        base = NAME_STYLES[n["name"]].replace("{sender} - ", "").replace(" - {sender}", "").format(**parts)
+    base = re.sub(r"\s{2,}", " ", base).strip(" .-")[:180]
+    dirs = [folder_name(d["folder"])] if d.get("folder") and folder_name(d["folder"]) else []
+    dirs += [x.format(**{**parts, "sender": parts["sender"] or "Unknown sender"}) for x in LAYOUTS[n["layout"]]]
+    return os.path.join(*dirs, base + ".pdf")
+
+
+def refile(old_rel, d, n=None):
+    """Move a document's file to where its details say it should be. Returns the path it's at now."""
+    want = file_name(d, n)
+    old_stem, want_stem = os.path.splitext(os.path.basename(old_rel))[0], os.path.splitext(os.path.basename(want))[0]
+    if os.path.dirname(want) == os.path.dirname(old_rel) and re.fullmatch(re.escape(want_stem) + r"( \(\d+\))?", old_stem):
+        return old_rel
+    src = os.path.join(LIB, old_rel)
+    if not os.path.exists(src):
+        return old_rel
+    rel = place(src, want, keep=src)
+    tidy_empty(os.path.dirname(src))
+    return rel
 
 
 def place(src, rel, keep=None):
@@ -202,7 +258,13 @@ def add(sources, label, owner="", shared=True, meta=None, already_read=False):
         if meta and meta.get("title") and not meta.get("kind"):
             d["kind"] = guess["kind"]
         tags = sorted(set((meta or {}).get("tags") or []))
-        d.update({"tags": json.dumps(tags), "notes": "", "added": (meta or {}).get("added") or time.time()})
+        folder = folder_name((meta or {}).get("folder") or "")
+        if folder:
+            with db() as c:
+                have = c.execute("SELECT name FROM folders WHERE name=?", (folder,)).fetchone()
+            folder = have["name"] if have else folder
+        d.update({"tags": json.dumps(tags), "notes": "", "added": (meta or {}).get("added") or time.time(),
+                  "folder": folder})
         rel = place(out, file_name(d))
         original = ""
         if not (len(sources) == 1 and sources[0].lower().endswith(".pdf") and already_read):
@@ -217,11 +279,13 @@ def add(sources, label, owner="", shared=True, meta=None, already_read=False):
         with db() as c:
             if dup:                                               # it was in the bin: this brings it back as new
                 c.execute("DELETE FROM docs WHERE id=?", (dup["id"],)); c.execute("DELETE FROM words WHERE rowid=?", (dup["id"],))
+            if d["folder"]:
+                c.execute("INSERT OR IGNORE INTO folders VALUES (?, ?)", (d["folder"], time.time()))
             cur = c.execute("""INSERT INTO docs (title, sender, kind, date, due, amount, tags, notes, file, original, pages, size, sha,
-                               owner, shared, added, problem) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                               owner, shared, added, problem, folder) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                             (d["title"], d["sender"], d["kind"], d["date"], d.get("due", ""), d.get("amount", ""), d["tags"], "",
                              rel, original, reader.pages_of(full), os.path.getsize(full), sha, owner, 1 if shared else 0,
-                             d["added"], warn or ""))
+                             d["added"], warn or "", d["folder"]))
             doc_id = cur.lastrowid
             index(c, doc_id, d, body)
         reader.picture(full, 1, os.path.join(DATA, "thumbs", f"{doc_id}.jpg"), 480)
@@ -275,7 +339,8 @@ def worker():
                 except (OSError, ValueError):
                     pass
                 label = info.get("name") or os.path.basename(where if kind == "file" else sources[0])
-                doc_id, msg = add(sources, label, info.get("owner", ""), info.get("shared", True))
+                doc_id, msg = add(sources, label, info.get("owner", ""), info.get("shared", True),
+                                  {"folder": info["folder"]} if info.get("folder") else None)
                 if doc_id:                                        # filed (or one we already have): out of the inbox
                     for x in sources:
                         try: os.remove(x)
@@ -454,6 +519,14 @@ class Handler(SimpleHTTPRequestHandler):
             pending = len(drop_items())
             return self.j({"reading": list(NOW_READING.values()), "waiting": pending, "recent": act,
                            "not_read": sorted(os.listdir(os.path.join(DROP, ".not-read"))) if os.path.isdir(os.path.join(DROP, ".not-read")) else []})
+        if u.path == "/api/naming":
+            n = naming()
+            sample = {"title": "Bill, March 2025", "sender": "Octopus Energy", "kind": "Bill", "date": "2025-03-12", "folder": ""}
+            return self.j({**n, "admin": sess["admin"],
+                           "names": [{"id": k, "example": file_name(sample, {**n, "name": k})} for k in NAME_STYLES],
+                           "layouts": [{"id": k, "example": file_name(sample, {**n, "layout": k})} for k in LAYOUTS]})
+        if u.path == "/api/zip":
+            return self.zip_out(sess, q)
         if u.path == "/api/bin":
             with db() as c:
                 rows = c.execute("SELECT * FROM docs WHERE deleted IS NOT NULL ORDER BY deleted DESC").fetchall()
@@ -474,6 +547,13 @@ class Handler(SimpleHTTPRequestHandler):
             return self.j({"ok": True}, headers={"Set-Cookie": "athena=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"})
         if u.path == "/api/upload":
             return self.upload(sess, q)
+        if u.path in ("/api/bulk", "/api/merge", "/api/folders", "/api/naming"):
+            try:
+                b = self.body()
+            except ValueError:
+                return self.j({"error": "That didn't make sense."}, 400)
+            fn = {"/api/bulk": bulk, "/api/merge": merge, "/api/folders": make_folder, "/api/naming": set_naming}[u.path]
+            return self.j(*fn(sess, b))
         m = re.fullmatch(r"/api/docs/(\d+)/(restore|reread)", u.path)
         if m:
             return self.doc_action(sess, int(m.group(1)), m.group(2))
@@ -483,20 +563,27 @@ class Handler(SimpleHTTPRequestHandler):
         sess = session_of(self)
         if not sess:
             return self.j({"error": "Sign in first."}, 401)
-        m = re.fullmatch(r"/api/docs/(\d+)", urllib.parse.urlsplit(self.path).path)
-        if not m:
-            return self.j({"error": "Not found"}, 404)
+        path = urllib.parse.urlsplit(self.path).path
         try:
             change = self.body()
         except ValueError:
             return self.j({"error": "That didn't make sense."}, 400)
-        return self.j(*edit(sess, int(m.group(1)), change))
+        m = re.fullmatch(r"/api/docs/(\d+)", path)
+        if m:
+            return self.j(*edit(sess, int(m.group(1)), change))
+        m = re.fullmatch(r"/api/folders/([^/]+)", path)
+        if m:
+            return self.j(*rename_folder(sess, urllib.parse.unquote(m.group(1)), change.get("name")))
+        return self.j({"error": "Not found"}, 404)
 
     def do_DELETE(self):
         sess = session_of(self)
         if not sess:
             return self.j({"error": "Sign in first."}, 401)
         u = urllib.parse.urlsplit(self.path)
+        m = re.fullmatch(r"/api/folders/([^/]+)", u.path)
+        if m:
+            return self.j(*remove_folder(sess, urllib.parse.unquote(m.group(1))))
         m = re.fullmatch(r"/api/docs/(\d+)", u.path)
         if not m:
             return self.j({"error": "Not found"}, 404)
@@ -537,7 +624,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.j({"error": "Athena reads PDFs and photos of pages."}, 400)
         scan = re.sub(r"[^A-Za-z0-9]", "", str(q.get("scan") or ""))[:32]
         shared = q.get("shared", "1") != "0"
-        info = {"owner": sess["user"], "shared": shared, "name": q.get("title") or name}
+        info = {"owner": sess["user"], "shared": shared, "name": q.get("title") or name, "folder": folder_name(q.get("folder") or "")}
         if scan:
             folder = os.path.join(DROP, f".scan-{scan}")
             os.makedirs(folder, exist_ok=True)
@@ -608,18 +695,38 @@ class Handler(SimpleHTTPRequestHandler):
             return self.j({"error": "Couldn't show that page."}, 500)
         return self.file_out(p, "image/jpeg", cache=True)
 
+    def zip_out(self, sess, q):
+        """Several documents in one .zip, to download in one go."""
+        ids = [int(x) for x in re.findall(r"\d+", q.get("ids") or "")][:500]
+        with db() as c:
+            docs = [d for d in (c.execute("SELECT * FROM docs WHERE id=? AND deleted IS NULL", (i,)).fetchone() for i in ids) if d and can_see(sess, d)]
+        if not docs:
+            return self.j({"error": "Nothing to download."}, 404)
+        import zipfile
+        tmp = tempfile.NamedTemporaryFile(dir=os.path.join(DATA, "work"), suffix=".zip", delete=False)
+        try:
+            used = set()
+            with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as z:       # PDFs are already squeezed
+                for d in docs:
+                    name, n = os.path.basename(d["file"]), 1
+                    while name.lower() in used:
+                        n += 1; name = f"{os.path.splitext(os.path.basename(d['file']))[0]} ({n}).pdf"
+                    used.add(name.lower())
+                    try: z.write(os.path.join(LIB, d["file"]), name)
+                    except OSError: pass
+            tmp.close()
+            self.file_out(tmp.name, "application/zip", f"Athena - {len(docs)} documents.zip", inline=False)
+        finally:
+            try: os.remove(tmp.name)
+            except OSError: pass
+
     def doc_action(self, sess, doc_id, action):
         with db() as c:
             d = c.execute("SELECT * FROM docs WHERE id=?", (doc_id,)).fetchone()
         if not d or not can_see(sess, d):
             return self.j({"error": "That document isn't here."}, 404)
         if action == "restore":
-            if not d["deleted"]:
-                return self.j({"ok": True})
-            rel = place(os.path.join(DATA, "trash", f"{doc_id}.pdf"), d["file"])
-            with db() as c:
-                c.execute("UPDATE docs SET deleted=NULL, file=? WHERE id=?", (rel, doc_id))
-            return self.j({"ok": True})
+            return self.j(*restore(sess, doc_id))
         # read again: the words, and the guesses (keeps what you've set yourself)
         full = os.path.join(LIB, d["file"])
         work = tempfile.mkdtemp(dir=os.path.join(DATA, "work"))
@@ -643,6 +750,8 @@ class Handler(SimpleHTTPRequestHandler):
 
 # ================================================================ finding documents
 SORTS = {"date": "date DESC, added DESC", "added": "added DESC", "title": "title COLLATE NOCASE", "sender": "sender COLLATE NOCASE, date DESC",
+         "kind": "kind COLLATE NOCASE, date DESC", "folder": "CASE WHEN folder='' THEN 1 ELSE 0 END, folder COLLATE NOCASE, date DESC",
+         "oldest": "date, added",
          "due": "CASE WHEN due='' THEN 1 ELSE 0 END, due"}
 
 
@@ -658,6 +767,10 @@ def fts_query(text):
 def search(sess, q):
     where, args = ["deleted IS NULL"], []
     v, va = visible(sess); where.append(v); args += va
+    if q.get("folder"):
+        where.append("folder=? COLLATE NOCASE"); args.append(q["folder"])
+    if q.get("unfiled"):
+        where.append("folder=''")
     for key, col in (("sender", "sender"), ("kind", "kind")):
         if q.get(key):
             where.append(f"{col}=?"); args.append(q[key])
@@ -669,7 +782,7 @@ def search(sess, q):
         where.append("paid=0 AND (due!='' OR kind IN ('Bill','Council tax'))")
     text = (q.get("q") or "").strip()
     order = SORTS.get(q.get("sort") or "date", SORTS["date"])
-    limit, offset = min(int(q.get("limit") or 60), 200), int(q.get("offset") or 0)
+    limit, offset = min(int(q.get("limit") or 60), 1000), int(q.get("offset") or 0)
     with db() as c:
         if text:
             fq = fts_query(text)
@@ -711,7 +824,10 @@ def facets(sess):
         tags = [{"name": r[0], "n": r[1]} for r in c.execute(
             f"SELECT value, COUNT(*) FROM docs, json_each(docs.tags) WHERE deleted IS NULL AND {v} GROUP BY value ORDER BY COUNT(*) DESC", va)]
         bin_n = c.execute(f"SELECT COUNT(*) FROM docs WHERE deleted IS NOT NULL AND {v}", va).fetchone()[0]
-    return {"senders": senders, "kinds": kinds, "years": years, "tags": tags, "bin": bin_n,
+        counts = {r[0].lower(): r[1] for r in c.execute(f"SELECT folder, COUNT(*) {base} AND folder!='' GROUP BY folder COLLATE NOCASE", va)}
+        folders = [{"name": r[0], "n": counts.get(r[0].lower(), 0)} for r in c.execute("SELECT name FROM folders ORDER BY name COLLATE NOCASE")]
+        unfiled = c.execute(f"SELECT COUNT(*) {base} AND folder=''", va).fetchone()[0]
+    return {"senders": senders, "kinds": kinds, "years": years, "tags": tags, "bin": bin_n, "folders": folders, "unfiled": unfiled,
             "all_kinds": [k for k, _ in reader.KINDS] + ["Letter", "Other"]}
 
 
@@ -735,28 +851,43 @@ def edit(sess, doc_id, change):
     if "paid" in change:
         new["paid"] = 1 if change["paid"] else 0
     if "tags" in change:
-        tags = sorted({str(t).strip()[:40] for t in (change["tags"] or []) if str(t).strip()})[:30]
+        with db() as c:                                  # "house" joins an existing "House"
+            known = {r[0].lower(): r[0] for r in c.execute("SELECT DISTINCT value FROM docs, json_each(docs.tags) WHERE docs.id != ?", (doc_id,))}
+        tags = {}
+        for t in change["tags"] or []:
+            t = str(t).strip()[:40]
+            if t:
+                tags.setdefault(t.lower(), known.get(t.lower(), t))
+        tags = sorted(tags.values())[:30]
         new["tags"] = json.dumps(tags)
     if "shared" in change and (sess["admin"] or d["owner"] == sess["user"]):
         new["shared"] = 1 if change["shared"] else 0
+    if "folder" in change:
+        new["folder"] = folder_name(change["folder"] or "")
+        if change["folder"] and not new["folder"]:
+            return {"error": "That can't be a folder's name."}, 400
     if not new["title"]:
         return {"error": "Give it a name."}, 400
-    # its file is named after its details: rename it to match
-    want = file_name(new)
-    rel = d["file"]
-    if os.path.dirname(want) != os.path.dirname(d["file"]) or os.path.splitext(os.path.basename(want))[0] not in os.path.basename(d["file"]):
-        rel = place(os.path.join(LIB, d["file"]), want, keep=os.path.join(LIB, d["file"]))
-        tidy_empty(os.path.dirname(os.path.join(LIB, d["file"])))
+    if new.get("folder"):
+        with db() as c:
+            have = c.execute("SELECT name FROM folders WHERE name=?", (new["folder"],)).fetchone()
+            if have:
+                new["folder"] = have["name"]                       # "car" goes in "Car"
+            else:
+                c.execute("INSERT INTO folders VALUES (?, ?)", (new["folder"], time.time()))
+    # its file is named after its details (and kept in its folder): move and rename it to match
+    rel = refile(d["file"], new)
     new["file"] = rel
     with db() as c:
-        c.execute("""UPDATE docs SET title=?, sender=?, kind=?, date=?, due=?, amount=?, paid=?, tags=?, notes=?, shared=?, file=?
+        c.execute("""UPDATE docs SET title=?, sender=?, kind=?, date=?, due=?, amount=?, paid=?, tags=?, notes=?, shared=?, file=?, folder=?
                      WHERE id=?""", (new["title"], new["sender"], new["kind"], new["date"], new["due"], new["amount"], new["paid"],
-                                     new["tags"], new["notes"], new["shared"], rel, doc_id))
+                                     new["tags"], new["notes"], new["shared"], rel, new.get("folder") or "", doc_id))
         index(c, doc_id, new)
     if "sender" in change and new["sender"] and new["sender"] != d["sender"]:
         remember_sender(new["sender"], body_of(doc_id))           # next time, letters like this are from them
     with db() as c:
-        return row(c.execute("SELECT * FROM docs WHERE id=?", (doc_id,)).fetchone()), 200
+        x = c.execute("SELECT * FROM docs WHERE id=?", (doc_id,)).fetchone()
+    return {**row(x), "path": x["file"]}, 200
 
 
 def remove(sess, doc_id, forever=False):
@@ -784,6 +915,189 @@ def remove(sess, doc_id, forever=False):
     with db() as c:
         c.execute("UPDATE docs SET deleted=? WHERE id=?", (time.time(), doc_id))
     return {"ok": True, "days": TRASH_DAYS}, 200
+
+
+def restore(sess, doc_id):
+    with db() as c:
+        d = c.execute("SELECT * FROM docs WHERE id=?", (doc_id,)).fetchone()
+    if not d or not can_see(sess, d):
+        return {"error": "That document isn't here."}, 404
+    if not d["deleted"]:
+        return {"ok": True}, 200
+    rel = place(os.path.join(DATA, "trash", f"{doc_id}.pdf"), file_name(dict(d)))
+    with db() as c:
+        c.execute("UPDATE docs SET deleted=NULL, file=? WHERE id=?", (rel, doc_id))
+    return {"ok": True}, 200
+
+
+# ================================================================ organising lots at once
+EDITABLE = ("title", "sender", "kind", "date", "due", "amount", "paid", "tags", "notes", "shared", "folder")
+
+
+def bulk(sess, b):
+    """The same change to many documents, or one change each ("items", which is how Undo puts things back).
+    Returns what each was before, so it can be undone."""
+    action = b.get("action") or "edit"
+    items = b.get("items") or [{"id": i, "change": b.get("change") or {}} for i in b.get("ids") or []]
+    before, errors, done = [], [], 0
+    for it in items[:1000]:
+        try:
+            doc_id = int(it.get("id"))
+        except (TypeError, ValueError):
+            continue
+        with db() as c:
+            d = c.execute("SELECT * FROM docs WHERE id=?", (doc_id,)).fetchone()
+        if not d or not can_see(sess, d):
+            continue
+        if action == "edit":
+            ch = dict(it.get("change") or {})
+            if "add_tags" in ch or "remove_tags" in ch:
+                tags = set(json.loads(d["tags"] or "[]")) | {str(t).strip()[:40] for t in ch.pop("add_tags", []) or [] if str(t).strip()}
+                ch["tags"] = sorted(tags - set(ch.pop("remove_tags", []) or []))
+            ch = {k: v for k, v in ch.items() if k in EDITABLE}
+            old = {k: (json.loads(d[k] or "[]") if k == "tags" else bool(d[k]) if k in ("paid", "shared") else d[k] or "") for k in ch}
+            res, code = edit(sess, doc_id, ch)
+        elif action == "delete":
+            old = None
+            res, code = remove(sess, doc_id, bool(b.get("forever")))
+        elif action == "restore":
+            old = None
+            res, code = restore(sess, doc_id)
+        else:
+            return {"error": "Not something Athena can do."}, 400
+        if code == 200:
+            done += 1
+            before.append({"id": doc_id, "change": old} if old is not None else {"id": doc_id})
+        elif res.get("error") not in errors:
+            errors.append(res.get("error"))
+    return {"done": done, "before": before, "errors": errors[:5]}, 200
+
+
+def merge(sess, b):
+    """Join documents into one (pages in the order given): for a letter whose pages were added one at a time.
+    The new one takes the first one's details; the separate ones go to the bin, so it can be undone."""
+    ids = [int(x) for x in b.get("ids") or [] if str(x).isdigit()][:50]
+    with db() as c:
+        docs = [c.execute("SELECT * FROM docs WHERE id=? AND deleted IS NULL", (i,)).fetchone() for i in ids]
+    docs = [d for d in docs if d and can_see(sess, d)]
+    if len(docs) < 2:
+        return {"error": "Pick two or more documents to join."}, 400
+    if not sess["admin"] and any(d["owner"] != sess["user"] for d in docs):
+        return {"error": "You can only join documents you added."}, 403
+    work = tempfile.mkdtemp(dir=os.path.join(DATA, "work"))
+    try:
+        out = os.path.join(work, "joined.pdf")
+        problem = reader.join_pdfs([os.path.join(LIB, d["file"]) for d in docs], out)
+        if problem:
+            return {"error": "Athena " + problem + "."}, 500
+        first = dict(docs[0])
+        body = "\n\n".join(body_of(d["id"]) for d in docs)
+        tags = sorted({t for d in docs for t in json.loads(d["tags"] or "[]")})
+        notes = "\n\n".join(d["notes"] for d in docs if d["notes"])[:5000]
+        new = {**first, "tags": json.dumps(tags), "notes": notes, "added": time.time()}
+        sha = sha_of([out])
+        for d in docs:                                   # the separate ones to the bin first, so the new one takes their name
+            remove(sess, d["id"])
+        rel = place(out, file_name(new))
+        full = os.path.join(LIB, rel)
+        with db() as c:
+            cur = c.execute("""INSERT INTO docs (title, sender, kind, date, due, amount, paid, tags, notes, file, original, pages, size, sha,
+                               owner, shared, added, problem, folder) VALUES (?,?,?,?,?,?,?,?,?,?,'',?,?,?,?,?,?,'',?)""",
+                            (new["title"], new["sender"], new["kind"], new["date"], new["due"], new["amount"], new["paid"], new["tags"],
+                             notes, rel, reader.pages_of(full), os.path.getsize(full), sha, new["owner"], new["shared"], new["added"],
+                             new["folder"] or ""))
+            doc_id = cur.lastrowid
+            index(c, doc_id, new, body)
+        reader.picture(full, 1, os.path.join(DATA, "thumbs", f"{doc_id}.jpg"), 480)
+        return {"id": doc_id, "parts": [d["id"] for d in docs], "pages": reader.pages_of(full)}, 200
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+# ---------- your own folders
+def make_folder(sess, b):
+    name = folder_name(b.get("name") or "")
+    if not name:
+        return {"error": "Give the folder a name."}, 400
+    with db() as c:
+        have = c.execute("SELECT name FROM folders WHERE name=?", (name,)).fetchone()
+        if have:
+            return {"name": have["name"], "existed": True}, 200
+        c.execute("INSERT INTO folders VALUES (?, ?)", (name, time.time()))
+    return {"name": name}, 200
+
+
+def in_folder(name):
+    with db() as c:
+        return c.execute("SELECT * FROM docs WHERE folder=? COLLATE NOCASE", (name,)).fetchall()
+
+
+def rename_folder(sess, old, new):
+    new = folder_name(new or "")
+    if not new:
+        return {"error": "Give the folder a name."}, 400
+    with db() as c:
+        f = c.execute("SELECT name FROM folders WHERE name=?", (old,)).fetchone()
+        if not f:
+            return {"error": "That folder isn't here."}, 404
+        clash = c.execute("SELECT name FROM folders WHERE name=? AND name!=?", (new, f["name"])).fetchone()
+    docs = in_folder(f["name"])
+    if not sess["admin"] and any(not can_see(sess, d) or (d["owner"] and d["owner"] != sess["user"]) for d in docs):
+        return {"error": "Someone else has documents in this folder: ask the main account to rename it."}, 403
+    target = clash["name"] if clash else new                          # renaming onto another folder joins them
+    with db() as c:
+        c.execute("DELETE FROM folders WHERE name=?", (f["name"],))
+        c.execute("INSERT OR IGNORE INTO folders VALUES (?, ?)", (target, time.time()))
+    n = naming()
+    for d in docs:
+        nd = {**dict(d), "folder": target}
+        rel = refile(d["file"], nd, n) if not d["deleted"] else d["file"]
+        with db() as c:
+            c.execute("UPDATE docs SET folder=?, file=? WHERE id=?", (target, rel, d["id"]))
+    return {"name": target, "moved": len(docs), "joined": bool(clash)}, 200
+
+
+def remove_folder(sess, name):
+    """The folder goes; what's in it stays, out of the folder (nothing is deleted)."""
+    with db() as c:
+        f = c.execute("SELECT name FROM folders WHERE name=?", (name,)).fetchone()
+    if not f:
+        return {"ok": True}, 200
+    docs = in_folder(f["name"])
+    if not sess["admin"] and any(d["owner"] and d["owner"] != sess["user"] for d in docs):
+        return {"error": "Someone else has documents in this folder: ask the main account to remove it."}, 403
+    n = naming()
+    for d in docs:
+        nd = {**dict(d), "folder": ""}
+        rel = refile(d["file"], nd, n) if not d["deleted"] else d["file"]
+        with db() as c:
+            c.execute("UPDATE docs SET folder='', file=? WHERE id=?", (rel, d["id"]))
+    with db() as c:
+        c.execute("DELETE FROM folders WHERE name=?", (f["name"],))
+    return {"ok": True, "moved": len(docs)}, 200
+
+
+# ---------- how files are named on the PC
+def set_naming(sess, b):
+    if not sess["admin"]:
+        return {"error": "Only the main account can change how files are named."}, 403
+    n = naming()
+    if b.get("name") in NAME_STYLES:
+        n["name"] = b["name"]
+    if b.get("layout") in LAYOUTS:
+        n["layout"] = b["layout"]
+    with db() as c:
+        for k in ("name", "layout"):
+            c.execute("INSERT OR REPLACE INTO config VALUES (?, ?)", (k, n[k]))
+        docs = c.execute("SELECT * FROM docs WHERE deleted IS NULL").fetchall()
+    moved = 0
+    for d in docs:                                                    # every document, renamed to match
+        rel = refile(d["file"], dict(d), n)
+        if rel != d["file"]:
+            moved += 1
+            with db() as c:
+                c.execute("UPDATE docs SET file=? WHERE id=?", (rel, d["id"]))
+    return {**n, "renamed": moved}, 200
 
 
 # ================================================================ bringing documents across from Paperless-ngx

@@ -178,6 +178,118 @@ details.said pre{white-space:pre-wrap;font:inherit;font-size:12px;line-height:1.
 .dropcover{position:fixed;inset:0;z-index:90;display:none;place-items:center;background:rgba(20,19,18,.82);border:3px dashed var(--accent);font-size:18px;font-weight:700;color:var(--accent);pointer-events:none;text-align:center;padding:24px}
 .dropcover.on{display:grid}
 
+
+/* ---------- organising: folders, picking, dragging ---------- */
+.navlabel{display:flex;align-items:center;justify-content:space-between}
+.lbtn{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--muted)}
+.lbtn:hover{color:#fff;background:var(--hover)}
+.lbtn svg{width:15px;height:15px}
+.nav .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav.dim{color:var(--muted)}
+button.nav{width:100%;text-align:left}
+.nav.over,.fcard.over,.lbtn.over{background:color-mix(in srgb,var(--accent) 26%,transparent);color:#fff;outline:2px dashed var(--accent);outline-offset:-2px}
+body.dragdocs .side [data-drop]{outline:1px dashed var(--line);outline-offset:-2px}
+body.dragfiles .side [data-drop^="folder:"],body.dragfiles .side [data-drop=newfolder]{outline:1px dashed var(--accent);outline-offset:-2px}
+.folders{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.fcard{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:12px;background:var(--raised);border:1px solid var(--line-soft);color:var(--soft)}
+.fcard:hover{border-color:var(--accent);color:#fff}
+.fcard span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fcard .n{font-size:11px;color:var(--muted)}
+.toolbar h2{display:flex;align-items:center;gap:10px}
+.seg2{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg2 button{width:40px;height:38px;display:grid;place-items:center;color:var(--muted)}
+.seg2 button.on{background:var(--hover);color:var(--accent)}
+.tip{display:flex;align-items:center;gap:12px;padding:12px 8px 12px 16px;border-radius:12px;border:1px dashed var(--line);color:var(--soft);font-size:12px;line-height:1.6}
+.tip>svg{flex:none;color:var(--accent)}
+.tip span{flex:1}
+
+/* the tick on each document */
+.tick{position:absolute;left:8px;top:8px;width:26px;height:26px;border-radius:7px;display:grid;place-items:center;background:rgba(24,23,22,.72);border:1.5px solid rgba(232,228,220,.55);color:transparent;opacity:0;transition:opacity .12s}
+.tick svg{width:16px;height:16px}
+.doc:hover .tick,.picking .tick,.lrow:hover .tick,.sel .tick{opacity:1}
+.sel .tick{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.doc.sel .pg{outline:3px solid var(--accent);outline-offset:2px;border-color:var(--accent)}
+.doc,.lrow{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.doc[draggable=true]{cursor:pointer}
+
+/* list view */
+.list{display:flex;flex-direction:column;border:1px solid var(--line-soft);border-radius:12px;overflow:hidden}
+.lhead,.lrow{display:grid;grid-template-columns:36px minmax(0,2.4fr) minmax(0,1.3fr) minmax(0,.9fr) minmax(0,.9fr) minmax(0,.7fr) minmax(0,1fr);align-items:center;gap:12px;padding:0 14px}
+.lhead{height:40px;background:var(--raised);color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+.lhead button{text-align:left;text-transform:inherit;letter-spacing:inherit;color:inherit;height:100%}
+.lhead button:hover,.lhead button.on{color:var(--text)}
+.lhead .r,.lrow .r{text-align:right}
+.lrow{min-height:56px;border-top:1px solid var(--line-soft);color:var(--soft)}
+.lrow:hover{background:var(--hover);color:#fff}
+.lrow.sel{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.lrow .tick{position:static;opacity:.5}
+.lname{display:flex;align-items:center;gap:12px;min-width:0}
+.lname img{width:30px;height:40px;object-fit:cover;object-position:top;border-radius:3px;background:#f3efe7;flex:none}
+.lname>span{display:flex;flex-direction:column;min-width:0}
+.lname b{font-weight:500;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lname small{color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lname small mark{background:color-mix(in srgb,var(--accent) 35%,transparent);color:#fff}
+.lname small.mob{display:none}
+.lc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;display:flex;align-items:center;gap:6px}
+.lc.r{justify-content:flex-end}
+.lc svg{width:14px;height:14px;flex:none;color:var(--muted)}
+.lc .pd{font-style:normal;font-size:10px;color:var(--ok)}
+
+/* the bar along the bottom when documents are picked */
+.selbar{position:fixed;left:50%;bottom:20px;transform:translate(-50%,140%);z-index:60;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px);padding:6px 6px 6px 18px;border-radius:16px;background:#2f2d2a;border:1px solid var(--line);box-shadow:0 12px 40px rgba(0,0,0,.5);transition:transform .2s;visibility:hidden}
+.selbar.on{transform:translate(-50%,0);visibility:visible}
+.seln{font-weight:700;white-space:nowrap;padding-right:8px}
+.selacts{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+.sbtn{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 12px;border-radius:10px;white-space:nowrap;font-size:12px;color:var(--soft)}
+.sbtn:hover{background:var(--hover);color:#fff}
+.sbtn.rm:hover{color:#f0a49c}
+@media (min-width:761px){ .main{padding-left:0} body.barup .view{padding-bottom:110px} }
+
+/* right-click menu */
+.ctx{position:fixed;z-index:85;display:none;flex-direction:column;min-width:200px;padding:6px;border-radius:12px;background:#2f2d2a;border:1px solid var(--line);box-shadow:0 12px 40px rgba(0,0,0,.55)}
+.ctx .ctxh{padding:6px 10px 8px;font-size:11px;color:var(--muted);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctx button{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:8px;color:var(--soft);text-align:left}
+.ctx button:hover{background:var(--hover);color:#fff}
+.ctx button.rm:hover{color:#f0a49c}
+.dragghost{position:fixed;top:-100px;left:-400px;padding:8px 14px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:12px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* picking from a list, typing a name, joining */
+.pickin{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--raised);color:var(--text);font:inherit;outline:none;width:100%}
+.pickin:focus{border-color:var(--accent)}
+.picklist{display:flex;flex-direction:column;gap:2px;max-height:min(50vh,420px);overflow:auto}
+.pickit{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:10px;color:var(--soft);text-align:left}
+.pickit:hover,.pickit:focus-visible{background:var(--hover);color:#fff}
+.pickit.on{color:var(--accent)}
+.pickit span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pickit .n{font-size:11px;color:var(--muted)}
+.pickit.new{color:var(--accent)}
+.jlist{display:flex;flex-direction:column;gap:8px}
+.jrow{display:flex;align-items:center;gap:12px;padding:6px;border-radius:10px;background:var(--raised)}
+.jrow img{width:36px;height:48px;object-fit:cover;object-position:top;border-radius:4px;background:#f3efe7}
+.jrow span{flex:1;min-width:0;display:flex;flex-direction:column}
+.jrow b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jrow small{color:var(--muted);font-size:11px}
+.jrow .ibtn{width:36px;height:36px}
+.jrow .ibtn:disabled{opacity:.25}
+
+/* naming settings */
+.nlabel{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.nopts{display:flex;flex-direction:column;gap:6px}
+.nopt{display:flex;align-items:center;gap:12px;min-height:42px;padding:6px 12px;border-radius:10px;border:1px solid var(--line-soft);text-align:left;color:var(--soft)}
+.nopt:hover:not(:disabled){border-color:var(--line);color:#fff}
+.nopt.on{border-color:var(--accent);color:#fff}
+.nopt:disabled{cursor:default;opacity:.75}
+.nopt code{font:inherit;font-size:12px;word-break:break-all}
+.dot2{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);flex:none}
+.nopt.on .dot2{border:4px solid var(--accent)}
+.set code{font:inherit;color:var(--text)}
+
+.toast{display:flex;align-items:center;gap:14px}
+.toast.act.show{pointer-events:auto}
+body.barup .toast{bottom:92px}
+.toast button{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:#8a3a1f;white-space:nowrap}
+.toast button svg{width:15px;height:15px}
+@media (min-width: 761px){ .dropcover{left:240px} }
 @media (max-width: 900px){
   .docview{grid-template-columns:minmax(0,1fr)}
   .side2{position:static;max-height:none;order:-1}
@@ -199,6 +311,19 @@ details.said pre{white-space:pre-wrap;font:inherit;font-size:12px;line-height:1.
   .row2{grid-template-columns:1fr}
   .toast{bottom:90px}
   .addbtns{display:none}
+  .lhead{display:none}
+  .lrow{grid-template-columns:32px minmax(0,1fr) auto;gap:10px;padding:0 10px}
+  .lrow .lc{display:none}
+  .lrow .lc.r{display:flex}
+  .lname small.mob{display:block}
+  .selbar{bottom:calc(90px + env(safe-area-inset-bottom));left:8px;right:8px;transform:translateY(160%);max-width:none;padding-left:12px}
+  .selbar.on{transform:none}
+  .seln{font-size:12px}
+  .sbtn{flex-direction:column;gap:3px;height:52px;padding:0 8px;font-size:10px}
+  body.barup .view{padding-bottom:150px}
+  body.barup .toast{bottom:180px}
+  .filters select{flex:1 1 140px}
+  .tick{opacity:.85}
 }
 </style>
 </head>
@@ -224,6 +349,7 @@ details.said pre{white-space:pre-wrap;font:inherit;font-size:12px;line-height:1.
       <a class="nav" href="#/all" data-route="all"><span data-icon="docs"></span>All documents<span class="n" id="nAll"></span></a>
       <a class="nav" href="#/all?unpaid=1" data-route="unpaid"><span data-icon="pound"></span>To pay<span class="n" id="nDue"></span></a>
     </div>
+    <div class="navgroup" id="folderNav"></div>
     <div class="navgroup" id="kindNav"></div>
     <div class="navgroup" id="senderNav"></div>
     <div class="navgroup">
@@ -242,7 +368,7 @@ details.said pre{white-space:pre-wrap;font:inherit;font-size:12px;line-height:1.
         <span data-icon="search"></span><span class="sr">Search every word in your documents</span>
         <input id="q" type="search" placeholder="Search every word… (council tax, P60, £118)" autocomplete="off">
       </label>
-      <span class="addbtns"><button class="primary" id="addBtn" type="button"><span data-icon="plus"></span>Add</button></span>
+      <span class="addbtns"><button class="primary" id="addBtn" type="button"><span data-icon="plus"></span><span id="addLabel">Add</span></button></span>
       <a class="ibtn topgear" href="#/settings" aria-label="Settings"><span data-icon="gear"></span></a>
     </header>
     <div class="view" id="view"></div>
@@ -260,7 +386,10 @@ details.said pre{white-space:pre-wrap;font:inherit;font-size:12px;line-height:1.
 <input type="file" id="pick" class="hidden" multiple accept="application/pdf,image/*">
 <input type="file" id="camera" class="hidden" accept="image/*" capture="environment">
 <div class="toast" id="toast" role="status"></div>
-<div class="dropcover" id="dropCover">Drop letters, bills or scans to add them<br><small style="font-weight:400">PDFs and photos of pages · Athena reads every word</small></div>
+<div class="selbar" id="selbar" role="toolbar" aria-label="Picked documents"><span class="seln" id="selN"></span><div class="selacts" id="selActs"></div><button class="ibtn" id="selX" type="button" aria-label="Let go"><span data-icon="x"></span></button></div>
+<div class="ctx" id="ctx" role="menu"></div>
+<div class="dragghost" id="dragGhost"></div>
+<div class="dropcover" id="dropCover">Drop letters, bills or scans to add them<br><small style="font-weight:400">PDFs and photos of pages · Athena reads every word<br>Drop on a folder on the left to add them straight into it</small></div>
 <dialog id="sheet" aria-labelledby="sheetTitle">
   <div class="shead"><h3 id="sheetTitle"></h3><button class="ibtn" id="sheetClose" aria-label="Close"><span data-icon="x"></span></button></div>
   <div id="sheetBody"></div>
