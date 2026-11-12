@@ -103,6 +103,17 @@ case "${1:-help}" in
     sudo systemctl restart olympus
     echo "✓ $(opt_info "$a" | cut -d'|' -f1) is in ${HOME_NAME} now. Backups include it from tonight." ;;
   hestia-connect) bash "$DEST/apps/hestia/setup.sh" connect ;;
+  drive-password)        # Hermes (your Drive): see the account names, and set a new password for one
+    sudo docker ps --format '{{.Names}}' | grep -qx hermes || { echo "Hermes's Drive (Nextcloud) isn't running. Start it:  cd /opt/hermes && sudo docker compose up -d"; exit 1; }
+    echo "Your Drive's accounts:"
+    sudo docker exec -u www-data hermes php occ user:list | sed 's/^/ /'
+    echo
+    U=${2:-}
+    [ -n "$U" ] || read -rp "Which account? (the name before the colon) " U </dev/tty
+    [ -n "$U" ] || exit 0
+    echo "Type a new password for $U (at least 10 characters; it won't show as you type)."
+    sudo docker exec -it -u www-data hermes php occ user:resetpassword "$U" </dev/tty \
+      && echo "✓ Done. Sign in to Hermes as $U with it. (The Nextcloud phone and computer apps may ask for it again too.)" ;;
   aegis-home) bash "$DEST/apps/aegis/setup.sh" home "${2:-on}" ;;
   aegis-switch) bash "$DEST/apps/aegis/setup.sh" switch ;;
   music) python3 "$DEST/apps/apollo/tidy-music.py" --media "${MEDIA_DIR:-/srv/media}" "${@:2}" ;;
@@ -160,6 +171,7 @@ ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
   mythstead music           file what's in the music inbox now  (also: music --connect for song recognition)
   mythstead books           file what's in the books inbox now (after: mythstead add clio)
   mythstead add             add photos, books, ad blocking, documents, your own Drive or smart home
+  mythstead drive-password  forgot your Drive (Hermes) password? See the account name and set a new one
   mythstead hestia-connect  show your lights and plugs in ${HOME_NAME} (after: mythstead add hestia)
   mythstead aegis-switch    let Aegis switch itself on and off for your phone (after: mythstead add aegis)
   mythstead aegis-home    ad blocking for every device at home too, via your router (always-on PCs only)

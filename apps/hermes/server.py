@@ -306,7 +306,11 @@ class Handler(SimpleHTTPRequestHandler):
             return self.j({"error": "Can't reach Nextcloud (the Drive underneath Hermes). Is it running?"}, 502)
         if a.status != 200:
             TRIES[ip].append(now)
-            return self.j({"error": "That username or password isn't right." if a.status in (401, 403) else f"Couldn't sign in (Nextcloud said {a.status})."}, 401)
+            msg = ("That username or password isn't right. Forgotten it? On the PC, run:  mythstead drive-password" if a.status in (401, 403)
+                   else "Too many tries for now. Wait a few minutes, then try again." if a.status == 429
+                   else "Nextcloud turned Hermes away (it doesn't trust this address yet). Run the update again, then try." if a.status == 400
+                   else f"Couldn't sign in (Nextcloud said {a.status}).")
+            return self.j({"error": msg}, 401)
         apppw = (a.json().get("ocs", {}).get("data") or {}).get("apppassword")
         if not apppw:                        # signed in with an app password already: use it as it is
             apppw = pw

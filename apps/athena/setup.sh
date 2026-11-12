@@ -47,24 +47,40 @@ if sudo test -f "$OLD/docker-compose.yml" && sudo grep -q paperless-ngx "$OLD/do
     (cd "$OLD" && sudo docker compose up -d >/dev/null 2>&1)
     for _ in $(seq 1 60); do curl -s -m 2 -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 3; done
   fi
-  sudo rm -rf "$OLD/export" && sudo mkdir -p "$OLD/export" && sudo chown "$(id -u):$(id -g)" "$OLD/export"
-  echo "  Copying everything out of Paperless (a few seconds per hundred documents)…"
-  if ! (cd "$OLD" && sudo docker compose exec -T webserver document_exporter ../export --no-progress-bar >/dev/null 2>&1 \
-        || sudo docker compose exec -T webserver document_exporter ../export >/dev/null 2>&1); then
-    echo "✗ Paperless couldn't copy your documents out, so it's been left running as it was. Nothing has changed."
-    echo "  See why:  cd $OLD && sudo docker compose logs --tail 30 webserver"
-    exit 1
-  fi
-  sudo chown -R "$(id -u):$(id -g)" "$OLD/export"
-  if ! MEDIA_DIR="$MEDIA_DIR" python3 "$APP/server.py" --import-paperless "$OLD/export"; then
-    echo "⚠ Some documents couldn't be brought across (listed above). Paperless has been left running, so nothing is lost."
-    echo "  Run  mythstead add athena  again to try once more."
-    exit 1
+  pl(){ (cd "$OLD" && sudo docker compose exec -T webserver "$@"); }
+  N=$(pl python3 manage.py shell -c "from documents.models import Document; print(Document.objects.count())" 2>/dev/null | tr -dc '0-9')
+  if [ "${N:-x}" = 0 ]; then
+    echo "  Paperless has no documents in it, so there's nothing to bring across."
+  else
+    [ -n "$N" ] && echo "  $N document(s) to bring across"
+    # empty the export folder, but keep the folder itself: Paperless is using it (it's mounted inside it)
+    sudo mkdir -p "$OLD/export" && sudo find "$OLD/export" -mindepth 1 -delete
+    sudo chmod 777 "$OLD/export"
+    echo "  Copying everything out of Paperless (a few seconds per hundred documents)…"
+    LOGX=$(mktemp)
+    if ! { pl document_exporter ../export --no-progress-bar >"$LOGX" 2>&1 || pl document_exporter ../export >>"$LOGX" 2>&1; } \
+       || ! sudo test -f "$OLD/export/manifest.json"; then
+      echo "✗ Paperless couldn't copy your documents out, so it's been left running as it was. Nothing has changed."
+      echo "  What it said:"; tail -n 8 "$LOGX" | sed 's/^/    /'
+      rm -f "$LOGX"
+      exit 1
+    fi
+    rm -f "$LOGX"
+    sudo chown -R "$(id -u):$(id -g)" "$OLD/export"
+    if ! MEDIA_DIR="$MEDIA_DIR" python3 "$APP/server.py" --import-paperless "$OLD/export"; then
+      echo "⚠ Some documents couldn't be brought across (listed above). Paperless has been left running, so nothing is lost."
+      echo "  Run  mythstead add athena  again to try once more."
+      exit 1
+    fi
   fi
   echo "  Switching Paperless off (its files stay in $OLD until you remove them)"
   (cd "$OLD" && sudo docker compose down >/dev/null 2>&1)
   sudo systemctl disable --now athena-dump.timer >/dev/null 2>&1 || true
-  echo "Moved to Mythstead's own Athena on $(date). Paperless's files are kept here in case; once you're happy, remove them with:  sudo rm -rf $OLD" \
+  # Paperless kept its own copies in <documents>/documents: tidy them in with the rest of Paperless, out of Athena's way
+  if sudo test -d "$DOCS/documents" && sudo test -d "$DOCS/documents/originals"; then
+    sudo mv "$DOCS/documents" "$OLD/paperless-files" 2>/dev/null || true
+  fi
+  echo "Moved to Mythstead's own Athena on $(date). Paperless's files (and its copies of your documents, in paperless-files) are kept here in case; once you're happy, remove them with:  sudo rm -rf $OLD" \
     | sudo tee "$OLD/MOVED-TO-ATHENA.txt" >/dev/null
   echo "✓ Everything's across"
 fi
