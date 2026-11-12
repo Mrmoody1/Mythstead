@@ -89,7 +89,11 @@ OS_IDS=$(. /etc/os-release; echo " ${ID:-} ${ID_LIKE:-} "); OS_NAME=$(. /etc/os-
 ARCH=$(dpkg --print-architecture); [[ "$ARCH" =~ ^(amd64|arm64)$ ]] || die "Mythstead needs a 64-bit PC (this is $ARCH)."
 command -v systemctl >/dev/null || die "Mythstead needs systemd."
 FREE_GB=$(df -BG --output=avail "$HOME" | tail -1 | tr -dc 0-9); [ "${FREE_GB:-0}" -ge 10 ] || die "Needs at least 10 GB free (you have ${FREE_GB} GB)."
-ok "$OS_NAME, ${ARCH}, ${FREE_GB} GB free"
+RAM_GB=$(awk '/MemTotal/ {printf "%d", $2/1024/1024 + 0.5}' /proc/meminfo); CORES=$(nproc 2>/dev/null || echo 1)
+ok "$OS_NAME, ${ARCH}, ${FREE_GB} GB free, ${RAM_GB} GB memory, ${CORES} processor cores"
+[ "${RAM_GB:-0}" -ge 3 ] || die "Mythstead needs at least 4 GB of memory (this PC has ${RAM_GB} GB)."
+[ "${RAM_GB:-0}" -ge 4 ] || warn "This PC has ${RAM_GB} GB of memory: pick a few apps, not all of them (8 GB is comfortable)."
+[ "${CORES:-1}" -ge 2 ] || warn "Only one processor core: films may stutter when they need converting for a phone."
 # On Windows, Mythstead runs inside WSL; the real PC's health comes from Windows (health.ps1 in %ProgramData%\Mythstead)
 IS_WSL=0; WIN_HEALTH=""
 if grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
@@ -179,18 +183,29 @@ fi
 WANT=(); EXTRA=()
 if [ -n "$GUIDED" ]; then
   IFS=, read -ra WANT <<<"${MS_APPS:-}"; IFS=, read -ra EXTRA <<<"${MS_EXTRAS:-}"
-  DO_BACKUP=${MS_BACKUP:-1}; RAM_GB=0
+  DO_BACKUP=${MS_BACKUP:-1}
+  DO_ECHO=${MS_ECHO:-1}; DO_INVEST=${MS_INVEST:-1}
   had(){ [[ ",$(setting MYTHSTEAD_APPS ""),"  == *",$1,"* ]]; }
   EXTRA=($(for a in "${EXTRA[@]}"; do had "$a" || echo "$a"; done))
 else
 say "Which apps do you want? (Y = yes, N = no. You can add any of them later with: mythstead add)"
-RAM_GB=$(awk '/MemTotal/ {printf "%d", $2/1024/1024 + 0.5}' /proc/meminfo)
 had(){ [[ ",$(setting MYTHSTEAD_APPS ""),"  == *",$1,"* ]]; }
 echo "  ${D}The main apps:${R}"
 ask_yn "${MUSIC_NAME}: your music home, for every song you own (with Echo voice control)" Y && WANT+=(apollo)
 ask_yn "${FILMS_NAME}: your movie home, for your films and shows (with Echo voice control)" Y && WANT+=(phantasos)
 ask_yn "${PASSWORDS_NAME}: password manager (works with the Bitwarden apps)" Y && WANT+=(cerberus)
-ask_yn "${MONEY_NAME}: budget and investments tracker" Y && WANT+=(chrysos)
+ask_yn "${MONEY_NAME}: your budget: spending, bills and bank statements" Y && WANT+=(chrysos)
+BIG=$([ "${RAM_GB:-0}" -ge 8 ] && echo Y || echo N)
+DO_INVEST=0
+if [[ " ${WANT[*]} " =~ " chrysos " ]]; then
+  if sudo test -f /opt/chrysos/docker-compose.yml; then DO_INVEST=1
+  else ask_yn "  …and investments too? (ISAs and shares, synced from Trading 212; about 700 MB of memory)" "$BIG" && DO_INVEST=1; fi
+fi
+DO_ECHO=0
+if [[ " ${WANT[*]} " =~ (apollo|phantasos) ]]; then
+  if systemctl cat echo.service >/dev/null 2>&1; then DO_ECHO=1
+  else ask_yn "Echo: voice control for music and films (\"play some Oasis\"; about 1 GB of memory)" "$BIG" && DO_ECHO=1; fi
+fi
 echo "  ${D}Extras:${R}"
 extra(){ # key, question, heavy(0/1)
   if had "$1"; then ok "$2 (installed)"; return 0; fi
@@ -209,6 +224,20 @@ echo "  ${D}Keeping it safe:${R}"
 DO_BACKUP=0; ask_yn "Nightly encrypted backups (to a second drive and/or free Koofr cloud)" Y && DO_BACKUP=1
 fi
 [ ${#WANT[@]} -gt 0 ] || [ ${#EXTRA[@]} -gt 0 ] || die "Nothing chosen. Run again and pick at least one app."
+# about how much memory the chosen apps use (MB, typical when in use), next to what this PC has
+mem_of(){ case "$1" in apollo) echo 200;; phantasos) echo 600;; cerberus) echo 60;; chrysos) echo 80;; invest) echo 700;; echo) echo 1000;;
+  mnemosyne) echo 2500;; clio) echo 250;; aegis) echo 60;; athena) echo 150;; hermes) echo 900;; hestia) echo 500;; *) echo 0;; esac; }
+NEED_MB=400   # Olympus, Iris, Talos, phone alerts, backups
+for a in "${WANT[*]}" "${EXTRA[*]}"; do for x in $a; do NEED_MB=$((NEED_MB + $(mem_of "$x"))); done; done
+for a in $(had mnemosyne && echo mnemosyne) $(had clio && echo clio) $(had aegis && echo aegis) $(had athena && echo athena) $(had hermes && echo hermes) $(had hestia && echo hestia); do
+  [[ " ${EXTRA[*]} " == *" $a "* ]] || NEED_MB=$((NEED_MB + $(mem_of "$a")))
+done
+[ "${DO_INVEST:-0}" = 1 ] && NEED_MB=$((NEED_MB + 700)); [ "${DO_ECHO:-0}" = 1 ] && NEED_MB=$((NEED_MB + 1000))
+NEED_GB=$(( (NEED_MB + 1500 + 1023) / 1024 ))     # plus the system itself
+if [ "${RAM_GB:-0}" -gt 0 ]; then
+  if [ "$NEED_GB" -gt "$RAM_GB" ]; then warn "These apps need about ${NEED_GB} GB of memory; this PC has ${RAM_GB} GB. They'll run, but slowly. Fewer apps, or more memory, is better."
+  else ok "These apps use about ${NEED_GB} GB of memory (this PC has ${RAM_GB} GB)"; fi
+fi
 if [[ ! " ${WANT[*]} " =~ (apollo|phantasos) ]]; then
   warn "${HOME_NAME} signs in with your music or films account, so it's skipped without ${MUSIC_NAME} or ${FILMS_NAME}."
 fi
@@ -305,6 +334,7 @@ for x in mnemosyne:/opt/mnemosyne clio:/opt/clio aegis:/opt/AdGuardHome athena:/
 done
 
 write_settings(){
+local old; old=$(cat "$SETTINGS" 2>/dev/null || true)
 cat > "$SETTINGS" <<EOF
 # Mythstead settings, written by the installer. Safe to read; change with care, then:
 #   sudo systemctl restart olympus
@@ -352,6 +382,14 @@ BACKUP_STATUS=/var/lib/mythstead-backup/status.json
 CHRYSOS_CONF=$DEST/apps/olympus/chrysos.json
 $( [ "$IS_WSL" = 1 ] && printf 'WIN_HEALTH=%s\nARGUS_DRIVES=%s/drives.json\nTALOS_REPORT=%s/talos.json\n' "$WIN_HEALTH" "$WIN_HEALTH" "$WIN_HEALTH" )
 EOF
+# keep what the apps saved themselves (Hermes's and Clio's ports, Chrysos's choices, …)
+printf '%s\n' "$old" | python3 -c '
+import re, sys
+new = open(sys.argv[1]).read()
+have = set(re.findall(r"^([A-Z_][A-Z0-9_]*)=", new, re.M))
+extra = [l for l in sys.stdin.read().splitlines() if re.match(r"^[A-Z_][A-Z0-9_]*=", l) and l.split("=", 1)[0] not in have]
+if extra:
+    open(sys.argv[1], "a").write("\n".join(extra) + "\n")' "$SETTINGS"
 chmod 600 "$SETTINGS"
 }
 write_settings
@@ -401,8 +439,9 @@ if [[ " ${WANT[*]} " =~ " chrysos " ]]; then
   NEW_CHRYSOS=1; sudo test -d /opt/chrysos && NEW_CHRYSOS=0
   say "Setting up $MONEY_NAME (money)"
   AUTO=""; [ $NEW_CHRYSOS = 1 ] && [ -n "${MYTHSTEAD_PASS:-}" ] && AUTO=1
-  MYTHSTEAD_AUTO=$AUTO sg docker -c "bash '$DEST/apps/chrysos/setup.sh'" 2>&1 | tee -a "$LOG" || warn "$MONEY_NAME didn't finish. See $LOG"
-  if [ $NEW_CHRYSOS = 1 ]; then
+  MYTHSTEAD_AUTO=$AUTO CHRYSOS_INVESTMENTS=$DO_INVEST sg docker -c "bash '$DEST/apps/chrysos/setup.sh'" 2>&1 | tee -a "$LOG" || warn "$MONEY_NAME didn't finish. See $LOG"
+  set -a; . "$SETTINGS"; set +a
+  if [ $NEW_CHRYSOS = 1 ] && [ "$DO_INVEST" = 1 ]; then
     # Investments (Ghostfolio) logs in with a security token instead of a password: make it and show it once
     TOK=$(MYTHSTEAD_USER=x MYTHSTEAD_PASS=x python3 "$DEST/tools/first-accounts.py" ghostfolio "http://127.0.0.1:$P_INV" 2>&1 || true)
     if grep -q '^TOKEN ' <<<"$TOK"; then
@@ -426,7 +465,7 @@ fi
 if [[ " ${WANT[*]} " =~ (apollo|phantasos) ]]; then
   run_app "$HOME_NAME (home screen)" "$DEST/apps/olympus/setup.sh"
 fi
-if [[ " ${WANT[*]} " =~ " apollo " || " ${WANT[*]} " =~ " phantasos " ]]; then
+if [ "${DO_ECHO:-0}" = 1 ] && [[ " ${WANT[*]} " =~ " apollo " || " ${WANT[*]} " =~ " phantasos " ]]; then
   # voice control is a nice-to-have: if it can't be set up now, everything else carries on
   say "Setting up Echo (voice control for Olympus, Apollo and Phantasos)"
   PORT_ECHO=$P_ECHO PORT_ECHO_VOICE=${PORT_ECHO_VOICE:-8094} PORT_ECHO_KOKORO=${PORT_ECHO_KOKORO:-8092} NAVIDROME_URL=http://127.0.0.1:$PORT_NAVIDROME JELLYFIN_URL=http://127.0.0.1:$PORT_JELLYFIN bash "$DEST/apps/echo/setup.sh" 2>&1 | tee -a "$LOG" \
@@ -617,7 +656,7 @@ U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
   has apollo    && W "${MUSIC_NAME} (music)" "http://localhost:$P_APO" "$(U "$TS_APOLLO")"
   has phantasos && W "${FILMS_NAME} (films)" "http://localhost:$P_PHA" "$(U "$TS_PHANTASOS")"
   has cerberus  && W "${PASSWORDS_NAME} (passwords)" "http://localhost:$P_CER" "$(U "$TS_CERBERUS")"
-  has chrysos   && W "${MONEY_NAME} budget" "http://localhost:$P_BUD" "$(U "$TS_BUDGET")" && W "${MONEY_NAME} investments" "http://localhost:$P_INV" "$(U "$TS_INVESTMENTS")"
+  has chrysos   && W "${MONEY_NAME} budget" "http://localhost:$P_BUD" "$(U "$TS_BUDGET")" && { [ "${CHRYSOS_INVESTMENTS:-1}" = 0 ] || W "${MONEY_NAME} investments" "http://localhost:$P_INV" "$(U "$TS_INVESTMENTS")"; }
   NOW_APPS=$(grep -oP '^MYTHSTEAD_APPS=\K.*' "$SETTINGS" || true)
   for x in "mnemosyne|Mnemosyne (photos)|2283|6443" "clio|Clio (books)|${PORT_CLIO:-8098}|${TS_CLIO:-4444}" "aegis|Aegis (ad blocking)|3080|4553" \
            "athena|Athena (documents)|8010|8843" "hermes|Hermes (your Drive)|${PORT_HERMES:-8099}|${TS_HERMES:-7844}" "hestia|Hestia (smart home)|8123|9123"; do
@@ -666,7 +705,7 @@ KOOFR_ON=$(sudo sh -c '. /etc/mythstead-backup/env 2>/dev/null; echo ${KOOFR_ENA
 printf '\n  %s ✎ YOUR EMERGENCY KIT %s %sCopy these onto paper, in pen. No printer needed: a notebook or any sheet will do.%s\n' "$WDL" "$R" "$Y" "$R"
 kit(){ printf '     %s☐ %s%s\n' "$Y" "$1" "$R"; }
 [ -n "$ACCOUNT_USER" ]               && kit "Your Mythstead account: username $ACCOUNT_USER, and its password"
-[[ " ${WANT[*]} " =~ " chrysos " ]]  && kit "${MONEY_NAME} Investments security token"
+[[ " ${WANT[*]} " =~ " chrysos " ]] && [ "${DO_INVEST:-1}" = 1 ] && kit "${MONEY_NAME} Investments security token"
 [[ " ${WANT[*]} " =~ " cerberus " ]] && kit "${PASSWORDS_NAME} master password (when you make your vault)"
 [ "$DO_BACKUP" = 1 ]                 && kit "Backup password"
 [ "$KOOFR_ON" = 1 ]                  && kit "Koofr email and password"

@@ -106,8 +106,9 @@ for svc in apollo phantasos olympus; do
 done
 
 # ---------- 5. voice control (new in this version, or updated) ----------
-if has apollo || has phantasos; then
-  if unit echo; then say "Updating Echo (voice control)"; else say "Adding Echo (voice control: press the microphone in Olympus, Apollo or Phantasos)"; fi
+# (only if it's installed: it's optional, and can be added with  mythstead add echo)
+if { has apollo || has phantasos; } && unit echo; then
+  say "Updating Echo (voice control)"
   PORT_ECHO=${PORT_ECHO:-8093} PORT_ECHO_VOICE=${PORT_ECHO_VOICE:-8094} PORT_ECHO_KOKORO=${PORT_ECHO_KOKORO:-8092} NAVIDROME_URL=http://127.0.0.1:${PORT_NAVIDROME:-4533} JELLYFIN_URL=http://127.0.0.1:${PORT_JELLYFIN:-8096} \
     bash "$DEST/apps/echo/setup.sh" 2>&1 | tee -a "$LOG" | sed 's/^/  /' \
     || warn "Voice control didn't finish. Everything else is updated; run the update again later to try once more."

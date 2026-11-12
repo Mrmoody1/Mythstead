@@ -1394,6 +1394,7 @@ if (!has('odysseus')) {
 }
 if (!has('cerberus')) hide($('#t-cerberus'));
 if (!has('chrysos')) hide($('#x-chrysos').closest('.exg'));
+if (CFG.investments === false) { hide($('#t-investments')); hide($('#openBalances')); hide($('#openBalances').previousElementSibling); }
 if (!has('phantasos')) document.body.classList.add('nofilms');
 if (!has('apollo')) document.body.classList.add('nomusic');
 // Sign-in only asks for the accounts of the apps that are installed
@@ -1560,7 +1561,7 @@ async function loadStatus(){
   let s;
   try { s = await (await fetch('/api/status')).json(); } catch { return; }
   if (has('chrysos')) {
-    const b = s.budget && s.budget.up, i = s.investments && s.investments.up;
+    const b = s.budget && s.budget.up, i = CFG.investments === false ? b : s.investments && s.investments.up;
     $('#x-chrysos .dot').className = 'dot ' + (b && i ? 'up' : b || i ? 'warn' : 'down');
     $('#t-budget .dot').className = 'dot ' + (b ? 'up' : 'down');
     $('#t-investments .dot').className = 'dot ' + (i ? 'up' : 'down');
@@ -2436,7 +2437,7 @@ const STEPS = {
       <p>Some passwords can't be reset, so they need to live on paper, not only on this PC. <b>No printer needed:</b> copy this list into a notebook or onto any sheet, in pen, and fill it in.</p>
       <ul class="wdlist">
         ${CFG.account ? `<li><span class="wd">✎ Write down</span>Your Mythstead account: <b>${esc(CFG.account)}</b> and its password</li>` : ''}
-        ${has('chrysos') ? '<li><span class="wd">✎ Write down</span>Chrysos Investments security token (shown while installing)</li>' : ''}
+        ${has('chrysos') && CFG.investments !== false ? '<li><span class="wd">✎ Write down</span>Chrysos Investments security token (shown while installing)</li>' : ''}
         ${has('cerberus') ? '<li><span class="wd">✎ Write down</span>Cerberus master password</li>' : ''}
         ${CFG.backups ? '<li><span class="wd">✎ Write down</span>Backup password, and your Koofr login if you use Koofr</li>' : ''}
         <li><span class="wd">✎ Write down</span>This PC's login password</li>

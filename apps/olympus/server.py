@@ -85,7 +85,8 @@ _all_services = {
 _needs = {"odysseus": "odysseus", "apollo": "apollo", "navidrome": "apollo", "phantasos": "phantasos",
           "jellyfin": "phantasos", "cerberus": "cerberus", "budget": "chrysos", "investments": "chrysos",
           "mnemosyne": "mnemosyne", "clio": "clio", "audiobookshelf": "clio", "aegis": "aegis", "athena": "athena", "hermes": "hermes", "nextcloud": "hermes", "hestia": "hestia"}
-SERVICES = {k: v for k, v in _all_services.items() if _needs[k] in APPS}   # only check what's installed
+HAS_INVESTMENTS = os.environ.get("CHRYSOS_INVESTMENTS", "1") != "0"     # Chrysos's investments (Ghostfolio) are optional
+SERVICES = {k: v for k, v in _all_services.items() if _needs[k] in APPS and (k != "investments" or HAS_INVESTMENTS)}   # only check what's installed
 ODYSSEUS_INFO = os.environ.get("ODYSSEUS_INFO", "")
 NTFY_URL = os.environ.get("NTFY_URL", "http://127.0.0.1:8091").rstrip("/")
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "mythstead")
@@ -1396,7 +1397,7 @@ def expected_addresses():
     port = lambda u: int(u.rsplit(":", 1)[1]) if u.rsplit(":", 1)[-1].isdigit() else None
     keys = ["olympus"] + [k for k in APPS if k in TS_PORTS and k != "odysseus"]
     if "chrysos" in APPS:
-        keys += ["budget", "investments"]
+        keys += ["budget"] + (["investments"] if HAS_INVESTMENTS else [])
     if "clio" in APPS:
         keys += ["audiobookshelf"]
     if "hermes" in APPS:
@@ -2399,6 +2400,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                    "remote": {"odysseus": URLS["odysseus"]} if os.environ.get("ODYSSEUS_REMOTE") == "1" else {},
                    "platform": "windows" if WIN_HEALTH else "linux",
                    "account": os.environ.get("ACCOUNT_USER", ""), "backups": os.path.exists(BACKUP_STATUS),
+                   "investments": HAS_INVESTMENTS,
                    "product": os.environ.get("PRODUCT_NAME", "Mythstead"), "version": os.environ.get("MYTHSTEAD_VERSION", "")}
             body = ("window.MYTHSTEAD = " + json.dumps(cfg) + ";").encode()
             self.send_response(200)

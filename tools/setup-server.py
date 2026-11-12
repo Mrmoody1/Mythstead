@@ -2,7 +2,7 @@
 """
 Mythstead Setup: the installer as a page in your browser, so nobody has to answer questions in a terminal.
 
-    python3 tools/setup-server.py            # prints the address to open, e.g. http://localhost:8099/#t=…
+    python3 tools/setup-server.py            # prints the address to open, e.g. http://localhost:8079/#t=…
 
 It only listens on this PC (127.0.0.1), and every request needs the one-time code in that address.
 The page collects the answers, then runs the normal installer (install.sh) in guided mode and shows its progress.
@@ -35,7 +35,7 @@ if os.environ.get("MS_ENV_FILE"):
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.dirname(HERE)                              # the unzipped Mythstead folder
 WEB = os.path.join(HERE, "setup-web")
-PORT = int(os.environ.get("SETUP_PORT", "8099"))
+PORT = int(os.environ.get("SETUP_PORT", "8079"))      # not 8099: Hermes has that one once it's installed
 TOKEN = os.environ.get("SETUP_TOKEN") or secrets.token_urlsafe(18)
 SDIR = os.path.expanduser("~/.mythstead")
 KIT = os.path.join(SDIR, "kit-pending.txt")
@@ -119,6 +119,7 @@ def info():
         "platform": PLATFORM, "ramGB": ram_gb(), "freeGB": free_home,
         "drives": drives, "linuxDrives": linux_drives() if PLATFORM != "windows" else [],
         "installed": installed, "account": s.get("ACCOUNT_USER", ""), "media": s.get("MEDIA_DIR", ""),
+        "hasEcho": os.path.exists("/etc/systemd/system/echo.service"), "hasInvest": os.path.exists("/opt/chrysos/docker-compose.yml"),
         "backupDir": s.get("BACKUP_DIR", ""), "user": os.environ.get("USER", ""),
         "started": state["started"], "done": state["done"],
     }
@@ -175,7 +176,9 @@ def validate(a):
     k_email, k_pass = str(a.get("koofrEmail", "")).strip(), str(a.get("koofrPass", ""))
     if k_email and ("@" not in k_email or not k_pass):
         raise ValueError("For Koofr, fill in both the email and the app password (or leave both empty).")
+    opts = a.get("options") or []
     return {"MS_APPS": ",".join(apps), "MS_EXTRAS": ",".join(extras), "MS_BACKUP": "1" if a.get("backup", True) else "0",
+            "MS_ECHO": "1" if "echo" in opts else "0", "MS_INVEST": "1" if "invest" in opts else "0",
             "MS_MEDIA": media, "MS_USER": user, "MS_PASS": pw, "MS_DRIVE_PASS": drive_pw,
             "MS_BACKUP_DIR": backup_dir, "MS_KOOFR_EMAIL": k_email, "MS_KOOFR_PASS": k_pass}
 

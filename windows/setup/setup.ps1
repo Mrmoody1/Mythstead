@@ -263,7 +263,7 @@ function Start-SetupServer {
 function Wait-Page([int]$tries) {
     for ($i = 0; $i -lt $tries; $i++) {
         foreach ($h in '127.0.0.1', 'localhost') {
-            try { Invoke-WebRequest -UseBasicParsing -Uri "http://${h}:8099/logo.svg" -TimeoutSec 2 | Out-Null; return $h } catch {}
+            try { Invoke-WebRequest -UseBasicParsing -Uri "http://${h}:8079/logo.svg" -TimeoutSec 2 | Out-Null; return $h } catch {}
         }
         if ($server.HasExited) { return $null }
         Pump 1000
@@ -274,7 +274,7 @@ $server = Start-SetupServer
 $pageHost = Wait-Page 45
 if (-not $pageHost) {
     # is it running inside Mythstead's system, but Windows can't reach it?
-    $inside = Run 'wsl.exe' "-d $Distro -u root -- curl -s -o /dev/null -w %{http_code} http://127.0.0.1:8099/logo.svg" 1
+    $inside = Run 'wsl.exe' "-d $Distro -u root -- curl -s -o /dev/null -w %{http_code} http://127.0.0.1:8079/logo.svg" 1
     Log "Setup page from inside: $($inside.text)  server exited: $($server.HasExited)"
     Log ("Setup page output: " + (Get-Content $srvLog, "$srvLog.err" -Raw -ErrorAction SilentlyContinue))
     Run 'wsl.exe' '--version' 1 | Out-Null
@@ -293,7 +293,7 @@ if (-not $pageHost) {
 }
 if (-not $pageHost) { Stop-Setup 'The setup page didn''t start.' 'Run Mythstead Setup again. If it stops here again, send the details file to support.' }
 Log "Setup page is up on $pageHost"
-$url = "http://${pageHost}:8099/#t=$token"
+$url = "http://${pageHost}:8079/#t=$token"
 Start-Process $url
 }
 

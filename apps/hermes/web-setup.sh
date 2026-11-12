@@ -28,6 +28,8 @@ if sudo docker ps --format '{{.Names}}' 2>/dev/null | grep -qx hermes; then
   # new accounts start empty: no Nextcloud sample photos, templates or manual  (mythstead cleanup removes ones already there)
   occ config:system:set skeletondirectory --value= >/dev/null 2>&1
   occ config:system:set templatedirectory --value= >/dev/null 2>&1
+  # on Windows (WSL) your Drive lives on a Windows drive, where Linux file permissions can't be set exactly as Nextcloud wants
+  case "$MEDIA_DIR/" in /mnt/[a-z]/*) occ config:system:set check_data_directory_permissions --value=false --type=boolean >/dev/null 2>&1 ;; esac
 
   # Athena's letters and bills, in your Drive as a read-only folder "Letters & bills" (copy them into your own folders)
   if systemctl cat athena.service >/dev/null 2>&1; then

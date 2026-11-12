@@ -3,8 +3,25 @@
 #   Budget       Chrysos's own app (budget-setup.sh; phone: https …:5443)
 #   Investments  Ghostfolio        (port 3333, phone: https …:3443)
 # Run as yourself:  bash chrysos-setup.sh      (safe to run again to update)
+#   CHRYSOS_INVESTMENTS=0   just the budget (no Ghostfolio: saves about 700 MB of memory and 1.5 GB of disk)
+#                           (once investments are installed they stay; add them later with  mythstead add investments)
 set -euo pipefail
 DIR=/opt/chrysos
+SETTINGS="$HOME/.mythstead/settings.env"
+set_s(){ mkdir -p "$(dirname "$SETTINGS")"; touch "$SETTINGS"
+  if grep -qE "^$1=" "$SETTINGS"; then sed -i "s|^$1=.*|$1=$2|" "$SETTINGS"; else echo "$1=$2" >> "$SETTINGS"; fi; }
+if [ "${CHRYSOS_INVESTMENTS:-1}" = 0 ] && ! sudo test -f "$DIR/docker-compose.yml"; then
+  # the budget on its own: no Docker needed
+  set_s CHRYSOS_INVESTMENTS 0
+  bash "$(dirname "${BASH_SOURCE[0]}")/budget-setup.sh"
+  printf '
+[38;2;224;128;95m▸ %s[0m
+' "Done"
+  echo "  Budget: sign in with your Mythstead account (the one for Olympus and Apollo)."
+  echo "  Investments (ISAs and shares, Trading 212) can be added any time:  mythstead add investments"
+  exit 0
+fi
+set_s CHRYSOS_INVESTMENTS 1
 PI=${PORT_INVESTMENTS:-3333}; TB=${TS_BUDGET:-5443}; TI=${TS_INVESTMENTS:-3443}
 say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
 wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit

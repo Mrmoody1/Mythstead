@@ -103,6 +103,8 @@ details pre{white-space:pre-wrap;font-size:11px;color:var(--muted);background:va
     <div class="apps" id="mainApps"></div>
     <div class="group">Extras</div>
     <div class="apps" id="extraApps"></div>
+    <div id="optWrap"><div class="group">Optional parts</div><div class="apps" id="optApps"></div></div>
+    <p class="note" id="memLine" aria-live="polite"></p>
     <div class="err" id="appsErr"></div>
     <div class="row"><button class="b" data-back>Back</button><button class="b go" data-next>Next</button></div>
   </section>
@@ -209,7 +211,13 @@ const api = async (path, body) => {
 const ORDER = ['welcome', 'apps', 'where', 'account', 'review', 'install', 'kit', 'done'];
 const LABELS = { welcome: 'Start', apps: 'Apps', where: 'Folders', account: 'Account', review: 'Install', install: 'Installing', kit: 'Emergency kit', done: 'Done' };
 let INFO = null, cur = 'welcome';
-const A = { apps: new Set(['apollo', 'phantasos', 'cerberus', 'chrysos']), extras: new Set(), media: '', backup: 'drive', backupDir: '' };
+const A = { apps: new Set(['apollo', 'phantasos', 'cerberus', 'chrysos']), extras: new Set(), opts: new Set(), media: '', backup: 'drive', backupDir: '' };
+// about how much memory each uses (MB, typical when in use)
+const MEM = { apollo: 200, phantasos: 600, cerberus: 60, chrysos: 80, invest: 700, echo: 1000, mnemosyne: 2500, clio: 250, aegis: 60, athena: 150, hermes: 900, hestia: 500 };
+const OPTS = [
+  ['echo', 'Echo voice control', 'Talk to your music and films: "play some Oasis". About 1 GB of memory.', (s) => s.apps.has('apollo') || s.apps.has('phantasos')],
+  ['invest', 'Chrysos investments', 'ISAs and shares, synced from Trading 212 (Ghostfolio). About 700 MB of memory.', (s) => s.apps.has('chrysos')],
+];
 
 function show(id){
   cur = id;
@@ -227,7 +235,7 @@ const MAIN = [
   ['apollo', 'Apollo', 'Your music home: every song you own, with Echo voice control'],
   ['phantasos', 'Phantasos', 'Your movie home: films and shows, with Echo voice control'],
   ['cerberus', 'Cerberus', 'Password manager, with the free Bitwarden apps'],
-  ['chrysos', 'Chrysos', 'Your budget and investments'],
+  ['chrysos', 'Chrysos', 'Your budget: spending, bills and bank statements'],
 ];
 const EXTRA = [
   ['mnemosyne', 'Mnemosyne', "Your photo home: your phone's photos backed up here", 1],
@@ -246,11 +254,29 @@ function appCard(set, [k, name, what, heavy]){
 function paintApps(){
   $('#mainApps').innerHTML = MAIN.map(a => appCard('apps', a)).join('');
   $('#extraApps').innerHTML = EXTRA.map(a => appCard('extras', a)).join('');
+  paintOpts();
+}
+function paintOpts(){
+  const shown = OPTS.filter(o => o[3](A));
+  $('#optWrap').hidden = !shown.length;
+  $('#optApps').innerHTML = shown.map(([k, name, what]) => {
+    const inst = k === 'echo' ? INFO.hasEcho : INFO.hasInvest;
+    return `<button type="button" class="app" data-set="opts" data-k="${k}" aria-pressed="${A.opts.has(k) || inst}" ${inst ? 'disabled' : ''}>
+      <span class="tick">✓</span><span><b>${name}</b><small>${esc(what)}</small>${inst ? '<small>Already installed</small>' : ''}</span></button>`;
+  }).join('');
+  // the memory these use, next to what this PC has
+  const keys = [...A.apps, ...A.extras, ...INFO.installed.filter(k => MEM[k]), ...OPTS.filter(o => o[3](A) && (A.opts.has(o[0]) || (o[0] === 'echo' ? INFO.hasEcho : INFO.hasInvest))).map(o => o[0])];
+  const mb = 400 + [...new Set(keys)].reduce((s, k) => s + (MEM[k] || 0), 0) + (INFO.platform === 'windows' ? 3500 : 1500);
+  const gb = Math.ceil(mb / 1024), have = INFO.ramGB || 0;
+  $('#memLine').innerHTML = !have ? '' : gb > have
+    ? `<b style="color:var(--warn)">These need about ${gb} GB of memory, and this PC has ${have} GB.</b> They'll run, but slowly: leave a few out for now (you can add them later).`
+    : `These use about <b>${gb} GB</b> of this PC's ${have} GB of memory${INFO.platform === 'windows' ? ', with Windows' : ''}.`;
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('.app'); if (!b || b.disabled) return;
   const set = A[b.dataset.set]; set.has(b.dataset.k) ? set.delete(b.dataset.k) : set.add(b.dataset.k);
   b.setAttribute('aria-pressed', set.has(b.dataset.k));
+  paintOpts();
   $('#drivePw').hidden = !A.extras.has('hermes');
 });
 
@@ -311,7 +337,8 @@ const CHECK = {
 };
 
 function paintReview(){
-  const names = [...MAIN, ...EXTRA].filter(([k]) => A.apps.has(k) || A.extras.has(k)).map(([, n]) => n);
+  const names = [...MAIN, ...EXTRA].filter(([k]) => A.apps.has(k) || A.extras.has(k)).map(([, n]) => n)
+    .concat(OPTS.filter(o => o[3](A) && A.opts.has(o[0])).map(o => o[1]));
   const win = INFO.platform === 'windows';
   const mediaShown = win ? A.media.replace(/^\/mnt\/(\w)\//, (_, d) => d.toUpperCase() + ':\\').replace(/\//g, '\\') : A.media;
   const bk = A.backup === 'drive' ? (win ? A.backupDir.replace(/^\/mnt\/(\w)\//, (_, d) => d.toUpperCase() + ':\\').replace(/\//g, '\\') : A.backupDir)
@@ -332,6 +359,7 @@ $('#startBtn').onclick = async () => {
       media: A.media, backupDir: A.backup === 'drive' ? A.backupDir : '',
       koofrEmail: A.backup === 'koofr' ? $('#kEmail').value.trim() : '', koofrPass: A.backup === 'koofr' ? $('#kPass').value : '',
       user: $('#user').value.trim(), password: $('#pw').value, drivePassword: $('#dpw').value,
+      options: OPTS.filter(o => o[3](A) && (A.opts.has(o[0]) || (o[0] === 'echo' ? INFO.hasEcho : INFO.hasInvest))).map(o => o[0]),
     });
     ['#pw', '#pw2', '#dpw', '#kPass'].forEach(s => $(s).value = '');
     show('install'); poll();
@@ -410,6 +438,7 @@ $('#kitNext').onclick = async () => {
   c.push(['ok', 'Uses free, open-source apps from their official sources']);
   $('#checks').innerHTML = c.map(([cls, t]) => `<div><span class="dot ${cls}"></span><span>${esc(t)}</span></div>`).join('');
   if (INFO.account) { document.querySelector('#s-account .card').hidden = true; const h = $('#haveAccount'); h.hidden = false; h.innerHTML = `Your account is already set up: <b>${esc(INFO.account)}</b>. Nothing to do here.`; }
+  if ((INFO.ramGB || 0) >= 8) { A.opts.add('echo'); A.opts.add('invest'); }
   paintApps(); show(INFO.started && !INFO.done ? 'install' : 'welcome');
   if (INFO.started && !INFO.done) poll();
 })();

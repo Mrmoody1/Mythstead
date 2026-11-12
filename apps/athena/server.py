@@ -41,7 +41,30 @@ MEDIA = os.environ.get("MEDIA_DIR", "/srv/media").rstrip("/")
 LIB = os.environ.get("ATHENA_DIR", os.path.join(MEDIA, "documents")).rstrip("/")
 DROP = os.environ.get("ATHENA_INBOX", os.path.join(MEDIA, "inbox", "documents")).rstrip("/")
 DATA = os.path.join(LIB, ".athena")
-DB_PATH = os.path.join(DATA, "athena.db")
+
+
+def _db_path():
+    """The index lives next to the documents, except on a Windows drive seen from WSL (/mnt/c, /mnt/d…): SQLite
+    can't lock files reliably there, so it lives in ~/.mythstead/athena and a nightly copy goes next to the documents."""
+    if os.environ.get("ATHENA_DB"):
+        return os.environ["ATHENA_DB"]
+    on_windows_drive = re.match(r"^/mnt/[a-z]/", LIB + "/") and "microsoft" in open("/proc/sys/kernel/osrelease").read().lower() \
+        if os.path.exists("/proc/sys/kernel/osrelease") else False
+    if not on_windows_drive:
+        return os.path.join(DATA, "athena.db")
+    home = os.path.expanduser("~/.mythstead/athena")
+    os.makedirs(home, exist_ok=True)
+    p = os.path.join(home, "athena.db")
+    old = os.path.join(DATA, "athena.db")
+    if not os.path.exists(p) and os.path.exists(old):      # an earlier version kept it on the Windows drive
+        src, dst = sqlite3.connect(old), sqlite3.connect(p)
+        with dst:
+            src.backup(dst)
+        src.close(); dst.close()
+    return p
+
+
+DB_PATH = _db_path()
 NAVIDROME = os.environ.get("NAVIDROME_URL", "http://127.0.0.1:4533").rstrip("/")
 JELLYFIN = os.environ.get("JELLYFIN_URL", "http://127.0.0.1:8096").rstrip("/")
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")

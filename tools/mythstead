@@ -93,9 +93,22 @@ case "${1:-help}" in
     sudo systemctl restart olympus; echo "✓ Removed the AI workspace tile. (Your workspace itself is untouched.)" ;;
   add)
     a="${2:-}"
+    if [ "$a" = investments ]; then            # Chrysos's investments (Ghostfolio, with the Trading 212 sync)
+      has chrysos || { echo "Investments are part of ${MONEY_NAME}. Add it with the installer first."; exit 1; }
+      CHRYSOS_INVESTMENTS=1 sg docker -c "bash '$DEST/apps/chrysos/setup.sh'" || exit 1
+      sudo systemctl restart olympus
+      echo "✓ Investments are in ${MONEY_NAME} now. To connect Trading 212 and hand-kept balances:  mythstead balances"; exit 0
+    fi
+    if [ "$a" = echo ]; then                   # voice control for Olympus, Apollo and Phantasos
+      PORT_ECHO=${PORT_ECHO:-8093} NAVIDROME_URL=http://127.0.0.1:${PORT_NAVIDROME:-4533} JELLYFIN_URL=http://127.0.0.1:${PORT_JELLYFIN:-8096} \
+        bash "$DEST/apps/echo/setup.sh" || exit 1
+      sudo systemctl restart olympus; echo "✓ Echo is on: the microphone button in ${HOME_NAME}, ${MUSIC_NAME} and ${FILMS_NAME}."; exit 0
+    fi
     if [ -z "$a" ] || [[ " $OPTIONAL " != *" $a "* ]]; then
       echo "Add one of these to ${PRODUCT_NAME} (any time, as many as you like):"
       for x in $OPTIONAL; do printf '  mythstead add %-10s %s%s\n' "$x" "$(opt_info "$x" | cut -d'|' -f1)" "$(has "$x" && echo '   ✓ installed')"; done
+      printf '  mythstead add %-10s %s%s\n' echo "Echo (voice control)" "$(systemctl cat echo.service >/dev/null 2>&1 && echo '   ✓ installed')"
+      has chrysos && printf '  mythstead add %-10s %s%s\n' investments "${MONEY_NAME} investments (ISAs, Trading 212)" "$([ "${CHRYSOS_INVESTMENTS:-1}" != 0 ] && echo '   ✓ installed')"
       exit 0
     fi
     bash "$DEST/apps/$a/setup.sh" || { echo "✗ $(opt_info "$a" | cut -d'|' -f1) didn't finish. $( [ -n "${MYTHSTEAD_GUIDED:-}" ] && echo "Run the setup again and tick it to carry on." || echo "Run  mythstead add $a  again to carry on." )"; exit 1; }
@@ -249,7 +262,8 @@ ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
   mythstead tidy            file what's in the films inbox now  (also: tidy --dry-run | tidy --connect)
   mythstead music           file what's in the music inbox now  (also: music --connect for song recognition)
   mythstead books           file what's in the books inbox now (after: mythstead add clio)
-  mythstead add             add photos, books, ad blocking, documents, your own Drive or smart home
+  mythstead add             add photos, books, ad blocking, documents, your own Drive, smart home,
+                            voice control (echo) or investments
   mythstead cleanup         remove what's not needed any more (the old Paperless, Nextcloud's sample files, old app downloads); asks first
   mythstead drive-password  forgot your Drive (Hermes) password? See the account name and set a new one
   mythstead hestia-connect  show your lights and plugs in ${HOME_NAME} (after: mythstead add hestia)

@@ -7,7 +7,7 @@ Fill this in **by hand, in pen**, and keep it somewhere safe, away from the comp
 | What | Written in by hand |
 | --- | --- |
 | Your Mythstead account: username and password (music, films, budget, Olympus and the extras) | |
-| Chrysos Investments security token (shown once while installing; the only way to log in) | |
+| Chrysos Investments security token, if you chose investments (shown once while installing; the only way to log in) | |
 | Cerberus master password (make it different from everything else) | |
 | Backup password (shown once at the end of setting up backups) | |
 | Koofr email and account password (if you use Koofr) | |

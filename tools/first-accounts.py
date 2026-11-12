@@ -3,7 +3,6 @@
 
     python3 first-accounts.py navidrome  URL
     python3 first-accounts.py jellyfin   URL MEDIA_DIR KEY_FILE
-    python3 first-accounts.py actual     URL
     python3 first-accounts.py ghostfolio URL           (prints the security token as  TOKEN <token>)
     python3 first-accounts.py clio       URL MEDIA_DIR
 
@@ -106,17 +105,6 @@ def jellyfin(url, media, keyfile):
     return 0 if made else ALREADY
 
 
-def actual(url):
-    if not wait_for(url + "/account/needs-bootstrap"):
-        print("Budget isn't answering"); return 1
-    if call("GET", url + "/account/needs-bootstrap").get("data", {}).get("bootstrapped"):
-        print("Budget already has a password (kept)"); return ALREADY
-    r = call("POST", url + "/account/bootstrap", {"password": PASS})
-    if r.get("status") != "ok":
-        print("Budget said no: " + str(r)[:120]); return 1
-    print("Budget password set"); return 0
-
-
 def ghostfolio(url):
     if not wait_for(url + "/api/v1/health", 180):
         print("Investments isn't answering"); return 1
@@ -162,7 +150,6 @@ def main():
     try:
         if what == "navidrome": return navidrome(url)
         if what == "jellyfin": return jellyfin(url, sys.argv[3], sys.argv[4])
-        if what == "actual": return actual(url)
         if what == "ghostfolio": return ghostfolio(url)
         if what == "clio": return clio(url, sys.argv[3])
     except urllib.error.HTTPError as e:
