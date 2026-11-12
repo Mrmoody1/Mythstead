@@ -114,7 +114,8 @@ function Get-Network {
     $route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1
     if (-not $route) { return }
     $gw = $route.NextHop; $idx = $route.InterfaceIndex
-    $me = (Get-NetIPAddress -InterfaceIndex $idx -AddressFamily IPv4 | Select-Object -First 1).IPAddress
+    $ipa = Get-NetIPAddress -InterfaceIndex $idx -AddressFamily IPv4 | Select-Object -First 1
+    $me = $ipa.IPAddress; $prefix = [int]$ipa.PrefixLength
     $ad = Get-NetAdapter -InterfaceIndex $idx
     $wifi = [bool]($ad.PhysicalMediaType -match '802\.11' -or $ad.NdisPhysicalMedium -eq 9)
     $link = [ordered]@{ dev = [string]$ad.Name; wifi = $wifi; speed = [int]([int64]$ad.ReceiveLinkSpeed / 1000000) }
@@ -147,7 +148,7 @@ function Get-Network {
     # this PC itself
     $neigh += [ordered]@{ ip = $me; mac = ([string]$ad.MacAddress).ToLower().Replace('-', ':'); name = $env:COMPUTERNAME }
     Save 'network.json' ([ordered]@{
-        at = (UnixNow); gateway = $gw; me = $me; link = $link
+        at = (UnixNow); gateway = $gw; me = $me; prefix = $prefix; link = $link
         router = (Ping-Stats $gw); providerHop = $hop; provider = $(if ($hop) { Ping-Stats $hop } else { $null })
         internet = $internet; dns = $dns; neighbours = $neigh
     })

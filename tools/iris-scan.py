@@ -109,17 +109,38 @@ def vendor(mac):
     return _oui.get(mac.replace(":", "")[:6].upper(), "")
 
 
+def lan(dev):
+    """This PC's home network (like 192.168.0.0/24): only devices in it are listed. The PC also has networks of its
+    own inside it (Docker's, one per group of apps, and Tailscale's); those aren't devices in your home."""
+    m = re.search(r"inet (\d+\.\d+\.\d+\.\d+/\d+)", run(["ip", "-4", "addr", "show", "dev", dev])) if dev else None
+    try:
+        return ipaddress.ip_network(m.group(1), strict=False) if m else None
+    except ValueError:
+        return None
+
+
+def on_lan(ip, net):
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return (net is None or a in net) and not (a.is_link_local or a.is_multicast or a.is_loopback) and ip != str(net.broadcast_address if net else "")
+
+
 def devices(dev):
     found = {}
+    net = lan(dev)
+    own = (open(f"/sys/class/net/{dev}/address").read().strip().lower() if dev and os.path.exists(f"/sys/class/net/{dev}/address") else "")
     out = run(["arp-scan", "--interface", dev, "--localnet", "--quiet", "--retry", "2"], timeout=60) if dev else ""
     for line in out.splitlines():
         p = line.split("\t")
         if len(p) >= 2 and re.match(r"\d+\.\d+\.\d+\.\d+$", p[0]) and re.match(r"([0-9a-f]{2}:){5}[0-9a-f]{2}$", p[1].lower()):
-            found[p[1].lower()] = {"ip": p[0], "mac": p[1].lower(), "vendor": (p[2].strip() if len(p) > 2 else "")}
-    for line in run(["ip", "-4", "neigh", "show"]).splitlines():    # also anything the PC has talked to recently
-        m = re.match(r"(\d+\.\d+\.\d+\.\d+) dev (\S+) lladdr (\S+) (\S+)", line)
-        if m and m.group(4) not in ("FAILED", "INCOMPLETE") and m.group(3).lower() not in found:
-            found[m.group(3).lower()] = {"ip": m.group(1), "mac": m.group(3).lower(), "vendor": ""}
+            if on_lan(p[0], net) and p[1].lower() != own:
+                found[p[1].lower()] = {"ip": p[0], "mac": p[1].lower(), "vendor": (p[2].strip() if len(p) > 2 else "")}
+    for line in run(["ip", "-4", "neigh", "show", "dev", dev] if dev else ["true"]).splitlines():   # also anything on the home network the PC talked to lately
+        m = re.match(r"(\d+\.\d+\.\d+\.\d+) lladdr (\S+) (?:\S+ )*?(\S+)$", line)
+        if m and m.group(3) not in ("FAILED", "INCOMPLETE") and on_lan(m.group(1), net) and m.group(2).lower() not in found and m.group(2).lower() != own:
+            found[m.group(2).lower()] = {"ip": m.group(1), "mac": m.group(2).lower(), "vendor": ""}
     socket.setdefaulttimeout(1)
     for d in found.values():
         if not d["vendor"] or d["vendor"].startswith("(Unknown"):
@@ -349,8 +370,14 @@ def main():
             now[k] = raw.get(k)
         now["providerHop"], now["dns"] = raw.get("providerHop"), raw.get("dns")
         devs = {}
+        try:
+            net = ipaddress.ip_network(f"{raw.get('me') or gw}/{int(raw.get('prefix') or 24)}", strict=False) if (raw.get("me") or gw) else None
+        except ValueError:
+            net = None
         for n in raw.get("neighbours") or []:
             mac = str(n.get("mac", "")).lower().replace("-", ":")
+            if not on_lan(str(n.get("ip") or ""), net):
+                continue
             if re.match(r"([0-9a-f]{2}:){5}[0-9a-f]{2}$", mac) and mac not in ("ff:ff:ff:ff:ff:ff", "00:00:00:00:00:00") and not mac.startswith("01:00:5e"):
                 devs[mac] = {"ip": n.get("ip"), "mac": mac, "vendor": vendor(mac), "name": n.get("name") or ""}
         now["devices"] = sorted(devs.values(), key=lambda d: tuple(int(x) for x in d["ip"].split(".")))

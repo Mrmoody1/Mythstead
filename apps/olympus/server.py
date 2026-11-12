@@ -1371,21 +1371,49 @@ def iris_verdict(now, hist, speeds):
     return {"level": "good", "title": "Everything looks normal", "detail": "Your home network, your provider and the internet are all responding as usual."}
 
 
+# Devices are known by their hardware (MAC) address. Phones and laptops often use a made-up one, and some change it
+# now and then; when a "new" one gives the same name as a device you already have (Neil's iPhone, say), it's the same
+# device, so it's linked to it rather than counted as new.
+GENERIC_NAMES = {"", "iphone", "ipad", "android", "galaxy", "pixel", "phone", "laptop", "macbook", "macbook pro", "macbook air",
+                 "localhost", "unknown", "espressif", "esp", "amazon", "google", "chromecast", "your router", "router"}
+
+
+def iris_fp(d):
+    """A name the device gives itself, if it's specific enough to recognise it by."""
+    n = (d.get("name") or "").strip()
+    if not n and "it announces its name" in (d.get("how") or []):
+        n = d.get("guess") or ""
+    n = re.sub(r"[^a-z0-9']+", " ", n.lower()).strip()
+    return "" if n in GENERIC_NAMES or len(n) < 4 else n
+
+
+def iris_rec(devs, mac):
+    """The record for a device, following a link from an address it used to use."""
+    r = devs.get(mac) or {}
+    for _ in range(5):
+        if r.get("same") and r["same"] in devs:
+            mac, r = r["same"], devs[r["same"]]
+        else:
+            break
+    return mac, r
+
+
 def iris_summary():
     now, hist = iris_now(), iris_history(24)
     st = iris_state()
-    names = st.get("devices", {})
-    me = None
-    try:
-        me = socket.gethostbyname(socket.gethostname())
-    except Exception:
-        pass
-    devs = []
+    recs = st.get("devices", {})
+    here, devs = set(), []
     for d in (now or {}).get("devices", []):
-        known = names.get(d["mac"], {})
-        devs.append({**d, "label": known.get("name") or "", "new": known.get("known") is False, "first": known.get("first")})
+        key, r = iris_rec(recs, d["mac"])
+        here.add(key)
+        devs.append({**d, "key": key, "label": r.get("name") or "", "new": r.get("known") is False, "stranger": bool(r.get("stranger")),
+                     "first": r.get("first")})
+    # your named devices that aren't connected right now (seen in the last 30 days)
+    away = [{"key": m, "label": r.get("name"), "last": r.get("last"), "kind": r.get("kind") or "unknown"}
+            for m, r in recs.items() if r.get("name") and not r.get("same") and m not in here and time.time() - (r.get("last") or 0) < 30 * 86400]
+    away.sort(key=lambda x: -(x["last"] or 0))
     return {"now": now, "history": hist, "speed": st.get("speed", [])[-60:], "speedRunning": _speed["running"],
-            "devices": devs, "verdict": iris_verdict(now, hist, st.get("speed", [])), "speedEveryHours": SPEED_EVERY // 3600}
+            "devices": devs, "away": away[:40], "verdict": iris_verdict(now, hist, st.get("speed", [])), "speedEveryHours": SPEED_EVERY // 3600}
 
 
 def iris_check(state):
@@ -1398,14 +1426,42 @@ def iris_check(state):
     with _iris_lock:
         st = iris_state(); devs = st.setdefault("devices", {})
         first_run = not st.get("baseline")
+        if st.get("version", 1) < 2:
+            # earlier versions also counted the PC's own app networks (Docker's 172.x addresses) as devices:
+            # they come and go with every restart, so anything never named is cleared, and starts fresh here
+            st["devices"] = devs = {m: r for m, r in devs.items() if r.get("name")}
+            st["version"] = 2
+            first_run = True            # what's on the network now is taken as yours (as on the very first check), not alerted
+        fresh = []
         for d in now.get("devices", []):
-            if d["mac"] not in devs:
-                devs[d["mac"]] = {"first": now["at"], "known": True if first_run else False, "name": ""}
-                if not first_run:
-                    who = d.get("name") or d.get("vendor") or "Unknown maker"
-                    notify("New device on your network", f"{who} at {d['ip']}. If it's yours, name it in Olympus › Iris.", "satellite", "high")
+            mac = d["mac"]
+            if mac not in devs:
+                fp = iris_fp(d)
+                twin = next((m for m, r in devs.items() if fp and not r.get("same") and r.get("fp") == fp), None)
+                if twin:                                                      # the same device, with a new address
+                    devs[mac] = {"same": twin, "first": now["at"]}
+                else:
+                    devs[mac] = {"first": now["at"], "known": True if first_run else False, "name": "", "fp": fp}
+                    if not first_run:
+                        fresh.append(d)
+            key, r = iris_rec(devs, mac)
+            r["last"] = now["at"]
+            r["kind"] = d.get("kind") or r.get("kind")
+            if not r.get("fp"):
+                r["fp"] = iris_fp(d)
+        # tidy: devices you never named that haven't been seen for 30 days are forgotten
+        cutoff = now["at"] - 30 * 86400
+        for m in [m for m, r in devs.items() if not r.get("name") and (r.get("last") or r.get("first") or 0) < cutoff]:
+            devs.pop(m, None)
         st["baseline"] = True
         iris_save(st)
+    if fresh:
+        def who(d):
+            return d.get("guess") or d.get("name") or ("A phone or laptop" if (d.get("vendor") or "").startswith("Private") else d.get("vendor") or "A device")
+        if len(fresh) == 1:
+            notify("New device on your network", f"{who(fresh[0])} joined. Is it yours? Olympus › Iris asks.", "satellite", "high")
+        else:
+            notify(f"{len(fresh)} new devices on your network", ", ".join(who(d) for d in fresh[:4]) + ". Are they yours? Olympus › Iris asks.", "satellite", "high")
     # internet down: told when it's back (while it's down, your phone can't hear the PC)
     i = now.get("internet") or {}
     if i.get("loss", 0) >= 100:
@@ -2199,7 +2255,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json({"ok": False, "setup": True, "error": "Per-app network use isn't switched on yet"})
             except Exception as e:
                 return self._json({"ok": False, "error": str(e)[:200]})
-        if self.path in ("/api/iris/speedtest", "/api/iris/name"):
+        if self.path in ("/api/iris/speedtest", "/api/iris/name", "/api/iris/mine", "/api/iris/stranger", "/api/iris/forget"):
             if not self._drop_allowed():
                 return
             try:
@@ -2207,13 +2263,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 if self.path == "/api/iris/speedtest":
                     threading.Thread(target=run_speed_test, daemon=True).start()
                     return self._json({"ok": True})
-                mac = str(body.get("mac", "")).lower()
-                if not re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", mac):
+                macs = [str(m).lower() for m in (body.get("macs") or [body.get("mac", "")])][:500]
+                if not macs or not all(re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", m) for m in macs):
                     raise ValueError("That isn't a device")
-                name = str(body.get("name", "")).strip()[:40]
                 with _iris_lock:
-                    st = iris_state(); d = st.setdefault("devices", {}).setdefault(mac, {"first": time.time()})
-                    d["name"], d["known"] = name, True
+                    st = iris_state(); devs = st.setdefault("devices", {})
+                    for mac in macs:
+                        if self.path == "/api/iris/forget":
+                            for m in [m for m, r in devs.items() if m == mac or r.get("same") == mac]:
+                                devs.pop(m, None)
+                            continue
+                        mac, d = iris_rec(devs, mac)
+                        d = devs.setdefault(mac, d or {"first": time.time()})
+                        d["known"] = True
+                        if self.path == "/api/iris/name":
+                            d["name"] = str(body.get("name", "")).strip()[:40]
+                            d["stranger"] = False
+                        elif self.path == "/api/iris/mine":
+                            d["stranger"] = False
+                        else:                                              # "I don't know this one"
+                            d["stranger"] = True
                     iris_save(st)
                 return self._json({"ok": True})
             except Exception as e:

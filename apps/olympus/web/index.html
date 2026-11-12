@@ -591,6 +591,25 @@ footer button{color:var(--muted);text-decoration:underline}
 .idev em{font-style:normal;font-size:10px;font-weight:700;margin-left:8px;padding:1px 6px;border-radius:5px;background:#e0b25f;color:#1f1e1c}
 .idev small{display:block;font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .idev.new{outline:1px solid rgba(224,178,95,.5)}
+.idev.stranger{outline:1px solid rgba(224,106,95,.55)}
+.idev .acts{display:flex;gap:6px;flex:none}
+.idev input{width:100%;min-height:32px;padding:0 10px;border:1px solid var(--accent);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-size:13px;outline:none}
+.iglance{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.iglance div{padding:12px 14px;border-radius:14px;background:var(--raised);border:1px solid var(--line-soft);display:flex;flex-direction:column;gap:2px;min-width:0}
+.iglance small{font-size:11px;color:var(--muted)}
+.iglance b{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iglance b i{font-style:normal;font-size:11px;color:var(--soft);font-weight:400}
+.iglance .warn{color:#e0b25f}
+.inewhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
+.inewhead .ih{margin:0}
+.iaway{margin-top:10px}
+.iaway summary,.imore>summary{cursor:pointer;color:var(--soft);font-size:12px;padding:6px 0}
+.imore{border-top:1px solid var(--line-soft);padding-top:8px}
+.imore[open]{display:flex;flex-direction:column;gap:14px}
+@media (max-width:600px){ .iglance{grid-template-columns:1fr 1fr} .iglance div:last-child{grid-column:1/-1}
+  .idev small{white-space:normal}
+  .idev.new,.idev.stranger{flex-wrap:wrap} .idev.new .t,.idev.stranger .t{flex:1 1 calc(100% - 50px)}
+  .idev.new .acts,.idev.stranger .acts{width:100%;justify-content:flex-end} .idev .acts .mini{padding:0 12px} }
 /* Performance */
 .perfrow .ic{width:28px;height:28px;border-radius:8px;display:inline-grid;place-items:center;background:var(--raised);color:var(--accent);flex:none}
 .perfrow .t small{display:block;font-size:11px;color:var(--muted)}
@@ -872,13 +891,20 @@ body.on-windows .linux-only{display:none !important}
     <h2 id="irisTitle">Iris · your network</h2>
     <p class="sub" id="irisWhen"></p>
     <div class="iverdict" id="irisVerdict"></div>
-    <div class="imap" id="irisMap"></div>
-    <section><h3 class="ih">Right now</h3><div class="ilive"><div class="ibw" id="irisBw">…</div><svg class="ispark" id="irisSpark" viewBox="0 0 300 40" preserveAspectRatio="none"></svg>
-      <button type="button" class="mini linux-only" id="irisAppsBtn">Which apps?</button></div><div class="iapps hidden" id="irisApps"></div></section>
-    <section><h3 class="ih">Delay, last 24 hours</h3><div id="irisChart"></div></section>
-    <section><h3 class="ih">Speed</h3><div id="irisSpeed"></div></section>
+    <div class="iglance" id="irisGlance"></div>
+    <section id="irisNewSec" class="hidden"><div class="inewhead"><h3 class="ih" id="irisNewTitle">New on your network</h3><button type="button" class="mini" id="irisAllMine">They're all mine</button></div>
+      <p class="note" style="margin:0 0 8px">Iris hasn't seen these before. If they're yours, say so and Iris stops asking.</p>
+      <div class="idevs" id="irisNew"></div></section>
     <section><h3 class="ih" id="irisDevTitle">Devices on your network</h3><div class="idevs" id="irisDevs"></div>
-      <p class="note">You get a phone alert when a device Iris hasn't seen before joins. Name your own devices so you know them.</p></section>
+      <details class="iaway hidden" id="irisAwayBox"><summary id="irisAwaySum"></summary><div class="idevs" id="irisAway"></div></details>
+      <p class="note">You get a phone alert when a device Iris hasn't seen before joins. Give your own devices a name so they're easy to spot; a phone that changes its hidden address is still recognised by its name.</p></section>
+    <details class="imore" id="irisMore"><summary>Network details: delay, speed tests and what's using it</summary>
+      <div class="imap" id="irisMap"></div>
+      <section><h3 class="ih">Right now</h3><div class="ilive"><div class="ibw" id="irisBw">…</div><svg class="ispark" id="irisSpark" viewBox="0 0 300 40" preserveAspectRatio="none"></svg>
+        <button type="button" class="mini linux-only" id="irisAppsBtn">Which apps?</button></div><div class="iapps hidden" id="irisApps"></div></section>
+      <section><h3 class="ih">Delay, last 24 hours</h3><div id="irisChart"></div></section>
+      <section><h3 class="ih">Speed</h3><div id="irisSpeed"></div></section>
+    </details>
   </div>
 </div>
 <div class="scrim hidden" id="perfScrim">
@@ -2556,33 +2582,73 @@ function paintIris(){
   $('#irisTest').onclick = async () => { const b = $('#irisTest'); b.disabled = true; b.textContent = 'Testing…';
     try { await adminPost('/api/iris/speedtest', {}); } catch (e) { toast(e.message); }
     clearInterval(irisPoll); irisPoll = setInterval(async () => { await loadIris(); paintIris(); if (!irisData.speedRunning) clearInterval(irisPoll); }, 3000); };
-  // devices: what each one is, worked out from the clues it gives away
-  const devs = d.devices || [];
-  const KIND = { router: ['router', 'Router'], phone: ['dphone', 'Phone'], tablet: ['dtablet', 'Tablet'], laptop: ['dlaptop', 'Laptop'], computer: ['monitor', 'Computer'],
-    tv: ['dtv', 'TV'], speaker: ['dspeaker', 'Speaker'], smart: ['bulb', 'Smart home'], printer: ['dprinter', 'Printer'], console: ['dconsole', 'Games console'],
-    network: ['dnetwork', 'Network'], unknown: ['dunknown', 'Unknown'] };
+  // at a glance: speed, devices, this PC's connection
+  const nNew = (d.devices || []).filter(x => x.new).length;
+  $('#irisGlance').innerHTML = `<div><small>Internet speed</small><b>${last ? Math.round(last.down) : '—'}<i> ↓</i> ${last && last.up != null ? Math.round(last.up) : '—'}<i> ↑ Mb/s</i></b><small>${last ? 'tested ' + esc(when(last.at)) : 'not tested yet'}</small></div>
+    <div><small>Devices connected</small><b>${(d.devices || []).length}</b><small class="${nNew ? 'warn' : ''}">${nNew ? plural(nNew, 'new one') + ' to check' : 'all known'}</small></div>
+    <div><small>This PC</small><b>${esc(!n.link ? '—' : wifi ? 'Wi-Fi' : 'Cable')}</b><small>${esc(pcSub.replace(/^(Wi-Fi|Cable)( · )?/, '') || ' ')}</small></div>`;
+  paintDevices();
+}
+const IRIS_KIND = { router: ['router', 'Router'], phone: ['dphone', 'Phone'], tablet: ['dtablet', 'Tablet'], laptop: ['dlaptop', 'Laptop'], computer: ['monitor', 'Computer'],
+  tv: ['dtv', 'TV'], speaker: ['dspeaker', 'Speaker'], smart: ['bulb', 'Smart home'], printer: ['dprinter', 'Printer'], console: ['dconsole', 'Games console'],
+  network: ['dnetwork', 'Network'], unknown: ['dunknown', 'Unknown'] };
+const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+const agoText = (t) => { const s = Date.now() / 1000 - t; return s < 3600 ? 'within the hour' : s < 86400 ? Math.round(s / 3600) + ' hours ago' : s < 172800 ? 'yesterday' : Math.round(s / 86400) + ' days ago'; };
+function paintDevices(){
+  const d = irisData; if (!d) return;
+  if ($('#irisScrim').contains(document.activeElement) && document.activeElement.matches('.idev input')) return;   // don't redraw while you're typing a name
+  const n = d.now || {}, devs = d.devices || [];
   const kindOf = (x) => x.ip === n.me ? 'computer' : (x.kind || 'unknown');
   const mobile = (x) => (x.how || []).some(h => h.startsWith('it hides')) && !x.guess;
-  const kindLabel = (x) => mobile(x) ? 'Phone or laptop' : (KIND[kindOf(x)] || KIND.unknown)[1];
-  const counts = {}; devs.forEach(x => { const k = mobile(x) ? 'Phone or laptop' : kindLabel(x); counts[k] = (counts[k] || 0) + 1; });
-  $('#irisDevTitle').innerHTML = `Devices on your network · ${devs.length} <small>${esc(Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, c]) => `${c} ${k === 'TV' ? k : k.toLowerCase()}${c > 1 && !k.endsWith('s') && !k.includes(' or ') ? 's' : ''}`).join(' · '))}</small>`;
-  const order = Object.keys(KIND);
-  const sorted = devs.slice().sort((a, b) => (b.new - a.new) || (order.indexOf(kindOf(a)) - order.indexOf(kindOf(b))) || a.ip.localeCompare(b.ip, undefined, { numeric: true }));
-  $('#irisDevs').innerHTML = sorted.map(x => {
-    const shown = x.label || (x.ip === n.me ? 'This PC' : '') || x.guess || x.name || kindLabel(x);
-    const why = (x.how || []).length ? 'How Iris knows: ' + x.how.join(', ') : 'No clues yet';
-    return `<div class="idev ${x.new ? 'new' : ''}" title="${esc(why)}">
-      <span class="dic">${icon((KIND[kindOf(x)] || KIND.unknown)[0])}</span>
-      <span class="t"><b>${esc(shown)}</b>${x.new ? '<em>new</em>' : ''}${!x.label && x.guess && x.kind !== 'router' && x.ip !== n.me ? '<i class="sug">suggested</i>' : ''}<small>${esc(kindLabel(x))} · ${esc(x.ip)}${x.vendor && !x.vendor.startsWith('Private') ? ' · ' + esc(x.vendor) : ''}</small></span>
-      <button type="button" class="mini" data-mac="${esc(x.mac)}">${x.label ? 'Rename' : x.new ? 'It’s mine' : 'Name it'}</button></div>`;
-  }).join('') || '<div class="note">No devices found yet.</div>';
-  $('#irisDevs').querySelectorAll('[data-mac]').forEach(b => b.onclick = async () => {
-    const cur = (devs.find(x => x.mac === b.dataset.mac) || {});
-    const name = prompt('What is this device? (for example: Living room TV)', cur.label || cur.guess || cur.name || '');
-    if (name === null) return;
-    try { await adminPost('/api/iris/name', { mac: b.dataset.mac, name }); await loadIris(); paintIris(); } catch (e) { toast(e.message); }
-  });
+  const kindLabel = (x) => mobile(x) ? 'Phone or laptop' : (IRIS_KIND[kindOf(x)] || IRIS_KIND.unknown)[1];
+  const nameOf = (x) => x.label || (x.ip === n.me ? 'This PC' : '') || x.guess || x.name || kindLabel(x);
+  const row = (x, acts) => `<div class="idev ${x.new ? 'new' : ''} ${x.stranger ? 'stranger' : ''}" data-key="${esc(x.key || x.mac)}" title="${esc((x.how || []).length ? 'How Iris knows what it is: ' + x.how.join(', ') : '')}">
+      <span class="dic">${icon((IRIS_KIND[kindOf(x)] || IRIS_KIND.unknown)[0])}</span>
+      <span class="t"><b>${esc(nameOf(x))}</b>${!x.label && x.guess && x.kind !== 'router' && x.ip !== n.me ? '<i class="sug">guessed</i>' : ''}
+        <small>${x.stranger ? 'You said you don’t know this one · ' : ''}${nameOf(x) === kindLabel(x) ? '' : esc(kindLabel(x)) + (x.vendor && !x.vendor.startsWith('Private') ? '' : ' · ')}${x.vendor && !x.vendor.startsWith('Private') ? (nameOf(x) === kindLabel(x) ? '' : ' · ') + esc(x.vendor) + ' · ' : ''}${esc(x.ip)}</small></span>
+      <span class="acts">${acts}</span></div>`;
+  // new ones: are they yours?
+  const fresh = devs.filter(x => x.new);
+  $('#irisNewSec').classList.toggle('hidden', !fresh.length);
+  $('#irisAllMine').classList.toggle('hidden', fresh.length < 2);
+  $('#irisNewTitle').textContent = fresh.length === 1 ? 'New on your network' : `${fresh.length} new on your network`;
+  $('#irisNew').innerHTML = fresh.map(x => row(x, `<button type="button" class="mini" data-act="mine">It’s mine</button><button type="button" class="mini" data-act="stranger">Don’t know it</button>`)).join('');
+  // the rest: named ones first
+  const order = Object.keys(IRIS_KIND);
+  const rest = devs.filter(x => !x.new).sort((a, b) => (b.stranger - a.stranger) || (!!b.label - !!a.label) || (order.indexOf(kindOf(a)) - order.indexOf(kindOf(b))) || nameOf(a).localeCompare(nameOf(b)));
+  const counts = {}; devs.forEach(x => { const k = kindLabel(x); counts[k] = (counts[k] || 0) + 1; });
+  const many = (k, c) => c === 1 ? (k === 'TV' ? k : k.toLowerCase()) : ({ 'Phone or laptop': 'phones or laptops', TV: 'TVs', 'Smart home': 'smart home devices', Network: 'network devices' }[k] || k.toLowerCase() + 's');
+  $('#irisDevTitle').innerHTML = `Devices on your network · ${devs.length} <small>${esc(Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, c]) => `${c} ${many(k, c)}`).join(' · '))}</small>`;
+  $('#irisDevs').innerHTML = rest.map(x => row(x, x.stranger ? `<button type="button" class="mini" data-act="mine">It’s mine after all</button>` : `<button type="button" class="mini" data-act="name">${x.label ? 'Rename' : 'Name it'}</button>`)).join('')
+    || (fresh.length ? '' : '<div class="note">No devices found yet.</div>');
+  // named devices that aren't connected right now
+  const away = d.away || [];
+  $('#irisAwayBox').classList.toggle('hidden', !away.length);
+  $('#irisAwaySum').textContent = `Not connected right now · ${away.length}`;
+  $('#irisAway').innerHTML = away.map(a => `<div class="idev" data-key="${esc(a.key)}"><span class="dic">${icon((IRIS_KIND[a.kind] || IRIS_KIND.unknown)[0])}</span>
+      <span class="t"><b>${esc(a.label)}</b><small>Last seen ${esc(agoText(a.last))}</small></span><span class="acts"><button type="button" class="mini" data-act="forget">Forget</button></span></div>`).join('');
 }
+// what the buttons do
+async function irisAct(path, body, msg){
+  try { await adminPost(path, body); if (msg) toast(msg); await loadIris(); paintIris(); } catch (e) { toast(e.message); }
+}
+$('#irisSheet').addEventListener('click', (e) => {
+  const b = e.target.closest('.idev [data-act]'); if (!b) return;
+  const row = b.closest('.idev'), mac = row.dataset.key, act = b.dataset.act;
+  if (act === 'mine') return irisAct('/api/iris/mine', { mac }, 'Got it: Iris won’t ask about that one again. Give it a name to spot it easily.');
+  if (act === 'stranger') return irisAct('/api/iris/stranger', { mac }, 'Marked as not yours. If it worries you, change your Wi-Fi password in your router’s settings: everything has to rejoin with the new one.');
+  if (act === 'forget') return irisAct('/api/iris/forget', { mac }, 'Forgotten');
+  if (act === 'name') {                     // name it right there in the list
+    const t = row.querySelector('.t'), cur = t.querySelector('b').textContent;
+    t.innerHTML = `<input aria-label="Name for this device (for example: Living room TV)" maxlength="40" placeholder="For example: Living room TV" value="${esc(row.querySelector('.sug') ? '' : cur)}">`;
+    b.textContent = 'Save'; b.dataset.act = 'save';
+    const inp = t.querySelector('input'); inp.focus(); inp.select();
+    inp.onkeydown = (k) => { if (k.key === 'Enter') { k.preventDefault(); b.click(); } if (k.key === 'Escape') { k.preventDefault(); k.stopPropagation(); inp.blur(); paintDevices(); } };
+    return;
+  }
+  if (act === 'save') { const v = row.querySelector('input').value.trim(); row.querySelector('input').blur(); return irisAct('/api/iris/name', { mac, name: v }, v ? `Named “${v}”` : ''); }
+});
+$('#irisAllMine').addEventListener('click', () => irisAct('/api/iris/mine', { macs: (irisData.devices || []).filter(x => x.new).map(x => x.key || x.mac) }, 'All marked as yours. Iris will only ask about devices that join from now on.'));
 async function openIris(){
   $('#irisScrim').classList.remove('hidden'); $('#irisClose').focus();
   if (!irisData) $('#irisVerdict').innerHTML = '<small>Checking…</small>';
