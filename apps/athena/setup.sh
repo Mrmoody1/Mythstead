@@ -1,159 +1,136 @@
 #!/usr/bin/env bash
-# Athena: your own documents app (Paperless-ngx). Letters, bills, payslips and scans become
-# searchable: it reads the text in every page, so you can find anything by a word in it.
-#   mythstead add athena          install, or update to the latest Paperless-ngx
-set -euo pipefail
-# Mythstead: use the media folder chosen when Mythstead was installed
-MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mythstead/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
-DIR=/opt/athena
-DOCS=$MEDIA_DIR/documents              # where Paperless keeps your documents
-DROP=$MEDIA_DIR/inbox/documents        # put things here (or use the Olympus drop box) to add them
+# Athena: your letters, bills and scans, read and searchable. Mythstead's own documents app.
+# It reads every word (even on a photo of a letter), works out who it's from, what it is, its date, and for bills
+# how much and when, and files each one as a PDF in <media>/documents/<year>/. No Docker, no database server.
+#   mythstead add athena          install, or update
+# Earlier versions of Athena ran Paperless-ngx: this brings every document across, then switches Paperless off
+# (its files stay in /opt/athena until you remove them, so nothing is lost).
+set -uo pipefail
+MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mythstead/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-/srv/media}"
+APP="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+OLD=/opt/athena                         # Paperless-ngx, in earlier versions
+DOCS=$MEDIA_DIR/documents
+DROP=$MEDIA_DIR/inbox/documents
 PORT=8010      # on this PC only
 TS_PORT=8843   # https over Tailscale, for your phone
+SETTINGS="$HOME/.mythstead/settings.env"
 say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
-wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit
+setting(){ grep -E "^$1=" "$SETTINGS" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"'; }
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
-command -v docker >/dev/null || { echo "Docker isn't installed."; exit 1; }
-sudo docker compose version >/dev/null 2>&1 || { echo "Needs 'docker compose' (the Compose plugin)."; exit 1; }
 HOST=$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true)
-[ -n "$HOST" ] || { echo "Couldn't get this PC's Tailscale name. Is Tailscale running? (tailscale status)"; exit 1; }
-URL="https://$HOST:$TS_PORT"
-TZNAME=$(timedatectl show -p Timezone --value 2>/dev/null || echo Europe/London)
 
 sudo -v
-say "Setting up Athena in $DIR (documents are kept in $DOCS)"
-sudo mkdir -p "$DIR/data" "$DIR/pgdata" "$DIR/redis" "$DIR/export" "$DIR/backup" "$DOCS" "$DROP"
-sudo chown -R "$(id -u):$(id -g)" "$DOCS" "$DROP" "$DIR/data" "$DIR/export"
+say "Setting up Athena (documents are kept in $DOCS)"
+sudo mkdir -p "$DOCS" "$DROP"
+sudo chown "$(id -u):$(id -g)" "$DOCS" "$DROP"
 
-NEW=0
-if ! sudo test -f "$DIR/.env"; then
-  NEW=1
-  DBPASS=$(python3 -c 'import secrets,string;print("".join(secrets.choice(string.ascii_letters+string.digits) for _ in range(32)))')
-  SECRET=$(python3 -c 'import secrets;print(secrets.token_urlsafe(64))')
-  sudo tee "$DIR/.env" >/dev/null <<EOF
-COMPOSE_PROJECT_NAME=athena
-DB_PASSWORD=$DBPASS
-EOF
-  sudo tee "$DIR/paperless.env" >/dev/null <<EOF
-# Paperless-ngx settings (see docs.paperless-ngx.com/configuration)
-USERMAP_UID=$(id -u)
-USERMAP_GID=$(id -g)
-PAPERLESS_SECRET_KEY=$SECRET
-PAPERLESS_URL=$URL
-PAPERLESS_CSRF_TRUSTED_ORIGINS=$URL,http://localhost:$PORT,http://127.0.0.1:$PORT
-PAPERLESS_ALLOWED_HOSTS=$HOST,localhost,127.0.0.1
-PAPERLESS_TIME_ZONE=$TZNAME
-PAPERLESS_OCR_LANGUAGE=eng
-PAPERLESS_CONSUMER_RECURSIVE=true
-PAPERLESS_CONSUMER_POLLING=15
-PAPERLESS_FILENAME_FORMAT={{ created_year }}/{{ correspondent }}/{{ title }}
-EOF
-  sudo chmod 600 "$DIR/.env" "$DIR/paperless.env"
-fi
-
-# it answers on this PC's own address too, not only the Tailscale one (needed on Windows, where the PC isn't on Tailscale)
-sudo grep -q '^PAPERLESS_ALLOWED_HOSTS=' "$DIR/paperless.env" 2>/dev/null \
-  || echo "PAPERLESS_ALLOWED_HOSTS=$HOST,localhost,127.0.0.1" | sudo tee -a "$DIR/paperless.env" >/dev/null
-
-# Paperless-ngx's official setup (Postgres + Valkey + Paperless), with your folders and this PC only.
-sudo tee "$DIR/docker-compose.yml" >/dev/null <<EOF
-services:
-  broker:
-    image: docker.io/valkey/valkey:9-alpine
-    container_name: athena-broker
-    restart: unless-stopped
-    volumes:
-      - $DIR/redis:/data
-  db:
-    image: docker.io/library/postgres:18
-    container_name: athena-db
-    restart: unless-stopped
-    volumes:
-      - $DIR/pgdata:/var/lib/postgresql
-    environment:
-      POSTGRES_DB: paperless
-      POSTGRES_USER: paperless
-      POSTGRES_PASSWORD: \${DB_PASSWORD}
-  webserver:
-    image: ghcr.io/paperless-ngx/paperless-ngx:latest
-    container_name: athena
-    restart: unless-stopped
-    depends_on: [db, broker]
-    ports:
-      - "127.0.0.1:$PORT:8000"
-    volumes:
-      - $DIR/data:/usr/src/paperless/data
-      - $DOCS:/usr/src/paperless/media
-      - $DIR/export:/usr/src/paperless/export
-      - $DROP:/usr/src/paperless/consume
-    env_file: paperless.env
-    environment:
-      PAPERLESS_REDIS: redis://broker:6379
-      PAPERLESS_DBHOST: db
-      PAPERLESS_DBENGINE: postgresql
-      PAPERLESS_DBPASS: \${DB_PASSWORD}
-EOF
-
-say "Downloading and starting (the first time takes a few minutes)"
-bash "$(dirname "${BASH_SOURCE[0]}")/../../tools/compose-pull.sh" "$DIR" && (cd "$DIR" && sudo docker compose up -d 2>&1 | tail -n 4)
-printf 'Waiting for Athena to start (the first start sets up its database, which can take ten minutes on a slower PC)'
-for i in $(seq 1 300); do
-  curl -s -m 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" 2>/dev/null | grep -qE '^(200|30[12])$' && { echo " ✓"; break; }
-  [ $((i % 20)) = 0 ] && printf ' %s min' $((i * 3 / 60)) || printf '.'
-  sleep 3
-done
-curl -s -m 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" | grep -qE '^(200|30[12])$' || {
-  echo; echo "✗ It didn't start. See why with:  cd $DIR && sudo docker compose logs --tail 40 webserver"; exit 1; }
-
-if [ $NEW = 1 ] && [ -n "${MYTHSTEAD_PASS:-}" ]; then
-  # Paperless finishes setting up its database a little after its page answers, so try for up to 2 minutes
-  for _ in $(seq 1 12); do
-    if DJANGO_SUPERUSER_USERNAME="$MYTHSTEAD_USER" DJANGO_SUPERUSER_PASSWORD="$MYTHSTEAD_PASS" DJANGO_SUPERUSER_EMAIL="" \
-      sudo --preserve-env=DJANGO_SUPERUSER_USERNAME,DJANGO_SUPERUSER_PASSWORD,DJANGO_SUPERUSER_EMAIL \
-      sh -c "cd '$DIR' && docker compose exec -T -e DJANGO_SUPERUSER_USERNAME -e DJANGO_SUPERUSER_PASSWORD -e DJANGO_SUPERUSER_EMAIL webserver createsuperuser --noinput" >>/tmp/athena-account.log 2>&1
-    then echo "✓ Your account is ready (same as your Mythstead account)"; NEW=0; break; fi
-    sudo sh -c "cd '$DIR' && docker compose exec -T webserver python3 manage.py shell -c 'from django.contrib.auth.models import User; import sys; sys.exit(0 if User.objects.filter(username=\"$MYTHSTEAD_USER\").exists() else 1)'" >/dev/null 2>&1 \
-      && { echo "✓ Your account is ready (same as your Mythstead account)"; NEW=0; break; }
-    sleep 10
+say "Installing what reads your documents (free programs: OCRmyPDF, Tesseract, Poppler)"
+NEED=""
+for p in ocrmypdf tesseract-ocr tesseract-ocr-eng poppler-utils img2pdf; do dpkg -s "$p" >/dev/null 2>&1 || NEED="$NEED $p"; done
+if [ -n "$NEED" ]; then
+  for t in 1 2 3; do
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $NEED >/dev/null 2>&1 && break
+    [ $t = 1 ] && sudo apt-get update -qq >/dev/null 2>&1
+    sleep 5
   done
-  rm -f /tmp/athena-account.log
-  [ $NEW = 1 ] && echo "⚠ Couldn't make the account automatically, so let's do it by hand:"
 fi
-if [ $NEW = 1 ] && [ -n "${MYTHSTEAD_GUIDED:-}" ]; then
-  echo "⚠ Athena's account wasn't made yet. Run the setup again later and it tries again."
-elif [ $NEW = 1 ]; then
-  say "Create your Athena account"
-  echo "It asks for a username, an email (optional, press Enter) and a password."
-  wd "Your Athena username and password."
-  (cd "$DIR" && sudo docker compose exec webserver createsuperuser) </dev/tty >/dev/tty 2>&1 || echo "⚠ Skipped. Make it later with:  cd $DIR && sudo docker compose exec webserver createsuperuser"
+for c in ocrmypdf tesseract pdftotext pdftoppm img2pdf; do
+  command -v $c >/dev/null || { echo "✗ $c didn't install. Try:  sudo apt install ocrmypdf tesseract-ocr-eng poppler-utils img2pdf"; exit 1; }
+done
+echo "✓ Ready"
+
+# ---------- Paperless-ngx from an earlier version: bring everything across, then switch it off ----------
+if sudo test -f "$OLD/docker-compose.yml" && sudo grep -q paperless-ngx "$OLD/docker-compose.yml" && [ ! -f "$OLD/MOVED-TO-ATHENA.txt" ]; then
+  say "Bringing your documents across from Paperless (the old Athena)"
+  if ! sudo docker ps --format '{{.Names}}' | grep -qx athena; then
+    echo "  Starting Paperless for a moment, to copy everything out…"
+    (cd "$OLD" && sudo docker compose up -d >/dev/null 2>&1)
+    for _ in $(seq 1 60); do curl -s -m 2 -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 3; done
+  fi
+  sudo rm -rf "$OLD/export" && sudo mkdir -p "$OLD/export" && sudo chown "$(id -u):$(id -g)" "$OLD/export"
+  echo "  Copying everything out of Paperless (a few seconds per hundred documents)…"
+  if ! (cd "$OLD" && sudo docker compose exec -T webserver document_exporter ../export --no-progress-bar >/dev/null 2>&1 \
+        || sudo docker compose exec -T webserver document_exporter ../export >/dev/null 2>&1); then
+    echo "✗ Paperless couldn't copy your documents out, so it's been left running as it was. Nothing has changed."
+    echo "  See why:  cd $OLD && sudo docker compose logs --tail 30 webserver"
+    exit 1
+  fi
+  sudo chown -R "$(id -u):$(id -g)" "$OLD/export"
+  if ! MEDIA_DIR="$MEDIA_DIR" python3 "$APP/server.py" --import-paperless "$OLD/export"; then
+    echo "⚠ Some documents couldn't be brought across (listed above). Paperless has been left running, so nothing is lost."
+    echo "  Run  mythstead add athena  again to try once more."
+    exit 1
+  fi
+  echo "  Switching Paperless off (its files stay in $OLD until you remove them)"
+  (cd "$OLD" && sudo docker compose down >/dev/null 2>&1)
+  sudo systemctl disable --now athena-dump.timer >/dev/null 2>&1 || true
+  echo "Moved to Mythstead's own Athena on $(date). Paperless's files are kept here in case; once you're happy, remove them with:  sudo rm -rf $OLD" \
+    | sudo tee "$OLD/MOVED-TO-ATHENA.txt" >/dev/null
+  echo "✓ Everything's across"
 fi
 
-say "Making it reachable on your phone over Tailscale (https, port $TS_PORT)"
-timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null 2>&1 && echo "✓ $URL" || echo "⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
-
-say "Copying the database every night before the backup"
-sudo tee /etc/systemd/system/athena-dump.service >/dev/null <<EOF
+# ---------- the app ----------
+say "Starting Athena"
+NAV=$(setting NAVIDROME_URL); NAV=${NAV:-http://127.0.0.1:$(setting PORT_NAVIDROME | grep . || echo 4533)}
+JF=$(setting JELLYFIN_URL); JF=${JF:-http://127.0.0.1:8096}
+sudo systemctl stop athena 2>/dev/null || true
+sudo tee /etc/systemd/system/athena.service >/dev/null <<UNIT
 [Unit]
-Description=Athena: copy the documents database for the nightly backup
+Description=Athena: your letters, bills and scans
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=$USER
+WorkingDirectory=$APP
+ExecStart=/usr/bin/python3 $APP/server.py
+Environment=MEDIA_DIR=$MEDIA_DIR
+Environment=ATHENA_PORT=$PORT
+Environment=NAVIDROME_URL=$NAV
+Environment=JELLYFIN_URL=$JF
+Restart=on-failure
+RestartSec=3
+Nice=5
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+# a nightly copy of Athena's index for the backup (the live one may be mid-change at 3am)
+sudo tee /etc/systemd/system/athena-dump.service >/dev/null <<UNIT
+[Unit]
+Description=Athena: copy the documents index for the nightly backup
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'docker exec athena-db pg_dump -U paperless -d paperless --clean --if-exists > $DIR/backup/athena.sql.tmp && mv $DIR/backup/athena.sql.tmp $DIR/backup/athena.sql'
-EOF
-sudo tee /etc/systemd/system/athena-dump.timer >/dev/null <<'EOF'
+User=$USER
+Environment=MEDIA_DIR=$MEDIA_DIR
+ExecStart=/usr/bin/python3 $APP/server.py --backup-copy
+UNIT
+sudo tee /etc/systemd/system/athena-dump.timer >/dev/null <<'UNIT'
 [Unit]
-Description=Copy Athena's database at 2:40 every night (backups run at 3)
+Description=Copy Athena's index at 2:40 every night (backups run at 3)
 [Timer]
 OnCalendar=*-*-* 02:40
 Persistent=true
 [Install]
 WantedBy=timers.target
-EOF
-sudo systemctl daemon-reload && sudo systemctl enable --now athena-dump.timer >/dev/null 2>&1
-sudo systemctl start athena-dump.service && echo "✓ First copy made"
+UNIT
+sudo systemctl daemon-reload
+sudo systemctl enable --now athena athena-dump.timer >/dev/null 2>&1
+sudo systemctl restart athena
+for _ in $(seq 1 20); do curl -fs -m 2 -o /dev/null "http://127.0.0.1:$PORT/api/health" && break; sleep 1; done
+curl -fs -m 2 -o /dev/null "http://127.0.0.1:$PORT/api/health" || { echo "✗ Athena didn't start. See why:  journalctl -u athena -n 30 --no-pager"; exit 1; }
+echo "✓ Running"
+
+if [ -n "$HOST" ]; then
+  timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null 2>&1 \
+    && echo "✓ On your phone: https://$HOST:$TS_PORT" \
+    || echo "⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run this again"
+fi
 
 say "Done"
-echo "  On this PC:  http://localhost:$PORT      Anywhere:  $URL"
+echo "  On this PC:  http://localhost:$PORT${HOST:+      Anywhere:  https://$HOST:$TS_PORT}"
+echo "  Sign in with your Mythstead account (the same one as Olympus and Apollo)."
 echo
-echo "  Add documents: drop them on the 'Drop letters, bills or scans' box in Olympus,"
-echo "  or put them in $DROP. PDFs, photos of letters and scans all work."
-echo "  Athena reads every page, so you can search for any word, like 'council tax' or 'P60'."
+echo "  Add documents: drop them on Athena, or on the 'Drop letters, bills or scans' box in Olympus,"
+echo "  or put them in $DROP. On your phone, Scan takes a photo of each page."
+echo "  Athena reads every word, so you can search for anything, like 'council tax' or 'P60'."

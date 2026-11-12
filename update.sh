@@ -122,6 +122,13 @@ if has apollo; then
   fi
 fi
 
+# ---------- 5c. Athena (documents): Mythstead's own app now; brings documents across from Paperless the first time ----------
+if has athena || [ -d /opt/athena ]; then
+  if systemctl cat athena.service >/dev/null 2>&1; then say "Updating Athena (documents)"; else say "Moving Athena to Mythstead's own documents app"; fi
+  bash "$DEST/apps/athena/setup.sh" </dev/null 2>&1 | tee -a "$LOG" | sed 's/^/  /'
+  systemctl cat athena.service >/dev/null 2>&1 && ! systemctl is-active --quiet athena && FAILED+=(athena)
+fi
+
 # ---------- 6. Clio's own app, on top of Audiobookshelf (when Clio is installed) ----------
 if has clio || [ -d /opt/clio ]; then
   if unit clio; then say "Updating Clio (books)"; else say "Adding Clio's own app (books, in the same style as Apollo and Phantasos)"; fi

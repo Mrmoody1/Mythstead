@@ -142,6 +142,8 @@ excludes(){
   echo "--exclude=$M/photos/thumbs"; echo "--exclude=$M/photos/encoded-video"   # Mnemosyne remakes these itself
   echo "--exclude=/opt/clio/metadata/cache"; echo "--exclude=/opt/clio/metadata/logs"   # Clio remakes these
   echo "--exclude=/opt/athena/data/log"
+  echo "--exclude=$M/documents/.athena/pages"; echo "--exclude=$M/documents/.athena/work"   # Athena remakes these
+  echo "--exclude=$M/documents/.athena/athena.db*"   # the nightly copy (athena-backup.db) is the one to keep
   echo "--exclude=$M/drive/appdata_*/preview"   # Hermes remakes its previews
   echo "--exclude=/opt/hestia/config/home-assistant_v2.db*"; echo "--exclude=/opt/hestia/config/*.log*"
   echo "--exclude=$M/.cleared"                  # cleared-out films: on their way to being deleted

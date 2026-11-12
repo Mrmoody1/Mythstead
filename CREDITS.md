@@ -20,10 +20,14 @@ The heavy lifting is done by these excellent free and open-source projects. **Th
 | [Immich](https://immich.app) | Photos, behind Mnemosyne (optional) | AGPL-3.0 | ghcr.io/immich-app |
 | [Audiobookshelf](https://www.audiobookshelf.org) | Audiobooks, e-books and podcasts, behind Clio (optional) | GPL-3.0 | ghcr.io/advplyr/audiobookshelf |
 | [AdGuard Home](https://adguard.com/adguard-home/overview.html) | Ad and tracker blocking, behind Aegis (optional) | GPL-3.0 | github.com/AdguardTeam/AdGuardHome |
-| [Paperless-ngx](https://docs.paperless-ngx.com) | Searchable documents, behind Athena (optional) | GPL-3.0 | ghcr.io/paperless-ngx |
+| [OCRmyPDF](https://ocrmypdf.readthedocs.io) | Reads the words on scanned pages, for Athena (run as a separate program) | MPL-2.0 | Ubuntu/Debian package |
+| [Tesseract](https://github.com/tesseract-ocr/tesseract) | The text recognition OCRmyPDF uses | Apache-2.0 | Ubuntu/Debian package |
+| [Poppler](https://poppler.freedesktop.org) (pdftotext, pdftoppm) | A PDF's words and page pictures, for Athena (run as separate programs) | GPL-2.0/3.0 | Ubuntu/Debian package |
+| [img2pdf](https://gitlab.mister-muffin.de/josch/img2pdf) | Photos of pages into one PDF, for Athena (run as a separate program) | LGPL-3.0 | Ubuntu/Debian package |
+| [Paperless-ngx](https://docs.paperless-ngx.com) | Only to move documents across from the older Athena, if you had it | GPL-3.0 | ghcr.io/paperless-ngx |
 | [Nextcloud](https://nextcloud.com) | Your own Drive, behind Hermes (optional) | AGPL-3.0 | Docker Hub: nextcloud |
 | [Home Assistant](https://www.home-assistant.io) | Smart home, behind Hestia (optional) | Apache-2.0 | ghcr.io/home-assistant |
-| [Valkey](https://valkey.io) | Cache used by Athena and Hermes | BSD-3-Clause | Docker Hub official image |
+| [Valkey](https://valkey.io) | Cache used by Hermes | BSD-3-Clause | Docker Hub official image |
 | [Vosk](https://alphacephei.com/vosk/) and its small English model | Hears voice commands for Echo (voice control), on your PC only | Apache-2.0 | PyPI: vosk, alphacephei.com/vosk/models |
 | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (model and voices, by hexgrad) | Echo's main voice (Daniel by default, plus other British and American voices), on your PC only | Apache-2.0 | GitHub: thewh1teagle/kokoro-onnx releases (model-files-v1.0) |
 | [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) | Runs Kokoro | MIT | PyPI: kokoro-onnx |

@@ -224,7 +224,7 @@ fi
 ACCOUNT_USER=$(setting ACCOUNT_USER "")
 NEED_ACCOUNT=0
 [ -z "$ACCOUNT_USER" ] && [[ " ${WANT[*]} " =~ (apollo|phantasos|chrysos) ]] && NEED_ACCOUNT=1
-[[ " ${EXTRA[*]} " =~ (clio|athena|hermes) ]] && NEED_ACCOUNT=1
+[[ " ${EXTRA[*]} " =~ (clio|hermes) ]] && NEED_ACCOUNT=1
 if [ $NEED_ACCOUNT = 1 ] && [ -n "$GUIDED" ]; then
   MYTHSTEAD_USER=${MS_USER:-}; MYTHSTEAD_PASS=${MS_PASS:-}
   if [ -n "$ACCOUNT_USER" ] && [ -z "$MYTHSTEAD_PASS" ]; then
