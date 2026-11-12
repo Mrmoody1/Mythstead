@@ -10,14 +10,16 @@ import glob, json, os, pwd, re, subprocess, sys, time
 
 OUT = os.environ.get("TALOS_OUT", "/var/lib/talos")
 OURS = re.compile(r"^(olympus|apollo|theia|phantasos|argus-health|iris-scan|olympus-update|mythstead-update|homelab-backup|mythstead-backup|aegis-switch|"
-                  r"theia-tidy|phantasos-tidy|apollo-tidy|clio-tidy|athena-dump|hermes-dump|talos-check|AdGuardHome|chrysos-sync|plutus-sync|mythstead-ntfy)")
+                  r"theia-tidy|phantasos-tidy|apollo-tidy|clio-tidy|athena-dump|hermes-dump|talos-check|AdGuardHome|chrysos-sync|plutus-sync|mythstead-ntfy|"
+                  r"clio|athena|hermes|echo|echo-voice|echo-kokoro|navidrome|ntfy|mythstead-[a-z-]+|iris-[a-z-]+|kronos[a-z-]*)[.-]")
 KNOWN_PORTS = {"jellyfin": "Jellyfin, the film library behind Phantasos", "navidrome": "Navidrome, the music library behind Apollo",
                "sshd": "SSH: logging in to this PC from another computer", "avahi-daemon": "Device discovery on your home network (normal)",
                "cupsd": "Printing", "AdGuardHome": "Aegis (ad blocking)", "tailscaled": "Tailscale", "dnsmasq": "Virtual machines' network (libvirt)",
                "docker-proxy": "An app running in Docker", "kdeconnectd": "KDE Connect (phone link)", "steam": "Steam", "spotify": "Spotify (finding speakers)",
                "rpcbind": "Network file sharing (NFS)", "smbd": "Windows file sharing (Samba)", "nmbd": "Windows file sharing (Samba)",
                "systemd-resolve": "This PC's own name lookups", "chronyd": "Clock sync", "dhclient": "Getting an address from the router", "NetworkManager": "Networking",
-               "python3": "An Olympus app", "ollama": "AI models (Ollama)", "node": "A web app", "syncthing": "Syncthing", "minidlnad": "Media sharing to TVs (DLNA)"}
+               "python3": "An Olympus app", "ollama": "AI models (Ollama)", "go2rtc": "Hestia's camera streaming (part of Home Assistant)",
+               "hass": "Hestia (Home Assistant)", "home-assistant": "Hestia (Home Assistant)", "nextcloud": "Hermes (Nextcloud)", "node": "A web app", "syncthing": "Syncthing", "minidlnad": "Media sharing to TVs (DLNA)"}
 
 
 def run(cmd, timeout=30):

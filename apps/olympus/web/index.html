@@ -769,6 +769,37 @@ footer button{color:var(--muted);text-decoration:underline}
 .tcheck2 code{display:inline-block;margin-top:6px;font-size:11px;padding:3px 7px;border-radius:6px;background:var(--panel);border:1px solid var(--line-soft);word-break:break-all}
 .dot.info{background:#8fa8e0}
 .tports{display:flex;flex-direction:column;gap:4px}
+.treach{display:flex;flex-direction:column;gap:8px}
+.tgrp{border-radius:14px;background:var(--raised);border:1px solid var(--line-soft)}
+.tgrp>summary,.tgrp.none{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;list-style:none}
+.tgrp.none{cursor:default}
+.tgrp>summary::-webkit-details-marker{display:none}
+.tgrp .gic{flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:color-mix(in srgb,#7fb98a 12%,var(--panel));color:#7fb98a}
+.tgrp.open .gic{background:color-mix(in srgb,var(--accent) 14%,var(--panel));color:var(--accent)}
+.tgrp .gt{flex:1;min-width:0}
+.tgrp .gt b{font-size:13px;display:flex;align-items:center;gap:8px}
+.tgrp .gt b i{font-style:normal;font-size:11px;color:var(--muted);font-weight:400}
+.tgrp .gt small{display:block;font-size:11px;color:var(--muted);line-height:1.5;margin-top:2px}
+.tgrp .gst{flex:none;font-size:11px;color:#7fb98a;white-space:nowrap}
+.tgrp .gst.warn{color:#e0b25f}
+.tgrp>summary::after{content:"";flex:none;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin:0 4px 4px 2px;transition:transform .15s}
+.tgrp[open]>summary::after{transform:rotate(225deg);margin-bottom:-4px}
+.gbody{display:flex;flex-direction:column;gap:2px;padding:0 10px 10px}
+.gbody.compact{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 8px}
+.gbody.compact .titem{padding:6px 8px}
+.gbody.compact .dot{display:none}
+@media (max-width:600px){ .tgrp .gst:not(.warn){display:none} .tgrp>summary{flex-wrap:wrap;gap:10px} .tgrp .gst.warn{order:3;width:100%;padding-left:48px} .tgrp>summary::after{margin-left:auto} }
+.titem{display:flex;gap:10px;padding:8px 10px;border-radius:10px}
+.titem.look{background:color-mix(in srgb,#e0b25f 7%,transparent)}
+.titem .dot{margin-top:6px;flex:none}
+.titem .tx{flex:1;min-width:0}
+.titem b{font-size:13px}
+.titem .tp{display:block;font-size:11px;color:var(--muted)}
+.titem p{margin:4px 0 0;font-size:12px;color:var(--soft);line-height:1.5}
+.tacts{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px;margin-top:8px}
+.tfix summary{cursor:pointer;font-size:12px;color:var(--soft);padding:9px 0}
+.tfix p{margin:0 0 6px}
+.tfix code{display:block;padding:8px 10px;border-radius:8px;background:var(--bg);font-size:12px;margin-bottom:6px;word-break:break-all}
 .tport{display:grid;grid-template-columns:128px minmax(0,1fr) minmax(0,1.4fr);gap:10px;align-items:center;padding:7px 10px;border-radius:10px;background:var(--raised);font-size:12px}
 .tport .r{font-size:11px;padding:2px 7px;border-radius:999px;justify-self:start;white-space:nowrap}
 .tport .r.open{background:rgba(224,178,95,.15);color:#e0b25f}.tport .r.blocked{background:rgba(127,185,138,.12);color:#7fb98a}
@@ -1049,7 +1080,7 @@ body.on-windows .linux-only{display:none !important}
     <p class="sub" id="talosWhen"></p>
     <div class="iverdict" id="talosHead"></div>
     <div class="tchecks" id="talosChecks"></div>
-    <section><h3 class="ih">Who can reach what on this PC</h3><div class="tports" id="talosPorts"></div></section>
+    <section><h3 class="ih">Who can reach this PC</h3><div class="treach" id="talosPorts"></div></section>
     <section id="talosStartSec"><h3 class="ih">Starts with the PC (outside normal packages)</h3><div class="tports" id="talosStart"></div></section>
     <p class="note">Talos only looks: it never changes anything. Each problem says how to fix it.</p>
     <button type="button" class="mini" id="talosRun">Check again now</button>
@@ -2959,13 +2990,38 @@ function paintTalos(){
   $('#talosHead').innerHTML = bad + warn ? `<b>${bad + warn} thing${bad + warn === 1 ? '' : 's'} to look at</b><small>Most important first. Everything else checked out fine.</small>` : '<b>All good</b><small>Nothing needs your attention.</small>';
   const dot = { bad: 'down', warn: 'warn', info: 'info', ok: 'up' };
   $('#talosChecks').innerHTML = cs.map(c => `<div class="tcheck2"><span class="dot ${dot[c.level]}"></span><span><b>${esc(c.title)}</b><small>${esc(c.detail)}</small>${c.fix && c.level !== 'ok' ? `<code>${esc(c.fix)}</code>` : ''}</span></div>`).join('');
-  const reach = { 'network-open': ['open', 'Home network'], 'network-blocked': ['blocked', 'Firewall blocks'], Tailscale: ['ts', 'Tailscale only'], 'this PC': ['pc', 'This PC only'], virtual: ['pc', 'Virtual machines'] };
-  $('#talosPorts').innerHTML = (r.ports || []).map(x => { const [cl, lab] = reach[x.reach] || ['pc', x.reach];
-    return `<div class="tport"><span class="r ${cl}">${lab}</span><span>${esc(x.program)} <small>· ${x.proto} ${x.port}</small></span><small>${esc(x.what || 'Not recognised')}</small></div>`; }).join('') || '<div class="note">Nothing is accepting connections.</div>';
+  paintReach(d.reach || {});
   const st = r.startup || [];
   $('#talosStartSec').classList.toggle('hidden', !st.length);
   $('#talosStart').innerHTML = st.map(x => `<div class="tport"><span class="r pc">${x.kind === 'service' ? 'Service' : x.kind === 'cron' ? 'Scheduled' : 'App'}</span><span>${esc(x.name)}</span><small title="${esc(x.cmd || x.path)}">${esc(x.cmd || x.path)}</small></div>`).join('');
 }
+// who can reach this PC: four plain groups, most important first, with what (if anything) to do
+function paintReach(g){
+  const open = g.open || [], look = open.filter(x => x.look);
+  const names = (rows, n = 4) => { const u = [...new Set(rows.map(x => x.name.split(',')[0].replace(/'s settings page$/, '')))]; return u.slice(0, n).join(', ') + (u.length > n ? ` and ${u.length - n} more` : ''); };
+  const ports = (x) => `<small class="tp">${esc([...new Set(x.ports)].join(' · '))}${x.programs.length ? ' · ' + esc(x.programs.join(', ')) : ''}</small>`;
+  const item = (x) => `<div class="titem ${x.look ? 'look' : ''}"><span class="dot ${x.look ? 'warn' : 'up'}"></span><div class="tx"><b>${esc(x.name)}</b>${ports(x)}
+      ${x.advice ? `<p>${esc(x.kept && x.look === false && x.fix ? 'You said this should stay open.' : x.advice)}</p>` : ''}
+      ${x.look || (x.kept && x.fix) ? `<div class="tacts">${x.kept ? `<button type="button" class="linkish" data-keep="${esc(x.id)}" data-on="0">Warn me about it again</button>`
+        : `<button type="button" class="mini" data-keep="${esc(x.id)}" data-on="1">Keep it open</button>`}
+        ${x.fix && !x.kept ? `<details class="tfix"><summary>How to close it</summary><p>Run this in a terminal on the PC:</p><code>${esc(x.fix)}</code><button type="button" class="mini" data-copy="${esc(x.fix)}">Copy</button></details>` : ''}</div>` : ''}</div></div>`;
+  const grp = (cls, ic, title, sum, rows, opened, lookN) => `<details class="tgrp ${cls}" ${opened ? 'open' : ''}><summary><span class="gic">${icon(ic)}</span><span class="gt"><b>${title}<i>${rows.length}</i></b><small>${sum}</small></span>
+      <span class="gst ${lookN ? 'warn' : ''}">${lookN ? plural(lookN, 'to look at', 'to look at') : '✓ Fine'}</span></summary><div class="gbody ${cls === 'open' ? '' : 'compact'}">${rows.map(item).join('')}</div></details>`;
+  const ts = g.ts || [], bl = g.blocked || [], pc = g.pc || [];
+  $('#talosPorts').innerHTML =
+    (open.length ? grp('open', 'house', 'Your home network', look.length ? 'Other devices at home can connect to these. Check the ones marked.' : 'Other devices at home can connect to these, and that’s expected.', open, look.length > 0, look.length)
+      : `<div class="tgrp none"><span class="gic">${icon('house')}</span><span class="gt"><b>Your home network</b><small>Nothing here is open to other devices at home.</small></span><span class="gst">✓ Fine</span></div>`)
+    + grp('ts', 'phone', 'Your own devices, through Tailscale', ts.length ? `${esc(names(ts))}: what your phone opens. Only your devices can.` : 'Nothing', ts, false, 0)
+    + grp('blocked', 'shield', 'Blocked by the firewall', bl.length ? `${esc(names(bl, 3))}. They listen, but nothing outside this PC gets through.` : 'Nothing', bl, false, 0)
+    + grp('pc', 'monitor', 'Only this PC', `${esc(names(pc, 3))}. Nothing else can reach them.`, pc, false, 0);
+}
+$('#talosPorts').addEventListener('click', async (e) => {
+  const c = e.target.closest('[data-copy]');
+  if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); toast('Copied: paste it into a terminal on the PC'); } catch { toast('Select the command and copy it'); } return; }
+  const k = e.target.closest('[data-keep]'); if (!k) return;
+  try { await adminPost('/api/talos/keep', { id: k.dataset.keep, on: k.dataset.on === '1' }); toast(k.dataset.on === '1' ? 'OK: Talos won’t flag it again' : 'Talos will flag it again'); await loadTalos(); paintTalos(); }
+  catch (err) { toast(err.message); }
+});
 async function openTalos(){
   $('#talosScrim').classList.remove('hidden'); $('#talosClose').focus();
   await loadTalos(); paintTalos();

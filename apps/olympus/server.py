@@ -1936,6 +1936,86 @@ def talos_report():
         return None
 
 
+TALOS_STATE = os.path.expanduser(os.environ.get("TALOS_STATE", "~/.mythstead/talos.json"))
+# what each port is, in plain words: Mythstead's apps by the ports they use here, then well-known ones
+PORT_NAMES = {11434: ("AI models (Ollama)", "ai"), 53: ("Aegis, blocking ads for your devices", "aegis"), 631: ("Printing", "print"),
+              5353: ("Finding devices on your home network", "discovery"), 1900: ("Finding devices on your home network", "discovery"),
+              18555: ("Hestia's camera streaming", "hestia"), 22: ("SSH: logging in from another computer", "ssh"), 4533: ("Navidrome, Apollo's music library", "apollo"),
+              8096: ("Jellyfin, Phantasos's film library", "phantasos"), 13378: ("Audiobookshelf, Clio's books", "clio"), 8081: ("Nextcloud, Hermes's syncing", "hermes"),
+              8091: ("Phone alerts (ntfy)", "ntfy"), 8092: ("Echo's voice", "echo"), 8093: ("Echo, voice control", "echo"), 8094: ("Echo's other voices", "echo"),
+              2283: ("Mnemosyne, your photos", "mnemosyne"), 3080: ("Aegis's settings page", "aegis"), 8123: ("Hestia, your smart home", "hestia"),
+              8222: ("Cerberus, your passwords", "cerberus"), 5006: ("Chrysos budget", "chrysos"), 3333: ("Chrysos investments", "chrysos"),
+              7011: ("Odysseus, your AI workspace", "odysseus"), 8010: ("Athena, letters and bills", "athena")}
+APP_TITLES = {"olympus": "Olympus", "apollo": "Apollo, your music", "phantasos": "Phantasos, films and shows", "clio": "Clio, books",
+              "audiobookshelf": "Audiobookshelf, Clio's books", "athena": "Athena, letters and bills", "hermes": "Hermes, your Drive",
+              "nextcloud": "Nextcloud, Hermes's syncing", "mnemosyne": "Mnemosyne, your photos", "cerberus": "Cerberus, your passwords",
+              "budget": "Chrysos budget", "investments": "Chrysos investments", "hestia": "Hestia, your smart home", "aegis": "Aegis's settings page",
+              "odysseus": "Odysseus, your AI workspace", "ntfy": "Phone alerts (ntfy)"}
+# open to your home network: is it expected, and what to do if you don't want it
+HOME_ADVICE = {"ai": ("Only needed if another computer at home uses these AI models. If not, close it.", "sudo ufw delete allow 11434/tcp"),
+               "aegis": ("Expected if you've set up ad blocking for every device at home (mythstead aegis-home).", ""),
+               "discovery": ("Normal: it's how devices find each other at home (printers, speakers, phones).", ""),
+               "print": ("Normal if this PC shares a printer.", ""),
+               "ssh": ("Lets another computer log in to this PC. Close it if you don't use that.", "sudo ufw delete allow 22/tcp"),
+               "hestia": ("Smart home devices on your network may need to reach Hestia.", "")}
+
+
+def talos_state():
+    try:
+        with open(TALOS_STATE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def talos_reach(r):
+    """Who can reach what on this PC, grouped and in plain words (one line per app, not per port)."""
+    st = talos_state()
+    ok = set(st.get("keepOpen", []))
+    by_port = {}
+    for k, u in URLS.items():
+        p = int(u.rsplit(":", 1)[1]) if u.rsplit(":", 1)[-1].isdigit() else None
+        if p:
+            by_port.setdefault(p, (APP_TITLES.get(k, NICE.get(k, k)), k))
+    by_port.setdefault(PORT, ("Olympus", "olympus"))
+    ts_ports = {v: k for k, v in TS_PORTS.items()}
+    groups = {"open": {}, "ts": {}, "blocked": {}, "pc": {}}
+    for x in (r or {}).get("ports", []):
+        prog, pt, reach = x.get("program") or "?", x.get("port"), x.get("reach")
+        if reach == "Tailscale" or (prog == "tailscaled" and reach != "network-open"):
+            k = ts_ports.get(pt) if prog == "tailscaled" else None
+            name, key = ((APP_TITLES.get(k, NICE.get(k, k)), k) if k else
+                         by_port.get(pt) or PORT_NAMES.get(pt) or (("Tailscale itself", "tailscale") if prog == "tailscaled" else ((x.get("what") or prog), prog)))
+            grp = "ts"
+        else:
+            name, key = by_port.get(pt) or PORT_NAMES.get(pt) or ((x.get("what") or "").split(",")[0] or prog, prog)
+            if prog == "docker-proxy" and pt not in by_port and pt not in PORT_NAMES:
+                name, key = "An app running in Docker", "docker"
+            if prog == "python3" and pt not in by_port and pt not in PORT_NAMES:
+                name, key = "A Mythstead app", "mythstead"
+            grp = {"network-open": "open", "network-blocked": "blocked"}.get(reach, "pc")
+        item = groups[grp].setdefault(name, {"name": name, "key": key, "ports": [], "programs": set(), "known": bool(x.get("what")) or pt in by_port or pt in PORT_NAMES or grp == "ts"})
+        item["ports"].append(f"{x.get('proto')} {pt}")
+        item["programs"].add(prog)
+    out = {}
+    for g, items in groups.items():
+        rows = []
+        for it in items.values():
+            it["programs"] = sorted(it["programs"])
+            it["id"] = it["key"] + ":" + ",".join(sorted(set(it["ports"])))
+            if g == "open":
+                adv = HOME_ADVICE.get(it["key"])
+                it["advice"], it["fix"] = adv if adv else (("Part of Mythstead: other devices at home can open it." if it["key"] in APP_TITLES or it["key"] in ("mythstead", "olympus") else
+                                                            "Not recognised. If you don't know what it is, close it."),
+                                                           "" if it["key"] in APP_TITLES else "sudo ufw deny " + it["ports"][0].split()[1])
+                it["kept"] = it["id"] in ok or it["key"] in ("discovery",)
+                it["look"] = not it["kept"] and (not it["known"] or bool(it["fix"]))
+            rows.append(it)
+        rows.sort(key=lambda i: (not i.get("look"), i["name"].lower()))
+        out[g] = rows
+    return out
+
+
 def talos_run():
     if _talos["running"]:
         return
@@ -2123,7 +2203,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 power = {"via": None}
             return self._json({"power": power, **top_apps()})
         if self.path == "/api/talos":
-            return self._json({"report": talos_report(), "running": _talos["running"]})
+            r = talos_report()
+            return self._json({"report": r, "running": _talos["running"], "reach": talos_reach(r) if r else None})
         if self.path == "/api/iris/live":
             return self._json(bandwidth())
         if self.path == "/api/iris":
@@ -2294,6 +2375,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json({"ok": True, **r})
             except RestoreNotSetUp:
                 return self._json({"ok": False, "setup": True, "error": "Performance controls aren't switched on yet"})
+            except Exception as e:
+                return self._json({"ok": False, "error": str(e)[:200]})
+        if self.path == "/api/talos/keep":            # "keep it open": it's meant to be reachable at home
+            if not self._drop_allowed():
+                return
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                st = talos_state(); keep = set(st.get("keepOpen", []))
+                (keep.add if body.get("on", True) else keep.discard)(str(body.get("id", ""))[:200])
+                st["keepOpen"] = sorted(keep)
+                os.makedirs(os.path.dirname(TALOS_STATE), exist_ok=True)
+                with open(TALOS_STATE, "w") as f:
+                    json.dump(st, f)
+                return self._json({"ok": True})
             except Exception as e:
                 return self._json({"ok": False, "error": str(e)[:200]})
         if self.path == "/api/talos/run":
