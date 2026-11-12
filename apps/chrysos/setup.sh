@@ -6,6 +6,7 @@
 #   CHRYSOS_INVESTMENTS=0   just the budget (no Ghostfolio: saves about 700 MB of memory and 1.5 GB of disk)
 #                           (once investments are installed they stay; add them later with  mythstead add investments)
 set -euo pipefail
+V="$(cd "$(dirname "$0")/../.." && pwd)/versions.conf"; [ -f "$V" ] && . "$V"   # the tested versions
 DIR=/opt/chrysos
 SETTINGS="$HOME/.mythstead/settings.env"
 set_s(){ mkdir -p "$(dirname "$SETTINGS")"; touch "$SETTINGS"
@@ -65,7 +66,7 @@ sudo tee "$DIR/docker-compose.yml" >/dev/null <<'EOF'
 name: chrysos
 services:
   ghostfolio:
-    image: ghostfolio/ghostfolio:latest
+    image: __IMG_G__
     container_name: chrysos-ghostfolio
     restart: unless-stopped
     init: true
@@ -82,7 +83,7 @@ services:
       retries: 5
 
   postgres:
-    image: postgres:15-alpine
+    image: __IMG_P__
     container_name: chrysos-postgres
     restart: unless-stopped
     env_file: .env
@@ -94,7 +95,7 @@ services:
       retries: 5
 
   redis:
-    image: redis:alpine
+    image: __IMG_R__
     container_name: chrysos-redis
     restart: unless-stopped
     env_file: .env
@@ -106,7 +107,7 @@ services:
       retries: 5
 EOF
 
-sudo sed -i "s/__PI__/$PI/" "$DIR/docker-compose.yml"
+sudo sed -i "s/__PI__/$PI/; s#__IMG_G__#${IMG_GHOSTFOLIO:-ghostfolio/ghostfolio:latest}#; s#__IMG_P__#${IMG_CHRYSOS_POSTGRES:-postgres:15-alpine}#; s#__IMG_R__#${IMG_CHRYSOS_REDIS:-redis:alpine}#" "$DIR/docker-compose.yml"
 
 say "Downloading and starting (first time takes a few minutes, longer on a slow connection)"
 # show each app as it downloads and starts, so it never looks stuck

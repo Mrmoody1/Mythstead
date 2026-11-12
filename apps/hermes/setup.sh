@@ -4,6 +4,7 @@
 # Files are kept in $MEDIA_DIR/drive. Reached over Tailscale (https), on this PC and your phone.
 #   mythstead add hermes          install, or update to the latest Nextcloud
 set -euo pipefail
+V="$(cd "$(dirname "$0")/../.." && pwd)/versions.conf"; [ -f "$V" ] && . "$V"   # the tested versions
 # Mythstead: use the media folder chosen when Mythstead was installed
 MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mythstead/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
 DIR=/opt/hermes
@@ -69,7 +70,7 @@ write_compose(){ # $1 = 1 to include the one-time admin secrets
   sudo tee "$DIR/docker-compose.yml" >/dev/null <<EOF
 services:
   db:
-    image: docker.io/library/postgres:18
+    image: ${IMG_HERMES_POSTGRES:-docker.io/library/postgres:18}
     container_name: hermes-db
     restart: unless-stopped
     volumes:
@@ -79,13 +80,13 @@ services:
       POSTGRES_USER: nextcloud
       POSTGRES_PASSWORD: \${DB_PASSWORD}
   redis:
-    image: docker.io/valkey/valkey:9-alpine
+    image: ${IMG_HERMES_VALKEY:-docker.io/valkey/valkey:9-alpine}
     container_name: hermes-redis
     restart: unless-stopped
     volumes:
       - $DIR/redis:/data
   app:
-    image: docker.io/library/nextcloud:stable
+    image: ${IMG_NEXTCLOUD:-docker.io/library/nextcloud:stable}
     container_name: hermes
     restart: unless-stopped
     depends_on: [db, redis]
@@ -110,7 +111,7 @@ $( [ "$1" = 1 ] && printf '      - %s/secrets:/run/secrets:ro\n' "$DIR" )
       PHP_MEMORY_LIMIT: 1G
 $admin
   cron:
-    image: docker.io/library/nextcloud:stable
+    image: ${IMG_NEXTCLOUD:-docker.io/library/nextcloud:stable}
     container_name: hermes-cron
     restart: unless-stopped
     depends_on: [app]

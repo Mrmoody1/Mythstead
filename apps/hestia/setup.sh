@@ -4,6 +4,7 @@
 #   mythstead add hestia            install, or update to the latest Home Assistant
 #   mythstead hestia-connect    let Olympus show your lights and plugs (once, after setting up)
 set -euo pipefail
+V="$(cd "$(dirname "$0")/../.." && pwd)/versions.conf"; [ -f "$V" ] && . "$V"   # the tested versions
 # Mythstead: use the media folder chosen when Mythstead was installed
 MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mythstead/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
 DIR=/opt/hestia
@@ -45,7 +46,7 @@ sudo mkdir -p "$DIR/config"
 sudo tee "$DIR/docker-compose.yml" >/dev/null <<EOF
 services:
   homeassistant:
-    image: ghcr.io/home-assistant/home-assistant:stable
+    image: ${IMG_HOME_ASSISTANT:-ghcr.io/home-assistant/home-assistant:stable}
     container_name: hestia
     restart: unless-stopped
     privileged: true

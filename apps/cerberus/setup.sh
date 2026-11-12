@@ -3,6 +3,7 @@
 #   bash cerberus-setup.sh          install / update, open for sign-up
 #   bash cerberus-setup.sh lock     close sign-ups once your account exists
 set -euo pipefail
+V="$(cd "$(dirname "$0")/../.." && pwd)/versions.conf"; [ -f "$V" ] && . "$V"   # the tested versions
 DIR=/opt/cerberus
 PORT=${PORT_CERBERUS:-8222}      # on this PC only
 TS_PORT=${TS_CERBERUS:-7443}     # https over Tailscale
@@ -20,7 +21,7 @@ write_compose(){ # $1 = true/false for sign-ups
 sudo tee "$DIR/docker-compose.yml" >/dev/null <<EOF
 services:
   vaultwarden:
-    image: vaultwarden/server:latest
+    image: ${IMG_VAULTWARDEN:-vaultwarden/server:latest}
     container_name: cerberus
     restart: unless-stopped
     environment:

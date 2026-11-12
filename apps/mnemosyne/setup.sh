@@ -3,6 +3,7 @@
 # Your phone's photos back up to $MEDIA_DIR/photos automatically with the Immich app.
 #   mythstead add mnemosyne          install, or update within the same Immich version
 set -euo pipefail
+V="$(cd "$(dirname "$0")/../.." && pwd)/versions.conf"; [ -f "$V" ] && . "$V"   # the tested versions
 # Mythstead: use the media folder chosen when Mythstead was installed
 MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mythstead/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
 DIR=/opt/mnemosyne
@@ -10,6 +11,7 @@ PHOTOS=$MEDIA_DIR/photos
 PORT=2283      # on this PC only
 TS_PORT=6443   # https over Tailscale, for your phone
 RELEASE=https://github.com/immich-app/immich/releases/latest/download
+[ -n "${IMMICH_TAG:-}" ] && RELEASE=https://github.com/immich-app/immich/releases/download/$IMMICH_TAG
 say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
 wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
@@ -35,9 +37,9 @@ else
   sudo curl -fsSL "$RELEASE/example.env" -o "$DIR/.env.example"
   DBPASS=$(python3 -c 'import secrets,string;print("".join(secrets.choice(string.ascii_letters+string.digits) for _ in range(32)))')
   TZNAME=$(timedatectl show -p Timezone --value 2>/dev/null || echo Europe/London)
-  sudo python3 - "$DIR" "$PHOTOS" "$DBPASS" "$TZNAME" <<'PY'
+  sudo python3 - "$DIR" "$PHOTOS" "$DBPASS" "$TZNAME" "${IMMICH_TAG:-}" <<'PY'
 import re, sys
-d, photos, dbpass, tz = sys.argv[1:]
+d, photos, dbpass, tz, tag = sys.argv[1:]
 s = open(f"{d}/.env.example").read()
 s = re.sub(r"(?m)^UPLOAD_LOCATION=.*$", f"UPLOAD_LOCATION={photos}", s)
 s = re.sub(r"(?m)^DB_DATA_LOCATION=.*$", f"DB_DATA_LOCATION={d}/postgres", s)
@@ -46,6 +48,7 @@ s = re.sub(r"(?m)^#?\s*TZ=.*$", f"TZ={tz}", s)
 for need in ("UPLOAD_LOCATION=", "DB_DATA_LOCATION=", "DB_PASSWORD="):
     if need not in s:
         sys.exit(f"Immich's example.env has changed ({need} is missing). Not continuing.")
+if tag: s = re.sub(r"(?m)^IMMICH_VERSION=.*$", f"IMMICH_VERSION={tag}", s)
 open(f"{d}/.env", "w").write(s)
 PY
   sudo chmod 600 "$DIR/.env"

@@ -4,6 +4,7 @@
 # Books live in $MEDIA_DIR/books/{audiobooks,ebooks,podcasts}.
 #   mythstead add clio          install, or update to the latest Audiobookshelf
 set -euo pipefail
+V="$(cd "$(dirname "$0")/../.." && pwd)/versions.conf"; [ -f "$V" ] && . "$V"   # the tested versions
 # Mythstead: use the media folder chosen when Mythstead was installed
 MEDIA_DIR="${MEDIA_DIR:-$(grep -oP '^MEDIA_DIR=\K.*' "$HOME/.mythstead/settings.env" 2>/dev/null | tr -d '"' || true)}"; MEDIA_DIR="${MEDIA_DIR:-$MEDIA_DIR}"
 DIR=/opt/clio
@@ -31,7 +32,7 @@ sudo chmod 755 "$BOOKS" "$BOOKS"/*
 sudo tee "$DIR/docker-compose.yml" >/dev/null <<EOF
 services:
   audiobookshelf:
-    image: ghcr.io/advplyr/audiobookshelf:latest
+    image: ${IMG_AUDIOBOOKSHELF:-ghcr.io/advplyr/audiobookshelf:latest}
     container_name: clio
     restart: unless-stopped
     user: "$(id -u):$(id -g)"

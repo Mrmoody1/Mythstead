@@ -17,10 +17,17 @@ Seller: {{SELLER_NAME}}. Contact: {{SUPPORT_EMAIL}}. Help: {{SUPPORT_URL}}
    membership is active. Update downloads only update a Mythstead you've already bought and installed.
    Versions you already downloaded keep working for good, whether or not you stay a member.
 
-4. Other people's software
+4. Other people's software, and files under their own licence
    Mythstead downloads and sets up separate open-source programs from their official sources
    (see CREDITS.md). They are not part of Mythstead, are not sold with it, and are used under
    their own licences.
+   A few files in this download are under an open-source licence instead of this one, and
+   section 2 does not apply to them:
+   - files whose first lines say "SPDX-License-Identifier: GPL-3.0-or-later" are under the
+     GNU General Public License, version 3 or later (full text: docs/COPYING-GPL-3.txt). You may
+     copy, change and share those files under that licence;
+   - the bundled libraries listed in docs/THIRD_PARTY_NOTICES.md (hls.js, epub.js, JSZip,
+     qrcode-generator) stay under their own licences, shown there.
 
 5. No warranty
    Mythstead is provided "as is", without warranty of any kind. You are responsible for keeping
