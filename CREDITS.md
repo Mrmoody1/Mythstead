@@ -25,7 +25,7 @@ The heavy lifting is done by these excellent free and open-source projects. **Th
 | [Poppler](https://poppler.freedesktop.org) (pdftotext, pdftoppm) | A PDF's words and page pictures, for Athena (run as separate programs) | GPL-2.0/3.0 | Ubuntu/Debian package |
 | [img2pdf](https://gitlab.mister-muffin.de/josch/img2pdf) | Photos of pages into one PDF, for Athena (run as a separate program) | LGPL-3.0 | Ubuntu/Debian package |
 | [Paperless-ngx](https://docs.paperless-ngx.com) | Only to move documents across from the older Athena, if you had it | GPL-3.0 | ghcr.io/paperless-ngx |
-| [Nextcloud](https://nextcloud.com) | Your own Drive, behind Hermes (optional) | AGPL-3.0 | Docker Hub: nextcloud |
+| [Nextcloud](https://nextcloud.com) | Syncing and share links under Hermes (optional; Hermes talks to it as a separate program) | AGPL-3.0 | Docker Hub: nextcloud |
 | [Home Assistant](https://www.home-assistant.io) | Smart home, behind Hestia (optional) | Apache-2.0 | ghcr.io/home-assistant |
 | [Valkey](https://valkey.io) | Cache used by Hermes | BSD-3-Clause | Docker Hub official image |
 | [Vosk](https://alphacephei.com/vosk/) and its small English model | Hears voice commands for Echo (voice control), on your PC only | Apache-2.0 | PyPI: vosk, alphacephei.com/vosk/models |

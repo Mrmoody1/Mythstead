@@ -54,14 +54,15 @@ URLS = {
     "audiobookshelf": os.environ.get("ABS_URL", "http://127.0.0.1:13378").rstrip("/"),  # the books server under it
     "aegis": os.environ.get("AEGIS_URL", "http://127.0.0.1:3080").rstrip("/"),
     "athena": os.environ.get("ATHENA_URL", "http://127.0.0.1:8010").rstrip("/"),
-    "hermes": os.environ.get("HERMES_URL", "http://127.0.0.1:8081").rstrip("/"),
+    "hermes": os.environ.get("HERMES_URL", "http://127.0.0.1:8099").rstrip("/"),        # Hermes's own app
+    "nextcloud": os.environ.get("NEXTCLOUD_URL", "http://127.0.0.1:8081").rstrip("/"),  # the Drive under it (syncing)
     "hestia": os.environ.get("HESTIA_URL", "http://127.0.0.1:8123").rstrip("/"),
 }
 # Tailscale https ports for each app (443 = no port in the address)
 TS_PORTS = {k: int(os.environ.get(f"TS_{k.upper()}", d)) for k, d in
             {"olympus": 9443, "odysseus": 10000, "apollo": 443, "phantasos": 8443, "cerberus": 7443,
              "budget": 5443, "investments": 3443, "mnemosyne": 6443, "clio": 4444, "audiobookshelf": 4443, "aegis": 4553,
-             "athena": 8843, "hermes": 7843, "hestia": 9123}.items()}
+             "athena": 8843, "hermes": 7844, "nextcloud": 7843, "hestia": 9123}.items()}
 _all_services = {
     "odysseus": URLS["odysseus"],
     "apollo": URLS["apollo"],
@@ -76,12 +77,13 @@ _all_services = {
     "audiobookshelf": URLS["audiobookshelf"] + "/ping",
     "aegis": URLS["aegis"] + "/",
     "athena": URLS["athena"] + "/",
-    "hermes": URLS["hermes"] + "/status.php",
+    "hermes": URLS["hermes"] + "/api/health",
+    "nextcloud": URLS["nextcloud"] + "/status.php",
     "hestia": URLS["hestia"] + "/manifest.json",
 }
 _needs = {"odysseus": "odysseus", "apollo": "apollo", "navidrome": "apollo", "phantasos": "phantasos",
           "jellyfin": "phantasos", "cerberus": "cerberus", "budget": "chrysos", "investments": "chrysos",
-          "mnemosyne": "mnemosyne", "clio": "clio", "audiobookshelf": "clio", "aegis": "aegis", "athena": "athena", "hermes": "hermes", "hestia": "hestia"}
+          "mnemosyne": "mnemosyne", "clio": "clio", "audiobookshelf": "clio", "aegis": "aegis", "athena": "athena", "hermes": "hermes", "nextcloud": "hermes", "hestia": "hestia"}
 SERVICES = {k: v for k, v in _all_services.items() if _needs[k] in APPS}   # only check what's installed
 ODYSSEUS_INFO = os.environ.get("ODYSSEUS_INFO", "")
 NTFY_URL = os.environ.get("NTFY_URL", "http://127.0.0.1:8091").rstrip("/")
@@ -114,7 +116,7 @@ def ts_host():
 
 BACKUP_STATUS = os.environ.get("BACKUP_STATUS", "/var/lib/mythstead-backup/status.json")
 NTFY_TOKEN = os.environ.get("NTFY_TOKEN", "")
-NICE = {"odysseus": "Odysseus", "apollo": "Apollo", "phantasos": "Phantasos", "cerberus": "Cerberus (passwords)", "budget": "Chrysos budget", "investments": "Chrysos investments", "navidrome": "Navidrome (music library)", "jellyfin": "Jellyfin (film library)", "mnemosyne": "Mnemosyne (photos)", "clio": "Clio (books)", "audiobookshelf": "Audiobookshelf (books server)", "aegis": "Aegis (ad blocking)", "athena": "Athena (documents)", "hermes": "Hermes (drive)", "hestia": "Hestia (smart home)"}
+NICE = {"odysseus": "Odysseus", "apollo": "Apollo", "phantasos": "Phantasos", "cerberus": "Cerberus (passwords)", "budget": "Chrysos budget", "investments": "Chrysos investments", "navidrome": "Navidrome (music library)", "jellyfin": "Jellyfin (film library)", "mnemosyne": "Mnemosyne (photos)", "clio": "Clio (books)", "audiobookshelf": "Audiobookshelf (books server)", "aegis": "Aegis (ad blocking)", "athena": "Athena (documents)", "hermes": "Hermes (drive)", "nextcloud": "Nextcloud (Drive syncing)", "hestia": "Hestia (smart home)"}
 HOP_BY_HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
               "te", "trailers", "transfer-encoding", "upgrade", "host"}
 
@@ -429,7 +431,7 @@ def watcher():
             fails[k] = 0 if up else fails[k] + 1
             if fails[k] == 2 and k not in down:          # two misses in a row = really down
                 down.add(k)
-                notify(f"{NICE[k]} is down", f"{NICE[k]} stopped answering. Try: sudo systemctl restart {k}" if k not in ("odysseus", "cerberus", "budget", "investments", "mnemosyne", "audiobookshelf", "aegis", "hermes", "hestia") else f"{NICE[k]} stopped answering. Try: docker ps", "warning", "high")
+                notify(f"{NICE[k]} is down", f"{NICE[k]} stopped answering. Try: sudo systemctl restart {k}" if k not in ("odysseus", "cerberus", "budget", "investments", "mnemosyne", "audiobookshelf", "aegis", "nextcloud", "hestia") else f"{NICE[k]} stopped answering. Try: docker ps", "warning", "high")
             elif up and k in down:
                 down.discard(k)
                 notify(f"{NICE[k]} is back", f"{NICE[k]} is running again.", "white_check_mark")
@@ -869,7 +871,8 @@ ADDRESS_APPS = [  # key, name, what it is, local URL
     ("clio", "Clio", "Books & podcasts", URLS["clio"]),
     ("audiobookshelf", "Audiobookshelf", "Books server, for its phone app", URLS["audiobookshelf"]),
     ("athena", "Athena", "Documents", os.environ.get("ATHENA_URL", "http://127.0.0.1:8010")),
-    ("hermes", "Hermes", "Your Drive", os.environ.get("HERMES_URL", "http://127.0.0.1:8081")),
+    ("hermes", "Hermes", "Your Drive", URLS["hermes"]),
+    ("nextcloud", "Nextcloud", "Drive syncing, for its phone and computer apps", URLS["nextcloud"]),
     ("hestia", "Hestia", "Smart home", os.environ.get("HESTIA_URL", "http://127.0.0.1:8123")),
     ("aegis", "Aegis", "Ad blocking (admin page)", os.environ.get("AEGIS_URL", "http://127.0.0.1:3080")),
     ("budget", "Chrysos budget", "Budget", os.environ.get("BUDGET_URL", "http://127.0.0.1:5006")),
@@ -1238,6 +1241,8 @@ def expected_addresses():
         keys += ["budget", "investments"]
     if "clio" in APPS:
         keys += ["audiobookshelf"]
+    if "hermes" in APPS:
+        keys += ["nextcloud"]
     out = []
     for k in dict.fromkeys(keys):
         local = PORT if k == "olympus" else port(URLS.get(k, ""))
@@ -2048,7 +2053,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path == "/api/links":
             h = ts_host()
             # Some apps only work over https (Bitwarden, Nextcloud), so they always open on their Tailscale address.
-            return self._json({k: (f"https://{h}:{TS_PORTS[k]}/" if h else None) for k in ("cerberus", "hermes", "budget", "investments")})
+            return self._json({k: (f"https://{h}:{TS_PORTS[k]}/" if h else None) for k in ("cerberus", "nextcloud", "budget", "investments")})
         if self.path == "/api/backup":
             try:
                 with open(BACKUP_STATUS) as f:

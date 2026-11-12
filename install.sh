@@ -595,7 +595,7 @@ retry_serve(){ # https_port local_port
   timeout 30 sudo tailscale serve --bg --https="$1" "$2" >>"$LOG" 2>&1; }
 missing=()
 for pair in ${P_OLY:+$TS_OLYMPUS:$P_OLY} ${P_APO:+$TS_APOLLO:$P_APO} ${P_PHA:+$TS_PHANTASOS:$P_PHA} ${P_CER:+$TS_CERBERUS:$P_CER} \
-            ${P_BUD:+$TS_BUDGET:$P_BUD} ${P_INV:+$TS_INVESTMENTS:$P_INV} 6443:2283 4443:13378 ${TS_CLIO:-4444}:${PORT_CLIO:-8098} 4553:3080 8843:8010 7843:8081 9123:8123; do
+            ${P_BUD:+$TS_BUDGET:$P_BUD} ${P_INV:+$TS_INVESTMENTS:$P_INV} 6443:2283 4443:13378 ${TS_CLIO:-4444}:${PORT_CLIO:-8098} 4553:3080 8843:8010 7843:8081 ${TS_HERMES:-7844}:${PORT_HERMES:-8099} 9123:8123; do
   hp=${pair%%:*}; lp=${pair##*:}
   curl -s -m 2 -o /dev/null "http://127.0.0.1:$lp/" || continue          # that app isn't installed here
   retry_serve "$hp" "$lp" || missing+=("$hp")
@@ -621,7 +621,7 @@ U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
   has chrysos   && W "${MONEY_NAME} budget" "http://localhost:$P_BUD" "$(U "$TS_BUDGET")" && W "${MONEY_NAME} investments" "http://localhost:$P_INV" "$(U "$TS_INVESTMENTS")"
   NOW_APPS=$(grep -oP '^MYTHSTEAD_APPS=\K.*' "$SETTINGS" || true)
   for x in "mnemosyne|Mnemosyne (photos)|2283|6443" "clio|Clio (books)|${PORT_CLIO:-8098}|${TS_CLIO:-4444}" "aegis|Aegis (ad blocking)|3080|4553" \
-           "athena|Athena (documents)|8010|8843" "hermes|Hermes (your Drive)|8081|7843" "hestia|Hestia (smart home)|8123|9123"; do
+           "athena|Athena (documents)|8010|8843" "hermes|Hermes (your Drive)|${PORT_HERMES:-8099}|${TS_HERMES:-7844}" "hestia|Hestia (smart home)|8123|9123"; do
     IFS='|' read -r k n lp tp <<<"$x"
     [[ ",$NOW_APPS," == *",$k,"* ]] && W "$n" "http://localhost:$lp" "$(U "$tp")"
   done

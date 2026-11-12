@@ -21,7 +21,7 @@ opt_info(){ case "$1" in
   clio)      echo "Clio (books)|${PORT_CLIO:-8098}|${TS_CLIO:-4444}|/" ;;
   aegis)     echo "Aegis (ad blocking)|3080|4553|/" ;;
   athena)    echo "Athena (documents)|8010|8843|/" ;;
-  hermes)    echo "Hermes (your Drive)|8081|7843|/status.php" ;;
+  hermes)    echo "Hermes (your Drive)|${PORT_HERMES:-8099}|${TS_HERMES:-7844}|/api/health" ;;
   hestia)    echo "Hestia (smart home)|8123|9123|/manifest.json" ;;
 esac; }
 set_s(){ grep -q "^$1=" "$SETTINGS" && sed -i "s|^$1=.*|$1=$2|" "$SETTINGS" || echo "$1=$2" >> "$SETTINGS"; }
@@ -51,6 +51,7 @@ case "${1:-help}" in
       has apollo    && row "$(dot up_svc navidrome)" "Navidrome (music)" "$(l "$PORT_NAVIDROME")" ""
       has phantasos && row "$(dot up_svc jellyfin)" "Jellyfin (films)" "$(l "$PORT_JELLYFIN")" ""
       has clio      && row "$(dot curl -fs -m 3 -o /dev/null http://127.0.0.1:13378/ping)" "Audiobookshelf (books)" "$(l 13378)" "$(u 4443) (phone app)"
+      has hermes    && row "$(dot curl -fs -m 3 -o /dev/null http://127.0.0.1:8081/status.php)" "Nextcloud (Drive sync)" "$(l 8081)" "$(u 7843) (sync apps)"
     fi
     echo
     if [ -f /var/lib/mythstead-backup/status.json ]; then

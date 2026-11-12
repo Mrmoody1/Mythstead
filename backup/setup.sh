@@ -145,6 +145,7 @@ excludes(){
   echo "--exclude=$M/documents/.athena/pages"; echo "--exclude=$M/documents/.athena/work"   # Athena remakes these
   echo "--exclude=$M/documents/.athena/athena.db*"   # the nightly copy (athena-backup.db) is the one to keep
   echo "--exclude=$M/drive/appdata_*/preview"   # Hermes remakes its previews
+  echo "--exclude=$HOME_DIR/.mythstead/hermes"  # Hermes's sign-ins: they're made again when you sign in
   echo "--exclude=/opt/hestia/config/home-assistant_v2.db*"; echo "--exclude=/opt/hestia/config/*.log*"
   echo "--exclude=$M/.cleared"                  # cleared-out films: on their way to being deleted
   if [ "$1" = koofr ]; then for x in movies shows inbox books/audiobooks books/podcasts; do echo "--exclude=$M/$x"; done; fi; }

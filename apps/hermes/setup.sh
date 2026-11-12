@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Hermes: your own Drive (Nextcloud). Files and folders on all your devices, synced, with share links.
+# Hermes: your own Drive. Files and folders on all your devices, synced, with share links.
+# Mythstead's own app (web-setup.sh) on top of Nextcloud, which does the syncing and keeps the share links.
 # Files are kept in $MEDIA_DIR/drive. Reached over Tailscale (https), on this PC and your phone.
 #   mythstead add hermes          install, or update to the latest Nextcloud
 set -euo pipefail
@@ -170,9 +171,14 @@ EOF
 sudo systemctl daemon-reload && sudo systemctl enable --now hermes-dump.timer >/dev/null 2>&1
 sudo systemctl start hermes-dump.service && echo "✓ First copy made"
 
+say "Starting Hermes's own app (your files, in Mythstead's style)"
+bash "$(dirname "${BASH_SOURCE[0]}")/web-setup.sh"
+
 say "Done"
-echo "  Open:  $URL   (on this PC too, with Tailscale on)"
+HP=$(grep -oP '^TS_HERMES=\K.*' "$HOME/.mythstead/settings.env" 2>/dev/null || echo 7844)
+echo "  Open Hermes:  https://$HOST:$HP   (on this PC: http://localhost:$(grep -oP '^PORT_HERMES=\K.*' "$HOME/.mythstead/settings.env" 2>/dev/null || echo 8099))"
+echo "  On your phone: open that address, then ⋮ → Add to Home screen."
 echo
-echo "  On your phone: install 'Nextcloud' (Play Store), server address $URL, then log in."
-echo "  On a Windows or Mac computer: the Nextcloud desktop app (nextcloud.com/install) syncs a folder."
+echo "  To keep a folder in step (offline too): the Nextcloud app (phone) or Nextcloud desktop app (computers),"
+echo "  with the server address $URL"
 echo "  Your photos already back up to Mnemosyne, so you don't need Nextcloud's photo upload."

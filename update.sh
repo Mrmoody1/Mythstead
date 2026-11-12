@@ -136,6 +136,13 @@ if has clio || [ -d /opt/clio ]; then
   unit clio && ! systemctl is-active --quiet clio && FAILED+=(clio)
 fi
 
+# ---------- 6b. Hermes's own app, on top of Nextcloud (when Hermes is installed) ----------
+if has hermes || [ -d /opt/hermes ]; then
+  if unit hermes; then say "Updating Hermes (your Drive)"; else say "Adding Hermes's own app (your files, in the same style as Athena and Apollo)"; fi
+  bash "$DEST/apps/hermes/web-setup.sh" 2>&1 | tee -a "$LOG" | sed 's/^/  /'
+  unit hermes && ! systemctl is-active --quiet hermes && FAILED+=(hermes)
+fi
+
 # ---------- 7. phone addresses: each one points at the port its app really uses ----------
 # (an app that ended up on a different port, say 8092 instead of 8090, would otherwise not open on the phone)
 if command -v tailscale >/dev/null 2>&1; then
@@ -147,7 +154,7 @@ for hp, conf in (d.get("Web") or {}).items():
     for h in (conf.get("Handlers") or {}).values():
         m = re.search(r":(\d+)/?$", h.get("Proxy") or "")
         if m: print(hp.rsplit(":", 1)[-1], m.group(1))' 2>/dev/null)
-  for app in OLYMPUS APOLLO PHANTASOS CLIO; do
+  for app in OLYMPUS APOLLO PHANTASOS CLIO HERMES; do
     ts=$(eval echo "\${TS_$app:-}"); lp=$(eval echo "\${PORT_$app:-}")
     [ -n "$ts" ] && [ -n "$lp" ] || continue
     curl -s -m 2 -o /dev/null "http://127.0.0.1:$lp/" || continue          # not installed, or not running

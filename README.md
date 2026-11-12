@@ -113,7 +113,7 @@ Add any of these whenever you like. Each shows up in Olympus, works on your phon
 | `mythstead add clio` | Clio: audiobooks, e-books and podcasts in the same style as Apollo and Phantasos, with chapters, speed, a sleep timer, an e-book reader and podcast subscriptions. Your place is kept in step with the Audiobookshelf phone app. Books dropped onto Clio or into the inbox are filed for you | Audiobookshelf |
 | `mythstead add aegis` | Blocks ads and trackers on every device using Tailscale; then `mythstead aegis-switch` so phones keep working when the PC is off. (YouTube's own ads can't be blocked this way.) | AdGuard Home |
 | `mythstead add athena` | Athena: letters, bills and scans. It reads every word (even on a photo), works out who each one is from, what it is, its date, and for bills how much and when; search any word, see what's coming up to pay, and scan with your phone. Mythstead's own app (it moves your documents across from Paperless if you had the older version) | OCRmyPDF, Tesseract |
-| `mythstead add hermes` | Your own Drive, with phone sync | Nextcloud |
+| `mythstead add hermes` | Your own Drive: Hermes, with phone and computer sync | Hermes (ours) on top of Nextcloud |
 | `mythstead add hestia` | Smart home; then `mythstead hestia-connect` puts your lights and plugs on Olympus | Home Assistant |
 
 ## Updates
