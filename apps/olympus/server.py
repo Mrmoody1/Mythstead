@@ -1398,8 +1398,32 @@ def iris_rec(devs, mac):
     return mac, r
 
 
+def iris_home_net(now):
+    """Your home network (like 192.168.0.0/24): only devices in it are yours to see."""
+    import ipaddress
+    try:
+        if now.get("net"):
+            return ipaddress.ip_network(now["net"], strict=False)
+        if now.get("gateway"):
+            return ipaddress.ip_network(now["gateway"] + "/24", strict=False)
+    except ValueError:
+        pass
+    return None
+
+
+def iris_on_net(d, net):
+    import ipaddress
+    try:
+        return net is None or ipaddress.ip_address(d.get("ip", "")) in net
+    except ValueError:
+        return False
+
+
 def iris_summary():
     now, hist = iris_now(), iris_history(24)
+    if now:            # an older check may still list the PC's own app networks (Docker's): never show those
+        net = iris_home_net(now)
+        now = {**now, "devices": [d for d in now.get("devices", []) if iris_on_net(d, net)]}
     st = iris_state()
     recs = st.get("devices", {})
     here, devs = set(), []
@@ -1433,7 +1457,8 @@ def iris_check(state):
             st["version"] = 2
             first_run = True            # what's on the network now is taken as yours (as on the very first check), not alerted
         fresh = []
-        for d in now.get("devices", []):
+        net = iris_home_net(now)
+        for d in [x for x in now.get("devices", []) if iris_on_net(x, net)]:
             mac = d["mac"]
             if mac not in devs:
                 fp = iris_fp(d)

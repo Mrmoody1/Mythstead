@@ -381,6 +381,7 @@ def main():
             if re.match(r"([0-9a-f]{2}:){5}[0-9a-f]{2}$", mac) and mac not in ("ff:ff:ff:ff:ff:ff", "00:00:00:00:00:00") and not mac.startswith("01:00:5e"):
                 devs[mac] = {"ip": n.get("ip"), "mac": mac, "vendor": vendor(mac), "name": n.get("name") or ""}
         now["devices"] = sorted(devs.values(), key=lambda d: tuple(int(x) for x in d["ip"].split(".")))
+        now["net"] = str(net) if net else None
     else:
         gw, dev = default_route()
         now = {"at": time.time(), "gateway": gw, "me": my_ip(dev), "link": link(dev) if dev else None}
@@ -392,6 +393,7 @@ def main():
         now["internet"] = a if (a["loss"] <= b["loss"]) else b          # the better of two, so one site's hiccup isn't "the internet"
         now["dns"] = dns_ms()
         now["devices"] = devices(dev) if "--no-devices" not in sys.argv else []
+        now["net"] = str(lan(dev)) if dev and lan(dev) else None
     try:
         identify(now["devices"], gw, cache.setdefault("ident", {}))
     except Exception as e:

@@ -610,6 +610,103 @@ footer button{color:var(--muted);text-decoration:underline}
   .idev small{white-space:normal}
   .idev.new,.idev.stranger{flex-wrap:wrap} .idev.new .t,.idev.stranger .t{flex:1 1 calc(100% - 50px)}
   .idev.new .acts,.idev.stranger .acts{width:100%;justify-content:flex-end} .idev .acts .mini{padding:0 12px} }
+/* Iris: tabs, bigger cards, less in each */
+.sheet.iris2{position:relative;width:min(980px,100%);height:min(780px,calc(100vh - 32px));padding:0;gap:0;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+.iris2 .ihead{display:flex;align-items:center;gap:18px;padding:18px 22px 0;border-bottom:1px solid var(--line-soft);flex-wrap:wrap}
+.iris2 .ititle{display:flex;align-items:center;gap:12px;margin-right:auto;padding-bottom:14px}
+.iris2 .ilogo{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;align-items:center;justify-content:center;background:color-mix(in srgb,var(--accent) 16%,var(--raised));color:var(--accent)}
+.iris2 .ititle h2{font-size:20px}
+.iris2 .ititle .sub{margin:2px 0 0}
+.iris2 .x{position:static;margin:0 0 14px}
+.itabs{display:flex;gap:4px;align-self:flex-end}
+.itabs button{height:44px;padding:0 16px;border-radius:12px 12px 0 0;color:var(--muted);font-size:14px;border-bottom:2px solid transparent;display:inline-flex;align-items:center;gap:8px}
+.itabs button:hover{color:var(--text)}
+.itabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--accent);font-weight:600}
+.ibadge{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#e0b25f;color:#1f1e1c;font-size:11px;font-weight:700;display:inline-grid;place-items:center}
+.iris2 .ibody{overflow:auto;padding:22px}
+.ipane{display:flex;flex-direction:column;gap:18px}
+.icard{padding:18px 20px;border-radius:18px;background:var(--raised);border:1px solid var(--line-soft)}
+.iris2 .ih{font-size:14px;color:var(--text);margin:0 0 12px}
+.iris2 .ih small{display:block;margin:4px 0 0;font-weight:400;color:var(--muted);font-size:12px}
+.ihero{display:flex;align-items:center;gap:18px;padding:22px 24px;border-radius:20px;background:var(--raised);border:1px solid var(--line-soft)}
+.ihero .hic{flex:none;width:56px;height:56px;border-radius:50%;display:grid;place-items:center}
+.ihero .hic svg{width:30px;height:30px}
+.ihero b{display:block;font-size:20px;margin-bottom:4px}
+.ihero small{color:var(--soft);font-size:13px;line-height:1.55}
+.ihero.good{background:linear-gradient(135deg,rgba(127,185,138,.16),var(--raised) 60%);border-color:rgba(127,185,138,.4)} .ihero.good .hic{background:rgba(127,185,138,.2);color:#7fb98a}
+.ihero.warn{background:linear-gradient(135deg,rgba(224,178,95,.16),var(--raised) 60%);border-color:rgba(224,178,95,.45)} .ihero.warn .hic{background:rgba(224,178,95,.2);color:#e0b25f}
+.ihero.bad{background:linear-gradient(135deg,rgba(224,106,95,.18),var(--raised) 60%);border-color:rgba(224,106,95,.5)} .ihero.bad .hic{background:rgba(224,106,95,.22);color:#e06a5f}
+.ihero.unknown .hic{background:var(--line);color:var(--soft)}
+.iattn{display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:16px;border:1px solid rgba(224,178,95,.5);background:rgba(224,178,95,.08);text-align:left;color:var(--text)}
+.iattn:hover{background:rgba(224,178,95,.14)}
+.iattn .hic{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(224,178,95,.2);color:#e0b25f}
+.iattn span{flex:1}
+.iattn small{display:block;color:var(--soft);font-size:12px;margin-top:2px}
+.iattn em{font-style:normal;font-weight:600;color:#e0b25f;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+.iris2 .iglance{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.iris2 .iglance>*{display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding:18px 20px;border-radius:18px;gap:4px;text-align:left;color:var(--text);background:var(--raised);border:1px solid var(--line-soft);font:inherit;cursor:default}
+.iris2 .iglance button{cursor:pointer}
+.iris2 .iglance small{font-size:12px}
+.iris2 .iglance b{font-size:30px;line-height:1.15}
+.iris2 .iglance b i{font-size:13px}
+.iris2 .iglance button:hover{border-color:var(--accent)}
+.iris2 .imap{justify-content:space-between;padding:4px 0}
+.iris2 .inode{width:130px}
+.iris2 .inode .ic{width:56px;height:56px;border-radius:16px}
+.iris2 .inode b{font-size:13px}
+.iris2 .inode small{font-size:11px}
+.iris2 .iedge{padding-top:22px}
+.iris2 .iedge small{font-size:12px}
+/* devices as cards */
+.iris2 .idevs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;max-height:none;overflow:visible}
+.iris2 .idev{flex-direction:column;align-items:stretch;gap:12px;padding:16px;border-radius:16px;background:var(--raised);outline:none;border:1px solid var(--line-soft)}
+.iris2 .idev .top{display:flex;align-items:center;gap:12px;min-width:0}
+.iris2 .idev .dic{width:44px;height:44px;border-radius:13px;flex:none}
+.iris2 .idev .dic svg{width:22px;height:22px}
+.iris2 .idev b{font-size:14px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.iris2 .idev small{white-space:normal;line-height:1.45;margin-top:2px}
+.iris2 .idev .sug{margin:0 0 0 6px;vertical-align:1px}
+.iris2 .idev .acts{display:flex;gap:8px;margin-top:auto}
+.iris2 .idev .acts .mini{flex:1;height:38px;white-space:nowrap;padding:0 10px}
+.iris2 .idev .acts .mini.quiet{flex:0 1 auto;border-color:transparent;color:var(--muted);padding:0 4px;height:28px;font-size:12px;margin-left:auto}
+.iris2 .idev .acts .mini.quiet:hover{color:var(--text)}
+.iris2 .idev.new{border-color:rgba(224,178,95,.55);background:linear-gradient(180deg,rgba(224,178,95,.07),var(--raised))}
+.iris2 .idev.stranger{border-color:rgba(224,106,95,.55)}
+.iris2 .idev input{min-height:36px}
+.iris2 .inew{background:transparent;border-color:rgba(224,178,95,.45);display:flex;flex-direction:column;gap:14px}
+.iris2 .inewhead{align-items:flex-start;gap:12px}
+.iris2 #irisAllMine{flex:none}
+.iris2 .inewhead .note{margin:0}
+.iris2 .inewhead .ih{margin-bottom:4px}
+.iris2 .iaway summary{font-size:13px}
+.iris2 .iaway[open] summary{margin-bottom:12px}
+.iris2 .ispeed{background:transparent;padding:0}
+.iris2 .ispeed b{font-size:30px}
+.iris2 .ilive{background:transparent;padding:0}
+@media (max-width:700px){
+  .scrim:has(.iris2){padding:0}
+  .sheet.iris2{width:100%;height:100%;max-height:none;border-radius:0;border:none}
+  .iris2 .ihead{padding:12px 12px 0;gap:8px}
+  .iris2 .ititle{padding-bottom:6px}
+  .iris2 .x{margin:0 0 6px}
+  .itabs{order:3;width:100%;overflow-x:auto}
+  .itabs button{flex:1;justify-content:center;padding:0 8px;font-size:13px;white-space:nowrap}
+  .iris2 .ibody{padding:14px 12px 30px}
+  .iris2 .iglance{grid-template-columns:1fr 1fr;gap:10px}
+  .iris2 .iglance>*:last-child{grid-column:1/-1}
+  .iris2 .iglance b{font-size:24px}
+  .ihero{padding:16px;gap:14px} .ihero .hic{width:44px;height:44px} .ihero b{font-size:17px}
+  .iris2 .idevs{grid-template-columns:1fr}
+  .iris2 .inewhead{flex-wrap:wrap}
+  .iris2 #irisAllMine{white-space:nowrap}
+  /* the steps run down the screen on a phone */
+  .iris2 .imap{flex-direction:column;align-items:stretch;overflow:visible}
+  .iris2 .inode{width:auto;flex-direction:row;align-items:center;gap:12px;text-align:left}
+  .iris2 .inode .ic{width:44px;height:44px;border-radius:13px;flex:none}
+  .iris2 .inode b{min-width:70px}
+  .iris2 .iedge{flex-direction:row;align-items:center;gap:14px;padding:4px 0 4px 20px;min-width:0}
+  .iris2 .iedge .ln{width:4px;height:26px;flex:none}
+}
 /* Performance */
 .perfrow .ic{width:28px;height:28px;border-radius:8px;display:inline-grid;place-items:center;background:var(--raised);color:var(--accent);flex:none}
 .perfrow .t small{display:block;font-size:11px;color:var(--muted)}
@@ -886,25 +983,41 @@ body.on-windows .linux-only{display:none !important}
 </div>
 
 <div class="scrim hidden" id="irisScrim">
-  <div class="sheet wide iris" id="irisSheet" role="dialog" aria-modal="true" aria-labelledby="irisTitle">
-    <button class="x" type="button" id="irisClose" aria-label="Close"><span data-icon="close"></span></button>
-    <h2 id="irisTitle">Iris · your network</h2>
-    <p class="sub" id="irisWhen"></p>
-    <div class="iverdict" id="irisVerdict"></div>
-    <div class="iglance" id="irisGlance"></div>
-    <section id="irisNewSec" class="hidden"><div class="inewhead"><h3 class="ih" id="irisNewTitle">New on your network</h3><button type="button" class="mini" id="irisAllMine">They're all mine</button></div>
-      <p class="note" style="margin:0 0 8px">Iris hasn't seen these before. If they're yours, say so and Iris stops asking.</p>
-      <div class="idevs" id="irisNew"></div></section>
-    <section><h3 class="ih" id="irisDevTitle">Devices on your network</h3><div class="idevs" id="irisDevs"></div>
-      <details class="iaway hidden" id="irisAwayBox"><summary id="irisAwaySum"></summary><div class="idevs" id="irisAway"></div></details>
-      <p class="note">You get a phone alert when a device Iris hasn't seen before joins. Give your own devices a name so they're easy to spot; a phone that changes its hidden address is still recognised by its name.</p></section>
-    <details class="imore" id="irisMore"><summary>Network details: delay, speed tests and what's using it</summary>
-      <div class="imap" id="irisMap"></div>
-      <section><h3 class="ih">Right now</h3><div class="ilive"><div class="ibw" id="irisBw">…</div><svg class="ispark" id="irisSpark" viewBox="0 0 300 40" preserveAspectRatio="none"></svg>
-        <button type="button" class="mini linux-only" id="irisAppsBtn">Which apps?</button></div><div class="iapps hidden" id="irisApps"></div></section>
-      <section><h3 class="ih">Delay, last 24 hours</h3><div id="irisChart"></div></section>
-      <section><h3 class="ih">Speed</h3><div id="irisSpeed"></div></section>
-    </details>
+  <div class="sheet iris2" id="irisSheet" role="dialog" aria-modal="true" aria-labelledby="irisTitle">
+    <header class="ihead">
+      <div class="ititle"><span class="ilogo" data-icon="iris"></span><div><h2 id="irisTitle">Iris</h2><p class="sub" id="irisWhen">Your home network</p></div></div>
+      <div class="itabs" role="tablist" aria-label="Iris">
+        <button type="button" role="tab" id="itab-overview" data-itab="overview" aria-selected="true" aria-controls="ipane-overview">Overview</button>
+        <button type="button" role="tab" id="itab-devices" data-itab="devices" aria-selected="false" aria-controls="ipane-devices" tabindex="-1">Devices<span class="ibadge hidden" id="irisNewBadge"></span></button>
+        <button type="button" role="tab" id="itab-history" data-itab="history" aria-selected="false" aria-controls="ipane-history" tabindex="-1">Speed &amp; history</button>
+      </div>
+      <button class="x" type="button" id="irisClose" aria-label="Close"><span data-icon="close"></span></button>
+    </header>
+    <div class="ibody" id="irisBody">
+      <section class="ipane" id="ipane-overview" role="tabpanel" aria-labelledby="itab-overview">
+        <div class="ihero" id="irisVerdict"></div>
+        <button type="button" class="iattn hidden" id="irisAttn"></button>
+        <div class="iglance" id="irisGlance"></div>
+        <div class="icard"><h3 class="ih">Your connection, step by step</h3><div class="imap" id="irisMap"></div>
+          <p class="note" style="margin:10px 0 0">Iris checks each step every 5 minutes. If something's slow, the step that's at fault turns amber or red, and the box above says what to do.</p></div>
+      </section>
+      <section class="ipane hidden" id="ipane-devices" role="tabpanel" aria-labelledby="itab-devices">
+        <div id="irisNewSec" class="hidden icard inew">
+          <div class="inewhead"><div><h3 class="ih" id="irisNewTitle">New on your network</h3><p class="note">Iris hasn't seen these before. If they're yours, say so and Iris stops asking.</p></div>
+            <button type="button" class="mini go" id="irisAllMine">They're all mine</button></div>
+          <div class="idevs" id="irisNew"></div></div>
+        <div><h3 class="ih" id="irisDevTitle">Devices on your network</h3><div class="idevs" id="irisDevs"></div></div>
+        <details class="iaway hidden" id="irisAwayBox"><summary id="irisAwaySum"></summary><div class="idevs" id="irisAway"></div></details>
+        <p class="note">You get a phone alert when a device Iris hasn't seen before joins. Give your own devices a name so they're easy to spot: a phone that changes its hidden address is still recognised by its name.</p>
+      </section>
+      <section class="ipane hidden" id="ipane-history" role="tabpanel" aria-labelledby="itab-history">
+        <div class="icard"><h3 class="ih">Speed</h3><div id="irisSpeed"></div></div>
+        <div class="icard"><h3 class="ih">Right now</h3><div class="ilive"><div class="ibw" id="irisBw">…</div><svg class="ispark" id="irisSpark" viewBox="0 0 300 40" preserveAspectRatio="none"></svg>
+          <button type="button" class="mini linux-only" id="irisAppsBtn">Which apps?</button></div><div class="iapps hidden" id="irisApps"></div></div>
+        <div class="icard"><h3 class="ih">Delay, last 24 hours</h3><div id="irisChart"></div>
+          <p class="note" style="margin:8px 0 0">How long each step takes to answer. Spikes are moments it was slow; red bars are when packets got lost.</p></div>
+      </section>
+    </div>
   </div>
 </div>
 <div class="scrim hidden" id="perfScrim">
@@ -1050,6 +1163,9 @@ const ICONS = {
   argus: P('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M12 2v2M5 4.5l1.2 1.6M19 4.5l-1.2 1.6"/>'),
   hourglass: P('<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/>'),
   iris: P('<path d="M3 18a9 9 0 0 1 18 0"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M11 18a1 1 0 0 1 2 0"/>'),
+  ok: P('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16.5 9"/>'),
+  alert: P('<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>'),
+  next: P('<path d="M9 6l6 6-6 6"/>'),
   monitor: P('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'),
   router: P('<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M11 16.5h.01M8 13l-2-6M16 13l2-6M12 9a4 4 0 0 1 4-4M12 9a4 4 0 0 0-4-4"/>'),
   building: P('<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M11 21v-3h2v3"/>'),
@@ -1105,6 +1221,7 @@ const icon = (n) => ICONS[n] || '';
 document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); el.style.display = 'inline-flex'; });
 
 const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = {
   get(k, d=null){ try { const v = localStorage.getItem('olympus.'+k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -2567,9 +2684,9 @@ function paintIris(){
     return `<div class="iedge ${lv}" title="Delay${s && s.jitter != null ? ', jitter (how much it jumps about)' : ''} and lost packets"><span class="ln"></span><small>${!s ? '—' : s.loss >= 100 ? 'no answer' : `${s.ms != null ? s.ms + ' ms' : ''}${s.jitter != null && s.jitter >= 1 ? ' ±' + s.jitter : ''}${s.loss ? ' · ' + s.loss + '% lost' : ''}`}</small></div>`; };
   $('#irisMap').innerHTML = node('monitor', 'This PC', pcSub) + edge('router') + node('router', 'Router', n.gateway || '')
     + edge('provider') + node('building', 'Provider', n.providerHop || '') + edge('internet') + node('globe', 'Internet', n.dns != null ? `lookups ${n.dns} ms` : '');
-  $('#irisVerdict').className = 'iverdict ' + (v.level || '');
-  $('#irisVerdict').innerHTML = `<b>${esc(v.title || '')}</b><small>${esc(v.detail || '')}</small>`;
-  $('#irisWhen').textContent = n.at ? 'Checked ' + new Date(n.at * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' · every 5 minutes' : '';
+  $('#irisVerdict').className = 'ihero ' + (v.level || 'unknown');
+  $('#irisVerdict').innerHTML = `<span class="hic">${icon(v.level === 'good' ? 'ok' : v.level === 'unknown' || !v.level ? 'iris' : 'alert')}</span><div><b>${esc(v.title || '')}</b><small>${esc(v.detail || '')}</small></div>`;
+  $('#irisWhen').textContent = n.at ? 'Your home network · checked ' + new Date(n.at * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : 'Your home network';
   $('#irisChart').innerHTML = irisChart(d.history || []);
   // speed
   const sp = (d.speed || []).filter(s => s.down != null), last = sp[sp.length - 1];
@@ -2584,9 +2701,12 @@ function paintIris(){
     clearInterval(irisPoll); irisPoll = setInterval(async () => { await loadIris(); paintIris(); if (!irisData.speedRunning) clearInterval(irisPoll); }, 3000); };
   // at a glance: speed, devices, this PC's connection
   const nNew = (d.devices || []).filter(x => x.new).length;
-  $('#irisGlance').innerHTML = `<div><small>Internet speed</small><b>${last ? Math.round(last.down) : '—'}<i> ↓</i> ${last && last.up != null ? Math.round(last.up) : '—'}<i> ↑ Mb/s</i></b><small>${last ? 'tested ' + esc(when(last.at)) : 'not tested yet'}</small></div>
-    <div><small>Devices connected</small><b>${(d.devices || []).length}</b><small class="${nNew ? 'warn' : ''}">${nNew ? plural(nNew, 'new one') + ' to check' : 'all known'}</small></div>
+  $('#irisGlance').innerHTML = `<button type="button" data-goto="history"><small>Internet speed</small><b>${last ? Math.round(last.down) : '—'}<i> Mb/s down</i></b><small>${last ? `${last.up != null ? Math.round(last.up) + ' Mb/s up · ' : ''}tested ${esc(when(last.at))}` : 'not tested yet'}</small></button>
+    <button type="button" data-goto="devices"><small>Devices connected</small><b>${(d.devices || []).length}</b><small class="${nNew ? 'warn' : ''}">${nNew ? plural(nNew, 'new one') + ' to check' : 'all known'}</small></button>
     <div><small>This PC</small><b>${esc(!n.link ? '—' : wifi ? 'Wi-Fi' : 'Cable')}</b><small>${esc(pcSub.replace(/^(Wi-Fi|Cable)( · )?/, '') || ' ')}</small></div>`;
+  $('#irisAttn').classList.toggle('hidden', !nNew);
+  $('#irisAttn').innerHTML = `<span class="hic">${icon('alert')}</span><span><b>${nNew === 1 ? 'A new device joined your network' : `${nNew} new devices joined your network`}</b><small>Have a look and tell Iris which are yours.</small></span><em>Review ${icon('next')}</em>`;
+  $('#irisNewBadge').textContent = nNew; $('#irisNewBadge').classList.toggle('hidden', !nNew);
   paintDevices();
 }
 const IRIS_KIND = { router: ['router', 'Router'], phone: ['dphone', 'Phone'], tablet: ['dtablet', 'Tablet'], laptop: ['dlaptop', 'Laptop'], computer: ['monitor', 'Computer'],
@@ -2603,30 +2723,30 @@ function paintDevices(){
   const kindLabel = (x) => mobile(x) ? 'Phone or laptop' : (IRIS_KIND[kindOf(x)] || IRIS_KIND.unknown)[1];
   const nameOf = (x) => x.label || (x.ip === n.me ? 'This PC' : '') || x.guess || x.name || kindLabel(x);
   const row = (x, acts) => `<div class="idev ${x.new ? 'new' : ''} ${x.stranger ? 'stranger' : ''}" data-key="${esc(x.key || x.mac)}" title="${esc((x.how || []).length ? 'How Iris knows what it is: ' + x.how.join(', ') : '')}">
-      <span class="dic">${icon((IRIS_KIND[kindOf(x)] || IRIS_KIND.unknown)[0])}</span>
-      <span class="t"><b>${esc(nameOf(x))}</b>${!x.label && x.guess && x.kind !== 'router' && x.ip !== n.me ? '<i class="sug">guessed</i>' : ''}
-        <small>${x.stranger ? 'You said you don’t know this one · ' : ''}${nameOf(x) === kindLabel(x) ? '' : esc(kindLabel(x)) + (x.vendor && !x.vendor.startsWith('Private') ? '' : ' · ')}${x.vendor && !x.vendor.startsWith('Private') ? (nameOf(x) === kindLabel(x) ? '' : ' · ') + esc(x.vendor) + ' · ' : ''}${esc(x.ip)}</small></span>
+      <span class="top"><span class="dic">${icon((IRIS_KIND[kindOf(x)] || IRIS_KIND.unknown)[0])}</span>
+      <span class="t"><b>${esc(nameOf(x))}${!x.label && x.guess && x.kind !== 'router' && x.ip !== n.me ? '<i class="sug">guessed</i>' : ''}</b>
+        <small>${x.stranger ? 'You said you don’t know this one · ' : ''}${nameOf(x) === kindLabel(x) ? '' : esc(kindLabel(x)) + (x.vendor && !x.vendor.startsWith('Private') ? '' : ' · ')}${x.vendor && !x.vendor.startsWith('Private') ? (nameOf(x) === kindLabel(x) ? '' : ' · ') + esc(x.vendor) + ' · ' : ''}${esc(x.ip)}</small></span></span>
       <span class="acts">${acts}</span></div>`;
   // new ones: are they yours?
   const fresh = devs.filter(x => x.new);
   $('#irisNewSec').classList.toggle('hidden', !fresh.length);
   $('#irisAllMine').classList.toggle('hidden', fresh.length < 2);
   $('#irisNewTitle').textContent = fresh.length === 1 ? 'New on your network' : `${fresh.length} new on your network`;
-  $('#irisNew').innerHTML = fresh.map(x => row(x, `<button type="button" class="mini" data-act="mine">It’s mine</button><button type="button" class="mini" data-act="stranger">Don’t know it</button>`)).join('');
+  $('#irisNew').innerHTML = fresh.map(x => row(x, `<button type="button" class="mini go" data-act="mine">It’s mine</button><button type="button" class="mini" data-act="stranger" title="You don’t recognise it">Not mine</button>`)).join('');
   // the rest: named ones first
   const order = Object.keys(IRIS_KIND);
   const rest = devs.filter(x => !x.new).sort((a, b) => (b.stranger - a.stranger) || (!!b.label - !!a.label) || (order.indexOf(kindOf(a)) - order.indexOf(kindOf(b))) || nameOf(a).localeCompare(nameOf(b)));
   const counts = {}; devs.forEach(x => { const k = kindLabel(x); counts[k] = (counts[k] || 0) + 1; });
   const many = (k, c) => c === 1 ? (k === 'TV' ? k : k.toLowerCase()) : ({ 'Phone or laptop': 'phones or laptops', TV: 'TVs', 'Smart home': 'smart home devices', Network: 'network devices' }[k] || k.toLowerCase() + 's');
   $('#irisDevTitle').innerHTML = `Devices on your network · ${devs.length} <small>${esc(Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, c]) => `${c} ${many(k, c)}`).join(' · '))}</small>`;
-  $('#irisDevs').innerHTML = rest.map(x => row(x, x.stranger ? `<button type="button" class="mini" data-act="mine">It’s mine after all</button>` : `<button type="button" class="mini" data-act="name">${x.label ? 'Rename' : 'Name it'}</button>`)).join('')
+  $('#irisDevs').innerHTML = rest.map(x => row(x, x.stranger ? `<button type="button" class="mini" data-act="mine">It’s mine after all</button>` : `<button type="button" class="mini quiet" data-act="name">${icon('pencil')} ${x.label ? 'Rename' : 'Name it'}</button>`)).join('')
     || (fresh.length ? '' : '<div class="note">No devices found yet.</div>');
   // named devices that aren't connected right now
   const away = d.away || [];
   $('#irisAwayBox').classList.toggle('hidden', !away.length);
   $('#irisAwaySum').textContent = `Not connected right now · ${away.length}`;
-  $('#irisAway').innerHTML = away.map(a => `<div class="idev" data-key="${esc(a.key)}"><span class="dic">${icon((IRIS_KIND[a.kind] || IRIS_KIND.unknown)[0])}</span>
-      <span class="t"><b>${esc(a.label)}</b><small>Last seen ${esc(agoText(a.last))}</small></span><span class="acts"><button type="button" class="mini" data-act="forget">Forget</button></span></div>`).join('');
+  $('#irisAway').innerHTML = away.map(a => `<div class="idev" data-key="${esc(a.key)}"><span class="top"><span class="dic">${icon((IRIS_KIND[a.kind] || IRIS_KIND.unknown)[0])}</span>
+      <span class="t"><b>${esc(a.label)}</b><small>Last seen ${esc(agoText(a.last))}</small></span></span><span class="acts"><button type="button" class="mini quiet" data-act="forget">Forget</button></span></div>`).join('');
 }
 // what the buttons do
 async function irisAct(path, body, msg){
@@ -2641,7 +2761,7 @@ $('#irisSheet').addEventListener('click', (e) => {
   if (act === 'name') {                     // name it right there in the list
     const t = row.querySelector('.t'), cur = t.querySelector('b').textContent;
     t.innerHTML = `<input aria-label="Name for this device (for example: Living room TV)" maxlength="40" placeholder="For example: Living room TV" value="${esc(row.querySelector('.sug') ? '' : cur)}">`;
-    b.textContent = 'Save'; b.dataset.act = 'save';
+    b.textContent = 'Save'; b.dataset.act = 'save'; b.className = 'mini go';
     const inp = t.querySelector('input'); inp.focus(); inp.select();
     inp.onkeydown = (k) => { if (k.key === 'Enter') { k.preventDefault(); b.click(); } if (k.key === 'Escape') { k.preventDefault(); k.stopPropagation(); inp.blur(); paintDevices(); } };
     return;
@@ -2649,7 +2769,19 @@ $('#irisSheet').addEventListener('click', (e) => {
   if (act === 'save') { const v = row.querySelector('input').value.trim(); row.querySelector('input').blur(); return irisAct('/api/iris/name', { mac, name: v }, v ? `Named “${v}”` : ''); }
 });
 $('#irisAllMine').addEventListener('click', () => irisAct('/api/iris/mine', { macs: (irisData.devices || []).filter(x => x.new).map(x => x.key || x.mac) }, 'All marked as yours. Iris will only ask about devices that join from now on.'));
+function irisTab(name, focus){
+  $$('#irisSheet [role=tab]').forEach(t => { const on = t.dataset.itab === name; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; if (on && focus) t.focus(); });
+  $$('#irisSheet .ipane').forEach(p => p.classList.toggle('hidden', p.id !== 'ipane-' + name));
+  $('#irisBody').scrollTop = 0;
+}
+$('#irisSheet').addEventListener('click', (e) => { const t = e.target.closest('[data-itab],[data-goto]'); if (t) irisTab(t.dataset.itab || t.dataset.goto); });
+$('#irisAttn').addEventListener('click', () => irisTab('devices'));
+$('#irisSheet .itabs').addEventListener('keydown', (e) => {
+  const tabs = $$('#irisSheet [role=tab]'), i = tabs.indexOf(document.activeElement);
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); irisTab(tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length].dataset.itab, true); }
+});
 async function openIris(){
+  irisTab('overview');
   $('#irisScrim').classList.remove('hidden'); $('#irisClose').focus();
   if (!irisData) $('#irisVerdict').innerHTML = '<small>Checking…</small>';
   await loadIris(); paintIris();
