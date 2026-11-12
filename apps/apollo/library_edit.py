@@ -195,6 +195,10 @@ def edit(cred, ids, title=None, artist=None, album=None, year=None):
                         shutil.move(os.path.join(old, f), os.path.join(os.path.dirname(dst), f))
                         break
             tidy_folders(old, music)
+        try:
+            os.utime(dst if os.path.exists(dst) else src, None)   # a new time on it, so Apollo reads its new details
+        except OSError:
+            pass
         done.append(f"edited  {os.path.relpath(src, music)}  ->  {os.path.relpath(dst, music)}")
     # songs moved into an album you have take on its details (year, release), so Apollo shows one album, not two
     landed = {}
