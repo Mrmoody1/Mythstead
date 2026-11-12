@@ -5,6 +5,7 @@ Navidrome only reads your music, so this is done here, on the PC, then Navidrome
 Only Navidrome's admin account can do it (checked with their own sign-in). Every change is written to
 ~/.mythstead/music-edits.log.
 """
+import base64
 import hashlib
 import importlib.util
 import json
@@ -283,3 +284,111 @@ def lyrics(cred, sid):
         log([f"lyrics  {os.path.relpath(lrc, music)}"])
         rescan(cred)
     return {"lyrics": text}
+
+
+# ---------- an album's cover: pick one of the album's covers from the Cover Art Archive, or use your own picture ----------
+def cover_options(cred, album_id):
+    """Covers this album could have: every edition of it on MusicBrainz that has a picture."""
+    admin(cred)
+    al = sub(cred, "getAlbum", id=album_id).get("album") or {}
+    name, artist = al.get("name") or "", al.get("artist") or ""
+    if not name:
+        raise Refused("That album isn't there any more.", 404)
+    found, seen = [], set()
+    queries = [f'releasegroup:"{name}"' + (f' AND artist:"{artist}"' if artist and tidy.plain(artist) != "various artists" else "")]
+    if " / " in name:                                             # "America / Homecoming": a two-in-one; each half too
+        queries += [f'releasegroup:"{half.strip()}"' + (f' AND artist:"{artist}"' if artist else "") for half in name.split(" / ")[:2]]
+    for q in queries:
+        url = f"{tidy.MUSICBRAINZ}/release-group?" + urllib.parse.urlencode({"query": q.replace("\\", ""), "fmt": "json", "limit": "12"})
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=tidy.MB_UA), timeout=20) as r:
+                groups = json.load(r).get("release-groups") or []
+        except Exception as e:
+            if not found:
+                raise Refused(f"Couldn't reach the music database just now ({str(getattr(e, 'reason', '') or e)[:60]}). Try again in a minute.", 502)
+            break
+        time.sleep(1.1)
+        for g in groups:
+            if g["id"] in seen or (g.get("score") or 0) < 60:
+                continue
+            seen.add(g["id"])
+            found.append({"id": g["id"], "title": g.get("title", ""), "artist": tidy.credit(g.get("artist-credit")),
+                          "year": (g.get("first-release-date") or "")[:4], "type": g.get("primary-type") or "",
+                          "thumb": f"{tidy.COVER_ART}/release-group/{g['id']}/front-250"})
+    return {"album": name, "artist": artist, "options": found[:24]}
+
+
+IMAGE_TYPES = ((b"\xff\xd8\xff", ".jpg"), (b"\x89PNG\r\n\x1a\n", ".png"), (b"RIFF", ".webp"))
+
+
+def set_cover(cred, album_id, group=None, image=None):
+    """Give an album a new cover. Its songs get a folder of their own first if they share one with another album
+    (a cover belongs to a folder, so otherwise it would change that album's cover too)."""
+    admin(cred)
+    if group:
+        if not re.fullmatch(r"[0-9a-f-]{36}", str(group)):
+            raise Refused("That isn't a cover from the list.")
+        data = b""
+        for size in ("front-1200", "front-500", "front"):
+            try:
+                req = urllib.request.Request(f"{tidy.COVER_ART}/release-group/{group}/{size}", headers=tidy.UA)
+                with urllib.request.urlopen(req, timeout=40) as r:
+                    data = r.read(12_000_000)
+                break
+            except Exception:
+                continue
+        if len(data) < 1000:
+            raise Refused("Couldn't download that cover just now. Try another, or again in a minute.", 502)
+    else:
+        try:
+            data = base64.b64decode(str(image or ""), validate=False)
+        except Exception:
+            raise Refused("That picture couldn't be read.")
+    ext = next((e for magic, e in IMAGE_TYPES if data.startswith(magic) and (e != ".webp" or data[8:12] == b"WEBP")), None)
+    if not ext or len(data) > 10_000_000:
+        raise Refused("Use a JPEG, PNG or WebP picture under 10 MB.")
+    music = music_dir()
+    al = sub(cred, "getAlbum", id=album_id).get("album") or {}
+    songs = al.get("song") or []
+    if not songs:
+        raise Refused("That album has no songs.", 404)
+    files = [locate(s, music) for s in songs]
+    folders = {os.path.dirname(f) for f in files}
+    mine = set(files)
+    shared = len(folders) > 1 or any(p not in mine for p in tidy.songs_in(next(iter(folders))))
+    home = next(iter(folders))
+    done = []
+    if shared:
+        base = os.path.join(music, tidy.safe(al.get("artist") or "Unknown"), tidy.safe(al.get("name") or "Album"))
+        home, n = base, 2
+        while os.path.isdir(home) and any(p not in mine for p in tidy.songs_in(home)):
+            home = f"{base} ({al.get('year') or n})" if n == 2 else f"{base} {n}"
+            n += 1
+        os.makedirs(home, exist_ok=True)
+        for f in files:
+            dst = os.path.join(home, os.path.basename(f))
+            if os.path.realpath(dst) == os.path.realpath(f):
+                continue
+            if os.path.exists(dst):
+                raise Refused(f"There's already a song at {os.path.relpath(dst, music)}. Nothing else was changed.", 409)
+            shutil.move(f, dst)
+            lrc = os.path.splitext(f)[0] + ".lrc"
+            if os.path.exists(lrc) and not os.path.exists(os.path.splitext(dst)[0] + ".lrc"):
+                shutil.move(lrc, os.path.splitext(dst)[0] + ".lrc")
+            done.append(f"moved   {os.path.relpath(f, music)}  ->  {os.path.relpath(dst, music)}  (its own folder, for its cover)")
+            tidy_folders(os.path.dirname(f), music)
+    # the old cover goes (kept aside as cover.old, in case), the new one comes in
+    for f in os.listdir(home):
+        if tidy.COVERS.match(f):
+            os.replace(os.path.join(home, f), os.path.join(home, os.path.splitext(f)[0] + ".old" + os.path.splitext(f)[1]))
+    with open(os.path.join(home, "cover" + ext), "wb") as out:
+        out.write(data)
+    for f in tidy.songs_in(home):
+        try:
+            os.utime(f, None)                                     # so Apollo looks at the album again
+        except OSError:
+            pass
+    done.append(f"cover   {os.path.relpath(home, music)}  ({'from the Cover Art Archive' if group else 'your own picture'})")
+    log(done)
+    rescan(cred)
+    return {"ok": True, "folder": os.path.relpath(home, music)}
