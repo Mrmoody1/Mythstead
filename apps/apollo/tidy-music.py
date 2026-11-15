@@ -469,9 +469,15 @@ def identify_online(items, ask=None, now=None, tracks=None):
             tried = json.load(f)
     except (OSError, ValueError):
         tried = {}
+    # what each song name found is kept for a week, so a song asked about before still counts with the others
+    tried = {k: v for k, v in tried.items() if isinstance(v, dict) and now - v.get("at", 0) < 7 * 86400}
     cands, asked = {}, 0
     for rel, title, secs in items:
-        if now - tried.get(rel, 0) < 86400 or asked >= 30:        # each song at most once a day; 30 a run (MusicBrainz asks for 1 a second)
+        key = plain(_long_words(title))
+        if key in tried:
+            cands[rel] = tried[key]["m"]
+            continue
+        if asked >= 30:                                           # 30 a run: MusicBrainz asks for one a second
             continue
         try:
             recs = ask(title)
@@ -479,10 +485,10 @@ def identify_online(items, ask=None, now=None, tracks=None):
             note(f"online naming: couldn't look up '{title}' ({str(e)[:80]})")
             continue
         asked += 1
-        tried[rel] = now
         if ask is _mb_recordings:
             time.sleep(1.1)
         cands[rel] = _matches(recs, title, secs)
+        tried[key] = {"at": now, "m": cands[rel]}
         arts = sorted({m["artist"] for m in cands[rel]})
         note(f"online naming: '{title}': {len(recs)} results, {len(cands[rel])} the same song" + (f" by {', '.join(arts[:6])}" if arts else "")
              + (f"; nearest names: {', '.join(sorted({r.get('title', '') for r in recs[:3]}))}" if not cands[rel] and recs else ""))
@@ -503,13 +509,13 @@ def identify_online(items, ask=None, now=None, tracks=None):
                 time.sleep(1.1)
             extra = _matches(recs, title, secs)
             if extra:
-                cands[rel] += extra
+                cands[rel] = cands[rel] + extra
+                tried[plain(_long_words(title))] = {"at": now, "m": cands[rel]}
                 break
     try:
         os.makedirs(os.path.dirname(IDENTIFY_TRIED), exist_ok=True)
-        keep = {k: v for k, v in tried.items() if now - v < 7 * 86400}
         with open(IDENTIFY_TRIED + ".tmp", "w") as f:
-            json.dump(keep, f)
+            json.dump(tried, f)
         os.replace(IDENTIFY_TRIED + ".tmp", IDENTIFY_TRIED)
     except OSError:
         pass
@@ -663,23 +669,27 @@ def write_tags(path, m, workdir):
     if m.get("track"): meta["track"] = str(m["track"])
     if m.get("disc"): meta["disc"] = f'{m["disc"]}/{m["discs"]}' if m.get("discs") else str(m["disc"])
     if m.get("year"): meta["date"] = str(m["year"])
-    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", path, "-map", "0", "-c", "copy", "-map_metadata", "0"]
+    tail = []
     for k, v in meta.items():
-        cmd += ["-metadata", f"{k}={v}"]
+        tail += ["-metadata", f"{k}={v}"]
     if ext == ".mp3":
-        cmd += ["-id3v2_version", "3"]
-    try:
-        r = subprocess.run(cmd + [tmp], capture_output=True, text=True, timeout=300)
-        if r.returncode != 0 or not os.path.getsize(tmp):
-            raise RuntimeError(r.stderr[-200:])
-        st = os.stat(path)
-        os.replace(tmp, path)
-        os.utime(path, (st.st_atime, st.st_mtime))
-        return True
-    except Exception:
-        try: os.remove(tmp)
-        except OSError: pass
-        return False
+        tail += ["-id3v2_version", "3"]
+    # everything in the file first; if that won't go (odd extra streams some download sites add), just the sound and its cover
+    for maps in (["-map", "0"], ["-map", "0:a:0", "-map", "0:v:0?"], ["-map", "0:a:0"]):
+        cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", path] + maps + ["-c", "copy", "-map_metadata", "0"] + tail
+        try:
+            r = subprocess.run(cmd + [tmp], capture_output=True, text=True, timeout=300)
+            if r.returncode != 0 or not os.path.getsize(tmp):
+                raise RuntimeError((r.stderr or "").strip()[-160:])
+            st = os.stat(path)
+            os.replace(tmp, path)
+            os.utime(path, (st.st_atime, st.st_mtime))
+            return True
+        except Exception as e:
+            note(f"{os.path.basename(path)}: couldn't write its details ({' '.join(maps)}): {str(e)[:160]}")
+            try: os.remove(tmp)
+            except OSError: pass
+    return False
 
 
 # The details that make songs one album in Apollo (Navidrome tells albums apart by these, so they must match)
