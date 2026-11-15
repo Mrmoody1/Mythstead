@@ -87,6 +87,8 @@ header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-be
 .dropres form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 4px}
 .dropres form input{flex:1 1 160px;min-width:0;font:inherit;font-size:13px;padding:7px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
 .dropres form button{margin:0;padding:7px 12px;border-radius:9px;background:var(--accent);color:var(--bg);text-decoration:none;font-weight:600}
+.dropres .batch{margin:8px 0 2px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--raised)}
+.dropres .batch p{margin:0 0 2px;color:var(--text)} .dropres .batch small{color:var(--muted)}
 /* extras: a slim rail on the left (desktop), a row of pills under the tiles (phone) */
 #app{padding-left:88px}
 #app.noextras{padding-left:0}
@@ -2925,6 +2927,33 @@ function paintChips(){
       try { const r = await (await post('/api/inbox/remove', { path: b.dataset.rm })).json(); if (r.ok) { b.closest('.wait').remove(); recount(); toast('Removed from the inbox. The copy on your computer is untouched.'); return; } } catch {}
       b.disabled = false; toast("Couldn't remove it just now.");
     });
+    // Several songs that came with no artist (a download site's files, say): name them all in one go
+    const noArtist = [...res.querySelectorAll('[data-name][data-kind="song"]')].filter(b => b.dataset.title && /who it.s by/i.test(b.closest('.wait').textContent));
+    if (noArtist.length >= 2) {
+      const box = document.createElement('form'); box.className = 'batch';
+      box.innerHTML = `<div style="flex:1 1 100%"><p><b>${noArtist.length} songs need an artist.</b> If they're all by the same one, say it once:</p>
+          <small>Their song names are already filled in. Or let Lyra look them up: turn on <b>Online song naming</b> in Settings › Music.</small></div>
+        <input name="artist" placeholder="Who they're by (e.g. Fleetwood Mac)" required><input name="album" placeholder="Album, if they're from one (optional)"><button type="submit">File all ${noArtist.length}</button>`;
+      noArtist[0].closest('.wait').before(box);
+      box.onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = box.querySelector('button'), artist = box.artist.value.trim(), album = box.album.value.trim();
+        btn.disabled = true; let done = 0, notDone = 0;
+        for (const b of noArtist) {
+          const row = b.closest('.wait'); if (!row || !row.isConnected) continue;
+          btn.textContent = `Filing ${done + notDone + 1} of ${noArtist.length}…`;
+          let lines = [], gone = false;
+          try { const j = await (await post('/api/inbox/name', { path: b.dataset.name, artist, title: b.dataset.title, album })).json(); lines = j.lines || []; gone = /isn.t in the inbox any more/i.test(j.error || ''); } catch {}
+          const filed = lines.find(l => l.startsWith('✓ Filed ')) || lines.find(l => l.startsWith('= Already have '));
+          // once one is named, Lyra files the songs it came with too, so a song can already be gone: that's done, not failed
+          if (filed || gone) { row.outerHTML = `<div class="ok">✓ ${filed ? esc(nice(filed.replace(/^(✓ Filed |= Already have )/, ''))) : esc(b.dataset.title) + ' · filed with the others'}</div>`; done++; } else notDone++;
+        }
+        recount();
+        try { await navApi('startScan'); } catch {}
+        if (!notDone) box.remove(); else { btn.disabled = false; btn.textContent = 'Try the rest again'; }
+        toast(done ? `Filed ${done} song${done === 1 ? '' : 's'}. In Apollo in a minute or two.` + (notDone ? ` ${notDone} still waiting.` : '') : "Couldn't file them just now.");
+      };
+    }
     res.querySelectorAll('[data-name]').forEach(b => b.onclick = () => {
       const rel = b.dataset.name, row = b.closest('.wait'), film = b.dataset.kind === 'film';
       const f = document.createElement('form');

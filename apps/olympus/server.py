@@ -669,6 +669,7 @@ LYRA_SETTINGS = os.path.expanduser("~/.mythstead/lyra.json")      # the same fil
 LYRA_EXTRAS = [
     ("lyrics", "Online lyrics", "Looks up lyrics in LRCLIB, a free lyrics library, for songs that have none saved"),
     ("covers", "Online album covers", "Finds covers for albums with none, from MusicBrainz and the Cover Art Archive"),
+    ("identify", "Online song naming", "Songs with no details (from download sites, say): looks their names up on MusicBrainz together and files them by artist and album. Only the song names are sent"),
 ]
 
 
@@ -2907,6 +2908,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except ValueError:
                 body = {}
             rel, artist, title = str(body.get("path", "")), str(body.get("artist", "")).strip(), str(body.get("title", "")).strip()
+            album = str(body.get("album", "")).strip()
             src = os.path.realpath(os.path.join(INBOX, rel))
             if os.path.splitext(rel)[1].lower() in VIDEO_TYPES:
                 # a film it couldn't name: you give the name and year, it's renamed to 'Name (Year).mkv' and filed
@@ -2927,7 +2929,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             env = {**os.environ, "NTFY_URL": NTFY_URL, "NTFY_TOPIC": NTFY_TOPIC, "NTFY_TOKEN": NTFY_TOKEN}
             try:
                 out = subprocess.run(["python3", TIDY_SCRIPTS[1], "--media", MEDIA, "--quiet", "--name", rel,
-                                      "--artist", artist[:200], "--title", title[:200]],
+                                      "--artist", artist[:200], "--title", title[:200]] + (["--album", album[:200]] if album else []),
                                      capture_output=True, text=True, timeout=300, env=env)
                 lines = [l for l in (out.stdout + out.stderr).splitlines() if l.strip()]
             except Exception as e:

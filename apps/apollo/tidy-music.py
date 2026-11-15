@@ -20,6 +20,7 @@ turn them on (Olympus › Settings › Music, or --online).
     mythstead music [--media /srv/media] [--music /srv/media/music] [--dry-run] [--quiet]
     mythstead music --fix "/srv/media/music/Artist/Album/03 Song.mp3"   (file a song again after fixing its details)
     mythstead music --online lyrics on|off      mythstead music --online covers on|off
+    mythstead music --online identify on|off    (look up songs with no details by name, on MusicBrainz)
 """
 import argparse, fcntl, json, os, re, shutil, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 
@@ -127,7 +128,8 @@ def notify(message):
 # so they stay off until someone switches them on.
 SETTINGS = os.path.expanduser("~/.mythstead/lyra.json")
 ONLINE = {"lyrics": "Online lyrics (from LRCLIB, a free lyrics library)",
-          "covers": "Online album covers (from MusicBrainz and the Cover Art Archive)"}
+          "covers": "Online album covers (from MusicBrainz and the Cover Art Archive)",
+          "identify": "Online song naming (songs with no details are looked up on MusicBrainz by name)"}
 COVER_ART = os.environ.get("COVER_ART_URL", "https://coverartarchive.org")
 LRCLIB = os.environ.get("LRCLIB_URL", "https://lrclib.net")
 MUSICBRAINZ = os.environ.get("MUSICBRAINZ_URL", "https://musicbrainz.org/ws/2")
@@ -174,6 +176,9 @@ def credit(ac):
 #   3. the songs it came with: an untagged song in a folder of tagged ones belongs to their album
 #   4. its file name: 'Artist - Song.mp3' is filed as a single by that artist
 # Anything still unclear waits in the inbox, with Olympus's "Say what it is" filled in with Lyra's best guess.
+# Optional, off unless switched on (online identify): songs still missing an artist are looked up on MusicBrainz by
+# their names, all together. A match is only used when at least two songs from the inbox agree on the same artist,
+# so one ambiguous title ("Big Love") is never guessed on its own; it waits, with the likely artist filled in.
 SITE = re.compile(r"(?i)\b[a-z0-9]+\.(com|org|net|cc|io|me|to|ru|info|biz|co|tv|fm|xyz|app|site|online|top|club)\b")
 NOISE = re.compile(r"(?i)\b(official( music)?( video| audio| lyric video| visualizer)?|lyrics?( video)?|audio|video|hd|hq|4k|"
                    r"full song|mp3|\d{3}\s?kbps|download|free|youtube|ytmp3|y2mate|"
@@ -396,13 +401,183 @@ def as_found(song):
             "year": None, "disc": None, "discs": None, "track": song.get("track"), "release_id": None}
 
 
+SMALL_WORDS = {"a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "into", "nor", "of", "on", "or", "the", "to", "with", "vs"}
+
+
+def nice_title(text):
+    """'welcome to the room sara' -> 'Welcome to the Room Sara' (only for names that are all small letters)."""
+    if not text or text != text.lower():
+        return text
+    words = text.split()
+    roman = re.compile(r"(?i)^(ii|iii|iv|vi|vii|viii|ix|xi|xii)$")
+    return " ".join(w.upper() if roman.match(w) else w if (0 < i < len(words) - 1 and w in SMALL_WORDS) else w[:1].upper() + w[1:]
+                    for i, w in enumerate(words))
+
+
+IDENTIFY_TRIED = os.path.expanduser("~/.mythstead/identify-tried.json")
+
+
+def _mb_recordings(title, artist_id=None):
+    words = re.sub(r"[^\w\s']", " ", _long_words(title)).lower().split()   # lower case: in capitals, and/or/not would be search operators
+    q = "recording:(" + " ".join(words) + ")"                     # every word, not the exact phrase: "isnt" still finds "Isn't"
+    if artist_id:
+        q += f" AND arid:{artist_id}"                             # only that artist's songs
+    url = f"{MUSICBRAINZ}/recording?" + urllib.parse.urlencode({"query": q, "fmt": "json", "limit": "40"})
+    with urllib.request.urlopen(urllib.request.Request(url, headers=MB_UA), timeout=20) as r:
+        return json.load(r).get("recordings") or []
+
+
+def _long_words(text):
+    """'you and i pt ii' -> 'you and i part ii' (short forms download sites use)."""
+    return re.sub(r"(?i)\bpt\b\.?", "part", re.sub(r"(?i)\bvol\b\.?", "volume", text))
+
+
+def _same_title(a, b):
+    import difflib
+    a, b = plain(_long_words(a)), plain(_long_words(b))
+    return bool(a) and (a == b or difflib.SequenceMatcher(None, a, b).ratio() >= 0.88)
+
+
+def identify_online(items, ask=None, now=None):
+    """Look up songs that have a name but no artist on MusicBrainz, all together.
+    items: [(rel, title, secs or None)]. Returns ({rel: details}, {rel: likely artist}) for the ones it could place.
+    Only songs whose artist is shared by at least two of them are filed; the rest get the likely artist as a suggestion."""
+    ask = ask or _mb_recordings
+    now = now or time.time()
+    try:
+        with open(IDENTIFY_TRIED) as f:
+            tried = json.load(f)
+    except (OSError, ValueError):
+        tried = {}
+    cands, asked = {}, 0
+    for rel, title, secs in items:
+        if now - tried.get(rel, 0) < 86400 or asked >= 30:        # each song at most once a day; 30 a run (MusicBrainz asks for 1 a second)
+            continue
+        try:
+            recs = ask(title)
+        except Exception:
+            continue
+        asked += 1
+        tried[rel] = now
+        if ask is _mb_recordings:
+            time.sleep(1.1)
+        cands[rel] = _matches(recs, title, secs)
+    # a second look, for the songs whose names are common ("Big Love"): only among the artist the others agree on
+    cover = _cover(cands)
+    top = [aid for aid, n in sorted(cover.items(), key=lambda kv: -kv[1]) if n >= 2][:2]
+    for rel, title, secs in items:
+        if rel not in cands or not top or any(m["artist_id"] in top for m in cands[rel]) or asked >= 45:
+            continue
+        for aid in top:
+            try:
+                recs = ask(title, aid)
+            except Exception:
+                continue
+            asked += 1
+            if ask is _mb_recordings:
+                time.sleep(1.1)
+            extra = _matches(recs, title, secs)
+            if extra:
+                cands[rel] += extra
+                break
+    try:
+        os.makedirs(os.path.dirname(IDENTIFY_TRIED), exist_ok=True)
+        keep = {k: v for k, v in tried.items() if now - v < 7 * 86400}
+        with open(IDENTIFY_TRIED + ".tmp", "w") as f:
+            json.dump(keep, f)
+        os.replace(IDENTIFY_TRIED + ".tmp", IDENTIFY_TRIED)
+    except OSError:
+        pass
+    cover = _cover(cands)
+    return _choose(cands, cover)
+
+
+def _matches(recs, title, secs):
+    """The search results that really are this song: the same name, an artist, and about the same length."""
+    mine = []
+    for r in recs:
+        if (r.get("score") or 0) < 70 or not _same_title(r.get("title", ""), title):
+            continue
+        ac = r.get("artist-credit") or []
+        aid = ((ac[0].get("artist") or {}).get("id")) if ac else None
+        if not aid:
+            continue
+        if secs and r.get("length") and abs(r["length"] / 1000 - secs) > 25:   # a very different length: another song
+            continue
+        mine.append({"artist_id": aid, "artist": credit(ac), "title": r.get("title") or title, "releases": r.get("releases") or [],
+                     "score": r.get("score") or 0})
+    return mine
+
+
+def _cover(cands):
+    """How many of the songs each artist has a match for."""
+    cover = {}
+    for mine in cands.values():
+        for aid in {m["artist_id"] for m in mine}:
+            cover[aid] = cover.get(aid, 0) + 1
+    return cover
+
+
+def _choose(cands, cover):
+    chosen, likely = {}, {}
+    for rel, mine in cands.items():
+        if not mine:
+            continue
+        best = max(mine, key=lambda m: (cover[m["artist_id"]], m["score"]))
+        if cover[best["artist_id"]] >= 2:
+            chosen[rel] = [m for m in mine if m["artist_id"] == best["artist_id"]]
+        else:
+            likely[rel] = best["artist"]
+    # the album most of them are on, by that artist (a studio album first, the earliest release)
+    found = {}
+    by_artist = {}
+    for rel, mine in chosen.items():
+        by_artist.setdefault(mine[0]["artist_id"], []).append(rel)
+    for aid, rels in by_artist.items():
+        groups = {}
+        for rel in rels:
+            for m in chosen[rel]:
+                for rl in m["releases"]:
+                    rg = rl.get("release-group") or {}
+                    if rl.get("status", "Official") != "Official":
+                        continue
+                    key = rg.get("id") or rl.get("title")
+                    g = groups.setdefault(key, {"title": rg.get("title") or rl.get("title"), "rels": set(), "album": rg.get("primary-type") == "Album",
+                                                "plain": not rg.get("secondary-types"), "date": "9999"})
+                    g["rels"].add(rel)
+                    if rl.get("date"):
+                        g["date"] = min(g["date"], rl["date"])
+        order = sorted(groups.items(), key=lambda kv: (-len(kv[1]["rels"]), not (kv[1]["album"] and kv[1]["plain"]), kv[1]["date"]))
+        for rel in rels:
+            m = max(chosen[rel], key=lambda m: m["score"])
+            album, year, track, disc = None, None, None, None
+            for key, g in order:
+                if rel in g["rels"] and len(g["rels"]) >= 2:
+                    album, year = g["title"], number((g["date"] or "")[:4]) if g["date"] != "9999" else None
+                    for mm in chosen[rel]:
+                        for rl in mm["releases"]:
+                            if ((rl.get("release-group") or {}).get("id") or rl.get("title")) == key:
+                                med = (rl.get("media") or [{}])[0]
+                                tr = (med.get("track") or [{}])[0]
+                                track, disc = number(tr.get("number")), number(med.get("position"))
+                                break
+                        if track:
+                            break
+                    break
+            d = single(m["artist"], m["title"])
+            if album:
+                d.update({"album": album, "year": year, "track": track, "disc": disc if (disc or 1) > 1 else None})
+            found[rel] = d
+    return found, likely
+
+
 def work_out(path, lib, sibling=None):
     """Lyra's offline guess for a song that came with no artist and album.
     Returns (match or None, why not, suggestion for 'Say what it is' or None)."""
     t = tags(path)
     secs = duration(path)
     name_artist, name_title = guess_from_name(path)
-    title = (t.get("title") or "").strip() or name_title
+    title = (t.get("title") or "").strip() or nice_title(name_title)
     artist = (t.get("artist") or t.get("album_artist") or "").strip() or name_artist
     # 2. a song you already have (same name and length, or the same sound)
     have, how = (lib.by_name(artist, title, secs), "has the same name and length as") if title else (None, "")
@@ -426,7 +601,7 @@ def work_out(path, lib, sibling=None):
         note(f"{os.path.basename(path)}: {title} by {artist}, from its {'details' if t.get('artist') else 'name'}")
         return single(safe(artist), safe(title, title)), None, None
     if title and len(plain(title)) >= 2:
-        return None, NO_ARTIST, {"artist": artist or "", "title": title}
+        return None, NO_ARTIST, {"artist": artist or "", "title": nice_title(title)}
     return None, UNKNOWN, ({"artist": sibling[0], "title": ""} if sibling else None)
 
 
@@ -848,13 +1023,14 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="show what would happen, change nothing")
     ap.add_argument("--quiet", action="store_true", help="only print when something happens")
     ap.add_argument("--connect", action="store_true", help=argparse.SUPPRESS)      # older versions; nothing to connect now
-    ap.add_argument("--online", nargs="*", metavar="lyrics|covers on|off", help="turn the online extras on or off (no words: show them)")
+    ap.add_argument("--online", nargs="*", metavar="lyrics|covers|identify on|off", help="turn the online extras on or off (no words: show them)")
     ap.add_argument("--learn", action="store_true", help="measure every song in the library now (Lyra normally does a little each run)")
     ap.add_argument("--covers", action="store_true", help="find covers for albums in the library that have none")
     ap.add_argument("--lyrics", action="store_true", help="find lyrics for songs in the library that have none")
     ap.add_argument("--name", metavar="SONG", help="a song in the inbox you've said what it is (with --artist and --title)")
     ap.add_argument("--artist", default="")
     ap.add_argument("--title", default="")
+    ap.add_argument("--album", default="", help="with --name: the album it's from (several songs named together)")
     ap.add_argument("--albums", action="store_true", help="make each album folder one album in Apollo (same album details)")
     ap.add_argument("--fix", nargs="+", metavar="SONG", help="file songs in the library again from their details (after fixing them)")
     a = ap.parse_args()
@@ -869,7 +1045,7 @@ def main():
             print("Change with:  mythstead music --online lyrics on   (or covers, and on or off)")
             return 0
         if len(a.online) != 2 or a.online[0] not in ONLINE or a.online[1] not in ("on", "off"):
-            print("Use:  mythstead music --online lyrics on   (lyrics or covers, then on or off)"); return 1
+            print("Use:  mythstead music --online lyrics on   (lyrics, covers or identify, then on or off)"); return 1
         set_online(a.online[0], a.online[1] == "on")
         print(f"✓ {ONLINE[a.online[0]]}: {a.online[1]}")
         return 0
@@ -927,6 +1103,8 @@ def main():
         have = lib.by_name(artist, title, duration(src))
         m = as_found(have) if have else single(lib.artist(artist) or artist, title)    # a copy of one you have, or a single
         lib.save()
+        if a.album.strip() and not have:                          # named together with others from the same album
+            m["album"], m["album_artist"] = a.album.strip()[:200], m["artist"]
         folder = os.path.dirname(src)
         if not have and folder != os.path.realpath(inbox):        # it came in a folder of one album's songs: it's on that album
             infos = {i[:2] for i in (identify(p, inbox) for p in songs_in(folder) if p != src) if i}
@@ -947,7 +1125,7 @@ def main():
         songs += [os.path.join(root, f) for f in files if os.path.splitext(f)[1].lower() in AUDIO]
 
     moved, left, albums, cover_moves, recognised, dupes, suggest = [], [], {}, {}, 0, [], {}
-    plan, pending, batch, by_folder = [], [], [], []
+    plan, pending, batch, by_folder, look_up = [], [], [], [], []
     lib = None
 
     def found(src, rel, m):
@@ -993,10 +1171,25 @@ def main():
         m, problem, guess = work_out(src, lib, sibling)
         if m:
             found(src, rel, m)
+        elif problem == NO_ARTIST and guess and online("identify"):
+            look_up.append((src, rel, guess))                     # try MusicBrainz with the others, below
         else:
             left.append(f"{rel}: {problem}")
             if guess:
                 suggest[rel] = guess
+    if look_up:
+        try:
+            got, likely = identify_online([(rel, g["title"], duration(src)) for src, rel, g in look_up])
+        except Exception as e:
+            got, likely = {}, {}
+            note(f"online naming didn't work this time ({str(e)[:80]})")
+        for src, rel, g in look_up:
+            if rel in got:
+                note(f"{os.path.basename(src)}: {got[rel]['title']} by {got[rel]['artist']}, looked up online with the songs it came with")
+                found(src, rel, got[rel])
+            else:
+                left.append(f"{rel}: {NO_ARTIST}")
+                suggest[rel] = {**g, "artist": g.get("artist") or likely.get(rel, "")}
     if lib:
         lib.save()
     if not a.dry_run:
