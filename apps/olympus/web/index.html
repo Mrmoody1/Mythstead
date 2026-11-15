@@ -2892,8 +2892,9 @@ function paintChips(){
     }
     if (has('apollo') && nav) {
       try {
-        await navApi('startScan');
-        const c = ((await navApi('getScanStatus')).scanStatus || {}).count || 0;
+        // read the count first: while a scan runs, Navidrome counts from 0 again
+        const st = (await navApi('getScanStatus')).scanStatus || {}, c = st.count || 0;
+        if (m.folder > c && !st.scanning) await navApi('startScan');
         if (m.folder > c) out.push(['note', `Music: ${m.folder} song${m.folder === 1 ? '' : 's'} on the PC, ${c} showing in Apollo so far. It's looking again now; give it a minute.`, true]);
         else if (m.folder) out.push(['note', m.folder === 1 ? 'Music: the song on the PC is in Apollo.' : `Music: all ${m.folder} songs on the PC are in Apollo.`]);
       } catch {}
@@ -2946,8 +2947,15 @@ function paintChips(){
           try { const j = await (await post('/api/inbox/name', { path: b.dataset.name, artist, title: b.dataset.title, album })).json(); lines = j.lines || []; gone = /isn.t in the inbox any more/i.test(j.error || ''); } catch {}
           const filed = lines.find(l => l.startsWith('✓ Filed ')) || lines.find(l => l.startsWith('= Already have '));
           // once one is named, Lyra files the songs it came with too, so a song can already be gone: that's done, not failed
-          if (filed || gone) { row.outerHTML = `<div class="ok">✓ ${filed ? esc(nice(filed.replace(/^(✓ Filed |= Already have )/, ''))) : esc(b.dataset.title) + ' · filed with the others'}</div>`; done++; } else notDone++;
+          if (filed || gone) { row.outerHTML = `<div class="ok">✓ ${filed ? esc(nice(filed.replace(/^(✓ Filed |= Already have )/, ''))) : esc(b.dataset.title) + ' · filed with the others'}</div>`; done++; }
+          else {
+            notDone++;
+            const why = (lines.find(l => l.startsWith('· Left in inbox: ')) || '').replace(/^· Left in inbox: [^:]+: /, '') || lines.filter(l => !l.startsWith('→')).join(' ').slice(0, 200) || 'nothing came back from the PC';
+            const small = row.querySelector('small'); if (small) small.textContent = 'Not filed: ' + why;
+          }
         }
+        const left = noArtist.filter(b => b.isConnected).length;
+        const head = box.querySelector('p b'); if (head) head.textContent = `${left} song${left === 1 ? '' : 's'} still need${left === 1 ? 's' : ''} an artist.`;
         recount();
         try { await navApi('startScan'); } catch {}
         if (!notDone) box.remove(); else { btn.disabled = false; btn.textContent = 'Try the rest again'; }
