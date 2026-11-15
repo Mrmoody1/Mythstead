@@ -21,6 +21,7 @@
 - **Moving to another PC, clearer:** every step says which PC it's on. `move pack` sets up SSH on the old PC itself and prints the exact next line with its address. After the move, Olympus lists what's left (**Finish moving**), ticking off what it can see is done, and Settings › Phone shows each app's old and new address. New `mythstead move finish` on the old PC keeps its apps off for good and switches off its old addresses (Odysseus's stays).
 - **Odysseus on another PC:** `mythstead add-workspace my-desktop` takes just that PC's name and finds the workspace on it, or tells you the one line to run there.
 - **Online song naming files whole albums properly:** it reads the album's own track list, so every song lands on the studio album with its real name and track number, never on a compilation or a single by mistake.
+- **Online song naming, steadier:** it asks MusicBrainz a little more slowly, keeps what each song name found for a week (so songs it asked about before still count with the others), and when MusicBrainz is busy the song says so and is looked up again on Lyra's next run.
 - **Spare copies:** when several songs in the inbox are copies of ones you already have, one button clears them all out.
 - **Backups:** on a PC where backups aren't set up yet, Settings › Backups now says so and gives the one command (`mythstead backup-setup`), instead of a Koofr form that couldn't work.
 - **Help:** troubleshooting covers Koofr sign-ins, songs with no artist, after moving to a new PC, and address clashes with Wi-Fi extenders.

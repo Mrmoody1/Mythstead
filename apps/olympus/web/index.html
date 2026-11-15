@@ -3137,7 +3137,7 @@ function paintChips(){
       };
     }
     // Several songs that came with no artist (a download site's files, say): name them all in one go
-    const noArtist = [...res.querySelectorAll('[data-name][data-kind="song"]')].filter(b => b.dataset.title && /who it.s by/i.test(b.closest('.wait').textContent));
+    const noArtist = [...res.querySelectorAll('[data-name][data-kind="song"]')].filter(b => b.dataset.title && /who it.s by|MusicBrainz was busy/i.test(b.closest('.wait').textContent));
     if (noArtist.length >= 2) {
       const box = document.createElement('form'); box.className = 'batch';
       box.innerHTML = `<div style="flex:1 1 100%"><p><b>${noArtist.length} songs need an artist.</b> If they're all by the same one, say it once:</p>

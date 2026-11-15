@@ -415,6 +415,8 @@ def nice_title(text):
 
 
 IDENTIFY_TRIED = os.path.expanduser("~/.mythstead/identify-tried.json")
+BUSY = set()                                                     # songs MusicBrainz was too busy to answer about this run
+BUSY_WHY = "MusicBrainz was busy, so Lyra looks it up again in a few minutes (or press Say what it is)"
 
 
 def _mb_recordings(title, artist_id=None):
@@ -435,7 +437,7 @@ def _mb_recordings(title, artist_id=None):
 
 def _mb_tracks(release_id):
     """An album's songs in order: [{'title', 'number', 'disc'}]."""
-    time.sleep(1.1)
+    time.sleep(1.6)
     url = f"{MUSICBRAINZ}/release/{urllib.parse.quote(release_id)}?" + urllib.parse.urlencode({"inc": "recordings", "fmt": "json"})
     with urllib.request.urlopen(urllib.request.Request(url, headers=MB_UA), timeout=20) as r:
         rel = json.load(r)
@@ -483,10 +485,11 @@ def identify_online(items, ask=None, now=None, tracks=None):
             recs = ask(title)
         except Exception as e:
             note(f"online naming: couldn't look up '{title}' ({str(e)[:80]})")
+            BUSY.add(rel)
             continue
         asked += 1
         if ask is _mb_recordings:
-            time.sleep(1.1)
+            time.sleep(1.6)
         cands[rel] = _matches(recs, title, secs)
         tried[key] = {"at": now, "m": cands[rel]}
         arts = sorted({m["artist"] for m in cands[rel]})
@@ -506,7 +509,7 @@ def identify_online(items, ask=None, now=None, tracks=None):
                 continue
             asked += 1
             if ask is _mb_recordings:
-                time.sleep(1.1)
+                time.sleep(1.6)
             extra = _matches(recs, title, secs)
             if extra:
                 cands[rel] = cands[rel] + extra
@@ -1229,7 +1232,7 @@ def main():
                 note(f"{os.path.basename(src)}: {got[rel]['title']} by {got[rel]['artist']}, looked up online with the songs it came with")
                 found(src, rel, got[rel])
             else:
-                left.append(f"{rel}: {NO_ARTIST}")
+                left.append(f"{rel}: {BUSY_WHY if rel in BUSY else NO_ARTIST}")
                 suggest[rel] = {**g, "artist": g.get("artist") or likely.get(rel, "")}
     if lib:
         lib.save()
