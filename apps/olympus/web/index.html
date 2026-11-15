@@ -894,6 +894,18 @@ footer button{color:var(--muted);text-decoration:underline}
 .ptile small{font-size:11px;color:var(--soft)}
 .ptile i{position:absolute;left:0;bottom:0;height:3px;background:var(--accent);opacity:.7}
 .ptile.warn{border-color:rgba(224,178,95,.6)}.ptile.warn i{background:#e0b25f}
+/* your other PCs (a main PC beside the server) */
+.pccol{display:flex;flex-direction:column;gap:16px;min-width:0}
+.pcs{display:flex;flex-direction:column;gap:16px}.pcs:empty{display:none}
+.otherpc .ptile{cursor:default}.otherpc .ptile:hover{border-color:var(--line-soft)}
+.otherpc.off .ptiles{opacity:.45}
+.otherpc .offnote{font-size:12px;color:var(--muted);margin:-4px 0 0}
+.pctag{font-size:11px;font-weight:400;color:var(--muted);margin-left:6px}
+.pccmd{display:flex;gap:8px;align-items:stretch;margin:8px 0}
+.pccmd code{flex:1;min-width:0;padding:9px 10px;border-radius:9px;background:var(--bg);border:1px solid var(--line);font-size:11px;word-break:break-all}
+.pcpeers{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.pcpeers button{display:flex;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);text-align:left}
+.pcpeers button:hover{border-color:var(--accent)} .pcpeers small{color:var(--muted)}
 .panel .drives{margin-top:0;margin-bottom:6px}
 .panel .backups .where{display:none}
 .panel .backups{margin-top:8px}
@@ -1063,8 +1075,10 @@ body.on-windows .linux-only{display:none !important}
         <section id="newMusicSec" class="hidden"><h3>New in Apollo</h3><div class="row" id="newMusic"></div></section>
         <section id="newFilmSec" class="hidden"><h3>New in Phantasos</h3><div class="row" id="newFilm" style="--w:130px"></div></section>
       </div>
+      <div class="pccol">
+      <div class="pcs" id="pcsBefore"></div>
       <aside class="panel" aria-label="The PC">
-        <h3><span>The PC <span style="color:#e0675f;font-size:12px;font-weight:400">· Argus</span></span> <small id="uptime"></small></h3>
+        <h3><span><span id="pcName">The PC</span><span class="pctag hidden" id="pcRole">server</span> <span style="color:#e0675f;font-size:12px;font-weight:400">· Argus</span></span> <small id="uptime"></small></h3>
         <div class="hwarn hidden" id="hwarn" role="alert"></div>
         <div class="ptiles" id="ptiles"></div>
         <div class="meter hidden" id="disk"></div>
@@ -1075,6 +1089,8 @@ body.on-windows .linux-only{display:none !important}
         <div class="appsfold"><button type="button" class="appsbtn" id="appsToggle" aria-expanded="false"><span class="dot"></span><span class="t">Checking the apps…</span><span class="chev">▾</span></button>
           <div class="svc hidden" id="svc"></div></div>
       </aside>
+      <div class="pcs" id="pcsAfter"></div>
+      </div>
     </div>
 
     <footer><span><span id="ver">Mythstead</span> · Olympus · <span id="where"></span></span><button id="logout">Sign out of Olympus</button></footer>
@@ -1219,6 +1235,7 @@ body.on-windows .linux-only{display:none !important}
       <button type="button" role="tab" data-tab="phone" aria-selected="false"><span data-icon="phone"></span>Phone</button>
       <button type="button" role="tab" data-tab="music" aria-selected="false" id="musicTab"><span data-icon="music"></span>Music</button>
       <button type="button" role="tab" data-tab="voice" aria-selected="false"><span data-icon="mic"></span>Voice</button>
+      <button type="button" role="tab" data-tab="pcs" aria-selected="false"><span data-icon="monitor"></span>PCs</button>
       <button type="button" role="tab" data-tab="backups" aria-selected="false"><span data-icon="restore"></span>Backups</button>
       <button type="button" role="tab" data-tab="account" aria-selected="false"><span data-icon="user"></span>Account</button>
     </div>
@@ -1250,6 +1267,13 @@ body.on-windows .linux-only{display:none !important}
     <div class="spane hidden" data-pane="voice" role="tabpanel">
       <p class="note">Press the microphone in the search bar (or Alt+V) and say what you want: "play my morning playlist", "put on Dune", "open passwords". Music plays in Apollo and films in Phantasos. Name this screen below and you can send things to it from anywhere: "put on Dune in the living room". This is <b>Echo</b>, Mythstead's voice control.</p>
       <div id="echoSet"><p class="note">Voice control isn't running on the PC yet.</p></div>
+    </div>
+
+    <div class="spane hidden" data-pane="pcs" role="tabpanel">
+      <p class="note">Mythstead runs on one PC, the server. Add your other PCs (your main PC, say) and Olympus shows how each is doing too: CPU, temperature, memory, graphics, storage, and whether it's on. Nothing else changes on them.</p>
+      <div id="pcsSet"><p class="note">Checking…</p></div>
+      <div class="bkbar"><button type="button" class="primary" id="pcAddBtn">+ Add a PC</button></div>
+      <div id="pcAddBox"></div>
     </div>
 
     <div class="spane hidden" data-pane="backups" role="tabpanel">
@@ -1634,7 +1658,7 @@ async function loadStatus(){
     if (clio) { c.querySelector('.dot').className = 'dot ' + (clio.up ? 'up' : 'down'); c.querySelector('.st').textContent = 'Podcasts · in Clio · ' + (clio.up ? 'running' : 'not running'); }
     const bad = Object.entries(s).filter(([k, v]) => v && v.up === false && SVC_NAMES[k]).length;
     $('#x-argus .dot').className = 'dot ' + (bad ? 'down' : window.argusHealth ? 'warn' : 'up');
-    $('#x-argus .st').textContent = bad ? `${bad} app${bad === 1 ? '' : 's'} down · see The PC` : window.argusHealth ? `${window.argusHealth} thing${window.argusHealth === 1 ? '' : 's'} to check · see The PC` : 'Watching the PC · all running';
+    $('#x-argus .st').textContent = bad ? `${bad} app${bad === 1 ? '' : 's'} down · see ${window.serverPcName || 'The PC'}` : window.argusHealth ? `${window.argusHealth} thing${window.argusHealth === 1 ? '' : 's'} to check · see ${window.serverPcName || 'The PC'}` : 'Watching the PC · all running';
     document.querySelectorAll('.extras .fam').forEach(f => f.classList.toggle('empty', !f.querySelector('.ex:not(.hidden)')));
   }
   for (const k of ['odysseus', 'apollo', 'phantasos'].filter(has)) {
@@ -1850,9 +1874,83 @@ async function loadSystem(){
   $('#hwarn').classList.toggle('hidden', !hp.length);
   $('#hwarn').innerHTML = hp.map(p => `<div><b>${esc(p.title)}</b><small>${esc(p.message)}</small></div>`).join('');
   window.argusHealth = hp.length;
-  const ar = $('#x-argus .dot'); if (ar && hp.length && ar.classList.contains('up')) { ar.className = 'dot warn'; $('#x-argus .st').textContent = `${hp.length} thing${hp.length === 1 ? '' : 's'} to check · see The PC`; }
+  const ar = $('#x-argus .dot'); if (ar && hp.length && ar.classList.contains('up')) { ar.className = 'dot warn'; $('#x-argus .st').textContent = `${hp.length} thing${hp.length === 1 ? '' : 's'} to check · see ${window.serverPcName || 'The PC'}`; }
   if (s.uptime) { const h = Math.floor(s.uptime / 3600); $('#uptime').textContent = h >= 48 ? `up ${Math.floor(h / 24)} days` : `up ${h}h ${Math.floor(s.uptime % 3600 / 60)}m`; }
 }
+
+// ---------- your other PCs: a card each (the main PC first, unless you change it), and the server's own name ----------
+let pcsData = null;
+const pcPost = (path, body) => fetch(path, { method: 'POST', headers: { ...adminHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+const upFor = (secs) => { const h = Math.floor(secs / 3600); return h >= 48 ? `up ${Math.floor(h / 24)} days` : `up ${h}h ${Math.floor(secs % 3600 / 60)}m`; };
+const sinceWhen = (t) => { const d = new Date(t * 1000), now = new Date(); const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === now.toDateString() ? time : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + time; };
+function pcCard(pc){
+  const st = pc.stats || {}, mem = st.mem, g = st.gpu, disk = (st.disks || [])[0];
+  const tile = (name, big, sub, pct, warn) => `<div class="ptile${warn ? ' warn' : ''}"><span>${name}</span><b>${big}</b><small>${sub}</small><i style="width:${Math.max(2, Math.min(100, pct || 0))}%"></i></div>`;
+  const cpu = st.cpu != null ? st.cpu : st.load ? Math.round(st.load[0] / (st.cpus || 1) * 100) : null;
+  const mp = mem && mem.total ? Math.round(mem.used / mem.total * 100) : null;
+  const tiles = pc.online
+    ? tile('CPU', cpu != null ? `${cpu}%` : '—', st.cpuTemp != null ? `${st.cpuTemp}°C` : `${st.cpus || ''} cores`, cpu, cpu > 90 || st.cpuTemp >= 90)
+      + tile('Memory', mp != null ? `${mp}%` : '—', mem ? `${fmtBytes(mem.used)} of ${fmtBytes(mem.total)}` : '', mp, mp >= 92)
+      + (g ? tile('Graphics', `${g.util}%`, `${g.temp}°C${g.power != null ? ' · ' + Math.round(g.power) + ' W' : ''}`, g.util, g.temp >= 85) : '')
+      + (disk ? tile('Storage', fmtBytes(disk.free), `free of ${fmtBytes(disk.total)}`, disk.used / disk.total * 100, disk.used / disk.total > .93) : '')
+    : tile('CPU', '—', 'off', 0) + tile('Memory', '—', 'off', 0);
+  const right = pc.online ? (st.uptime ? upFor(st.uptime) : 'on') : pc.neverSeen ? 'not set up yet' : `off since ${sinceWhen(pc.lastSeen)}`;
+  const note = pc.online ? '' : pc.neverSeen
+    ? `<p class="offnote">Waiting for it to answer. Run the line from <b>Settings › PCs</b> on ${esc(pc.name)}, with Tailscale on.</p>`
+    : `<p class="offnote">Its numbers show again when it's switched on.</p>`;
+  const three = !(pc.online && g && disk);
+  return `<aside class="panel otherpc${pc.online ? '' : ' off'}" aria-label="${esc(pc.name)}"><h3><span>${esc(pc.name)}<span class="pctag">your PC</span></span> <small>${esc(right)}</small></h3>
+    <div class="ptiles${three ? ' three' : ''}">${tiles}</div>${note}</aside>`;
+}
+async function loadPcs(){
+  try { pcsData = await (await fetch('/api/pcs')).json(); } catch { return; }
+  const pcs = pcsData.pcs || [];
+  window.serverPcName = pcs.length ? pcsData.server : 'The PC';
+  $('#pcName').textContent = window.serverPcName;
+  $('#pcRole').classList.toggle('hidden', !pcs.length);
+  $('#pcsBefore').innerHTML = pcs.filter(p => p.first).map(pcCard).join('');
+  $('#pcsAfter').innerHTML = pcs.filter(p => !p.first).map(pcCard).join('');
+}
+loadPcs();
+setInterval(() => { if (!document.hidden && pcsData && (pcsData.pcs || []).length) loadPcs(); }, 10000);
+
+async function paintPcsSettings(){
+  const box = $('#pcsSet');
+  let j; try { j = await (await fetch('/api/pcs')).json(); } catch { box.innerHTML = '<p class="note">Couldn\'t reach the PC just now.</p>'; return; }
+  const row = (id, name, sub, extra) => `<div class="srow" data-pc="${esc(id)}"><span class="t"><b>${esc(name)}</b><small>${sub}</small></span>${extra}</div>`;
+  box.innerHTML = row('', j.server, 'The server: Mythstead and your apps run here', '<button type="button" class="mini" data-rename="">Rename</button>')
+    + (j.pcs || []).map(p => row(p.id, p.name, `${esc(p.host)} · ${p.online ? 'on' : p.neverSeen ? 'not set up yet' : 'off'} · shown ${p.first ? 'above' : 'below'} the server`,
+        `<button type="button" class="mini" data-order="${esc(p.id)}" data-first="${p.first ? '0' : '1'}">${p.first ? 'Show below' : 'Show above'}</button>`
+        + `<button type="button" class="mini" data-rename="${esc(p.id)}">Rename</button><button type="button" class="mini" data-pcrm="${esc(p.id)}">Remove</button>`)).join('');
+  const save = async (body) => { try { const r = await (await pcPost('/api/pcs/update', body)).json(); if (!r.ok) throw 0; } catch { toast('Sign in with the music admin account to change this.'); return; } paintPcsSettings(); loadPcs(); };
+  box.querySelectorAll('[data-rename]').forEach(b => b.onclick = () => {
+    const id = b.dataset.rename, cur = b.closest('.srow').querySelector('b').textContent;
+    const n = prompt('Name it', cur); if (n == null || !n.trim()) return;
+    save(id ? { id, name: n.trim() } : { serverName: n.trim() });
+  });
+  box.querySelectorAll('[data-order]').forEach(b => b.onclick = () => save({ id: b.dataset.order, first: b.dataset.first === '1' }));
+  box.querySelectorAll('[data-pcrm]').forEach(b => b.onclick = () => save({ remove: b.dataset.pcrm }));
+}
+$('#pcAddBtn').addEventListener('click', async () => {
+  const box = $('#pcAddBox');
+  box.innerHTML = '<p class="note">Looking for your PCs on Tailscale…</p>';
+  let j; try { j = await (await pcPost('/api/pcs/peers', {})).json(); } catch { j = null; }
+  if (!j || !j.ok) { box.innerHTML = '<p class="note">Sign in with the music admin account to add a PC.</p>'; return; }
+  if (!(j.peers || []).length) { box.innerHTML = '<p class="note">No other PCs on your Tailscale yet. Install Tailscale on that PC and sign in with the same account, then try again.</p>'; return; }
+  box.innerHTML = '<p class="note">Which PC? These are your devices on Tailscale.</p><div class="pcpeers">' + j.peers.map(p =>
+    `<button type="button" data-host="${esc(p.host)}"><span>${esc(p.host)}</span><small>${esc(p.os || '')} · ${p.online ? 'on' : 'off'}</small></button>`).join('') + '</div>';
+  box.querySelectorAll('[data-host]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    let r; try { r = await (await pcPost('/api/pcs/add', { host: b.dataset.host })).json(); } catch { r = { ok: false, error: "Couldn't reach the PC just now." }; }
+    if (!r.ok) { box.innerHTML = `<p class="note">${esc(r.error || "Couldn't add it.")}</p>`; return; }
+    box.innerHTML = `<p class="note"><b>One step left, on ${esc(r.name)}.</b> Open a terminal there (Ctrl+Alt+T), paste this line and press Enter. It asks for that PC's password once.</p>
+      <div class="pccmd"><code>${esc(r.command)}</code><button type="button" class="mini" id="pcCopy">Copy</button></div>
+      <p class="note">${r.windows ? 'That PC runs Windows: this line is for Linux, and a Windows version is coming. ' : ''}${esc(r.name)} then shows on the home screen, above this server. Change the order or rename it here.</p>`;
+    $('#pcCopy').onclick = (e) => copyText(r.command, e.target);
+    paintPcsSettings(); loadPcs();
+  });
+});
 
 async function loadBackup(){
   let b;
@@ -2221,6 +2319,7 @@ function setTab(name){
   try { localStorage.setItem('olympus.settingsTab', name); } catch {}
   if (name === 'phone') paintPhone();
   if (name === 'music') paintLyra();
+  if (name === 'pcs') paintPcsSettings();
   if (name === 'voice' && window.EchoUI && !$('#echoSet').dataset.bound) { $('#echoSet').dataset.bound = '1'; $('#echoSet').innerHTML = EchoUI.settingsHtml(); EchoUI.bindSettings($('#echoSet')); }
 }
 // Lyra's optional online extras (lyrics, album covers): off unless switched on here

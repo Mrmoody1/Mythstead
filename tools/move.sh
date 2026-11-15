@@ -24,7 +24,7 @@ running(){ [ -n "$(sudo docker ps -q -f "name=^$1$" 2>/dev/null)" ]; }
 DATA_DIRS="/var/lib/navidrome /var/lib/jellyfin /etc/jellyfin /opt/cerberus/data
   /opt/clio/config /opt/clio/metadata /opt/hestia/config"
 # Mythstead's own app data in ~/.mythstead (each PC keeps its own settings.env: ports, passwords, addresses)
-USER_DATA="chrysos athena hermes hestia.json layout.json stats jellyfin-key lyra.json"
+USER_DATA="chrysos athena hermes hestia.json layout.json stats jellyfin-key lyra.json pcs.json"
 STACKS="cerberus chrysos clio hestia hermes"
 SERVICES="olympus apollo phantasos chrysos chrysos-sync athena hermes clio echo navidrome jellyfin"
 

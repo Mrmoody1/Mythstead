@@ -87,6 +87,41 @@ case "${1:-help}" in
     echo "✓ Added. Olympus now shows your AI workspace:"
     echo "    On this PC:  ${URL/127.0.0.1/localhost}"
     echo "    Anywhere:    $(u "${TS_ODYSSEUS:-10000}")" ;;
+  add-pc|pcs)
+    # Show another PC of yours in Olympus (your main PC beside a mini PC server): its CPU, temperature, memory, storage, on/off.
+    OLY="$DEST/apps/olympus/server.py"
+    if [ "$1" = pcs ] || [ -z "${2:-}" ]; then
+      python3 - "$OLY" <<'PY'
+import importlib.util, sys
+s = importlib.util.spec_from_file_location("oly", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+st = m.pcs_status()
+print(f"This PC (the server): {st['server']}")
+for p in st["pcs"]:
+    print(f"  {p['name']} ({p['host']}): {'on' if p['online'] else 'off or not set up yet'}")
+peers = [p for p in m.tailnet_peers() if p["ip"] not in {x.get("ip") for x in m.pcs_load().get("pcs", [])}]
+if peers:
+    print("Your other devices on Tailscale you could add:")
+    for p in peers:
+        print(f"  {p['host']}  ({p['os']}, {'on' if p['online'] else 'off'})")
+print("Add one with:  mythstead add-pc <its name>        (or in Olympus › Settings › Your PCs)")
+PY
+      exit 0
+    fi
+    python3 - "$OLY" "$2" "${3:-}" <<'PY'
+import importlib.util, sys
+s = importlib.util.spec_from_file_location("oly", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+r = m.pc_add({"host": sys.argv[2], "name": sys.argv[3]})
+if not r.get("ok"):
+    print("✗ " + r.get("error", "Couldn't add it")); sys.exit(1)
+print(f"✓ Added {r['name']}. One step left, ON THAT PC ({sys.argv[2]}): open a terminal there and paste this line:")
+print()
+print("  " + r["command"])
+print()
+print("Olympus then shows it first, above this PC. Rename it or change the order in Olympus › Settings › Your PCs.")
+if r.get("windows"):
+    print("(That PC runs Windows. This line is for Linux; a Windows version is coming.)")
+PY
+    ;;
   remove-workspace)
     sed -i "s|^MYTHSTEAD_APPS=.*|MYTHSTEAD_APPS=$(echo ",$MYTHSTEAD_APPS," | sed 's/,odysseus,/,/; s/^,//; s/,$//')|" "$SETTINGS"
     sudo tailscale serve --https="${TS_ODYSSEUS:-10000}" off >/dev/null 2>&1 || true
@@ -274,6 +309,7 @@ ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
   mythstead uninstall     remove Mythstead (keeps your media, backups and app data; add --everything to delete app data)
   mythstead update-apps     what app updates are ready  (also: update-apps all); ${HOME_NAME} › Settings does this too
   mythstead add-workspace   show your own AI workspace (like Odysseus) in ${HOME_NAME}
+  mythstead add-pc NAME     show another PC of yours (e.g. your main PC) in ${HOME_NAME}; mythstead pcs lists them
   mythstead cerberus-lock   close ${PASSWORDS_NAME} sign-ups once your account exists
   mythstead trading212      connect Trading 212 to ${MONEY_NAME} investments
   mythstead balances        turn on "Update balances" in ${HOME_NAME}

@@ -997,6 +997,136 @@ def addresses():
     return _addr["v"]
 
 
+# ---------- your other PCs (a main PC beside a mini PC server): shown in Olympus by the small pc-report helper ----------
+PCS_FILE = os.path.expanduser("~/.mythstead/pcs.json")
+PC_REPORT_PORT = 7798
+PC_TOOLS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
+_pcs_lock = threading.Lock()
+_pcs_seen = {}                                                    # id -> last time it answered (this run)
+
+
+def pcs_load():
+    try:
+        with open(PCS_FILE) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def pcs_save(d):
+    os.makedirs(os.path.dirname(PCS_FILE), exist_ok=True)
+    with open(PCS_FILE + ".tmp", "w") as f:
+        json.dump(d, f, indent=1)
+    os.chmod(PCS_FILE + ".tmp", 0o600)                            # it holds each PC's key
+    os.replace(PCS_FILE + ".tmp", PCS_FILE)
+
+
+def server_name():
+    n = (pcs_load().get("serverName") or "").strip()
+    if n:
+        return n
+    h = socket.gethostname().split(".")[0]
+    return h[:1].upper() + h[1:] if h else "This PC"
+
+
+def tailnet_peers():
+    """Your other devices on Tailscale that could be a PC (not phones), for 'Add a PC'."""
+    try:
+        d = json.loads(subprocess.run(["tailscale", "status", "--json"], capture_output=True, text=True, timeout=8).stdout or "{}")
+    except Exception:
+        return []
+    out = []
+    for p in (d.get("Peer") or {}).values():
+        if (p.get("OS") or "").lower() in ("ios", "android", "tvos"):
+            continue
+        ips = [ip for ip in p.get("TailscaleIPs") or [] if "." in ip]
+        if ips:
+            out.append({"host": p.get("HostName") or "", "dns": (p.get("DNSName") or "").rstrip("."), "ip": ips[0],
+                        "os": p.get("OS") or "", "online": bool(p.get("Online"))})
+    return sorted(out, key=lambda x: (not x["online"], x["host"].lower()))
+
+
+def olympus_base():
+    """This Olympus's address for your other devices (https on Tailscale)."""
+    host = ts_host()
+    port = (served_ports() or {}).get(PORT) or TS_PORTS.get("olympus", 9443)
+    return f"https://{host}" + ("" if port == 443 else f":{port}") if host else ""
+
+
+def pc_add(body):
+    import secrets
+    want = str(body.get("host", "")).strip()
+    peer = next((p for p in tailnet_peers() if want and want in (p["host"], p["dns"], p["ip"])), None)
+    if not peer:
+        return {"ok": False, "error": "That PC isn't on your Tailscale. Turn Tailscale on there, then try again."}
+    name = (str(body.get("name", "")).strip() or peer["host"])[:40]
+    d = pcs_load()
+    pcs = [p for p in d.get("pcs", []) if p.get("ip") != peer["ip"]]
+    key = secrets.token_urlsafe(24)
+    pc = {"id": re.sub(r"[^a-z0-9-]", "", peer["host"].lower())[:30] or "pc", "name": name, "host": peer["host"], "ip": peer["ip"],
+          "key": key, "first": True, "added": time.time()}
+    pcs.append(pc)
+    d["pcs"] = pcs
+    with _pcs_lock:
+        pcs_save(d)
+    base = olympus_base()
+    return {"ok": True, "id": pc["id"], "name": name, "windows": peer["os"].lower() == "windows",
+            "command": f"curl -fsSL {base}/pc/install.sh | bash -s -- {key} {base}" if base else ""}
+
+
+def pc_update(body):
+    d = pcs_load()
+    if "serverName" in body:
+        d["serverName"] = str(body.get("serverName") or "").strip()[:40]
+    for p in d.get("pcs", []):
+        if p.get("id") == body.get("id"):
+            if "name" in body:
+                p["name"] = str(body.get("name") or p.get("host") or "PC").strip()[:40]
+            if "first" in body:
+                p["first"] = bool(body.get("first"))
+    if body.get("remove"):
+        d["pcs"] = [p for p in d.get("pcs", []) if p.get("id") != body.get("remove")]
+    with _pcs_lock:
+        pcs_save(d)
+    return {"ok": True}
+
+
+def _pc_stats(pc):
+    req = urllib.request.Request(f"http://{pc['ip']}:{PC_REPORT_PORT}/stats", headers={"Authorization": "Bearer " + pc.get("key", "")})
+    with urllib.request.urlopen(req, timeout=2.5) as r:
+        return json.load(r)
+
+
+def pcs_status():
+    """Every other PC, with how it's doing now, or since when it's been off."""
+    d = pcs_load()
+    pcs, out = d.get("pcs", []), []
+    results = {}
+    def one(pc):
+        try:
+            results[pc["id"]] = _pc_stats(pc)
+        except Exception:
+            results[pc["id"]] = None
+    threads = [threading.Thread(target=one, args=(pc,)) for pc in pcs]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    changed = False
+    for pc in pcs:
+        st = results.get(pc["id"])
+        if st:
+            _pcs_seen[pc["id"]] = time.time()
+            if time.time() - pc.get("seen", 0) > 300:              # remember now and then, so "off since" survives a restart
+                pc["seen"], changed = time.time(), True
+        seen = _pcs_seen.get(pc["id"]) or pc.get("seen")
+        out.append({"id": pc["id"], "name": pc.get("name") or pc.get("host"), "host": pc.get("host"), "first": pc.get("first", True),
+                    "online": bool(st), "stats": st, "lastSeen": seen, "neverSeen": not seen})
+    if changed:
+        with _pcs_lock:
+            pcs_save(d)
+    return {"server": server_name(), "pcs": out}
+
+
 # ---------- restore from backups (through the backup command's own browse/restore, never overwriting) ----------
 RUNNER = os.environ.get("BACKUP_RUNNER", "/usr/local/bin/mythstead-backup")
 
@@ -2503,6 +2633,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(results)
         if self.path == "/api/system":
             return self._json(system())
+        if self.path == "/api/pcs":
+            return self._json(pcs_status())
+        if self.path in ("/pc/install.sh", "/pc/pc-report.py"):
+            # the helper for your other PC (no secrets in it: its key is given separately)
+            fn = os.path.join(PC_TOOLS, "pc-report-install.sh" if self.path.endswith(".sh") else "pc-report.py")
+            try:
+                body = open(fn, "rb").read()
+            except OSError:
+                self.send_error(404); return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path == "/api/chrysos/glance":
             h = self.headers
             if not is_member(h.get("X-Nav-U", ""), h.get("X-Nav-T", ""), h.get("X-Nav-S", "")):
@@ -2783,6 +2928,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json({"ok": True, **aegis_summary(fresh=True)})
             except Exception as e:
                 return self._json({"ok": False, "error": str(e)[:200]})
+        if self.path in ("/api/pcs/peers", "/api/pcs/add", "/api/pcs/update"):
+            if not self._drop_allowed():
+                return
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            except ValueError:
+                body = {}
+            if self.path == "/api/pcs/peers":
+                have = {p.get("ip") for p in pcs_load().get("pcs", [])}
+                return self._json({"ok": True, "peers": [p for p in tailnet_peers() if p["ip"] not in have], "server": server_name()})
+            if self.path == "/api/pcs/add":
+                return self._json(pc_add(body))
+            return self._json(pc_update(body))
         if self.path in ("/api/backup/places", "/api/backup/drives", "/api/backup/add", "/api/backup/remove", "/api/backup/run"):
             if not self._drop_allowed():
                 return
