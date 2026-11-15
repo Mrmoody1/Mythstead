@@ -293,14 +293,14 @@ function paintWhere(){
   if (!A.media) A.media = (opts.find(o => o.def) || opts[0] || {}).path || '/srv/media';
   $('#mediaChoices').innerHTML = opts.map(o => `<label class="opt"><input type="radio" name="media" value="${esc(o.path)}" ${o.path === A.media ? 'checked' : ''}><span><b>${o.title}</b><small>${o.sub}</small></span></label>`).join('')
     || '<p class="note">No drives found.</p>';
-  // backups: another drive than the media one, Koofr cloud, or later
+  // backups: another drive than the media one, a cloud (Koofr here; any cloud later in Olympus), or later
   let bd;
   if (win) bd = (INFO.drives || []).filter(d => `/mnt/${d.letter.toLowerCase()}/Mythstead` !== A.media).map(d => ({ path: `/mnt/${d.letter.toLowerCase()}/Mythstead Backups`, title: `${d.letter}: drive${d.label ? ' (' + esc(d.label) + ')' : ''}`, sub: `${d.freeGB} GB free · folder ${d.letter}:\\Mythstead Backups` }));
   else bd = (INFO.linuxDrives || []).map(d => ({ path: d.path + '/mythstead-backups', title: d.label, sub: `${d.freeGB} GB free · ${d.path}` }));
   if (!A.backupDir && bd[0]) A.backupDir = bd[0].path;
   $('#backupChoices').innerHTML = bd.map(o => `<label class="opt"><input type="radio" name="backup" value="drive:${esc(o.path)}" ${A.backup === 'drive' && A.backupDir === o.path ? 'checked' : ''}><span><b>Another drive: ${o.title}</b><small>${o.sub}. Best: if one drive fails, the other has everything.</small></span></label>`).join('')
-    + `<label class="opt"><input type="radio" name="backup" value="koofr" ${A.backup === 'koofr' || !bd.length && A.backup !== 'later' ? 'checked' : ''}><span><b>Koofr cloud only</b><small>Free 10 GB of cloud storage. Good for passwords and settings; too small for big film libraries.</small></span></label>`
-    + `<label class="opt"><input type="radio" name="backup" value="later" ${A.backup === 'later' ? 'checked' : ''}><span><b>Set up backups later</b><small>Nothing is backed up until you do. Olympus reminds you.</small></span></label>`;
+    + `<label class="opt"><input type="radio" name="backup" value="koofr" ${A.backup === 'koofr' || !bd.length && A.backup !== 'later' ? 'checked' : ''}><span><b>A cloud: Koofr</b><small>Free 10 GB, in the EU. Good for passwords, documents and settings; too small for big film libraries. Any other cloud can be added later in Olympus › Settings › Backups.</small></span></label>`
+    + `<label class="opt"><input type="radio" name="backup" value="later" ${A.backup === 'later' ? 'checked' : ''}><span><b>Set up backups later</b><small>Add a USB drive, hard drive or any cloud in Olympus › Settings › Backups. Nothing is backed up until you do, and Olympus reminds you.</small></span></label>`;
   if (!bd.length && A.backup === 'drive') A.backup = 'koofr';
   $('#koofr').hidden = A.backup !== 'koofr';
 }
@@ -342,7 +342,7 @@ function paintReview(){
   const win = INFO.platform === 'windows';
   const mediaShown = win ? A.media.replace(/^\/mnt\/(\w)\//, (_, d) => d.toUpperCase() + ':\\').replace(/\//g, '\\') : A.media;
   const bk = A.backup === 'drive' ? (win ? A.backupDir.replace(/^\/mnt\/(\w)\//, (_, d) => d.toUpperCase() + ':\\').replace(/\//g, '\\') : A.backupDir)
-    : A.backup === 'koofr' ? ($('#kEmail').value ? 'Koofr cloud' : 'Koofr cloud (you can connect it later)') : 'set up later';
+    : A.backup === 'koofr' ? ($('#kEmail').value ? 'Koofr (cloud)' : 'a cloud (connect it later in Olympus)') : 'set up later, in Olympus';
   $('#reviewList').innerHTML = `
     <div class="stepline"><span class="s">•</span><span><b>Apps:</b> ${names.map(esc).join(', ')}</span></div>
     <div class="stepline"><span class="s">•</span><span><b>Your files:</b> ${esc(mediaShown)}</span></div>

@@ -1,0 +1,490 @@
+#!/usr/bin/env bash
+# Kronos: Mythstead's nightly, encrypted backups (restic), to every backup place you've added.
+# A place is a drive (a USB drive or a hard drive) or a cloud (Koofr, any WebDAV cloud, or any rclone remote).
+#
+# mythstead-backup                 run a backup now, to every place
+# mythstead-backup list            show the backups in each place
+# mythstead-backup test            restore a file from each place and compare it
+# mythstead-backup check           verify the backups aren't damaged
+# mythstead-backup places          show your backup places
+# mythstead-backup restore <place> <path> [snapshot]   restore a folder to /tmp/restore
+# (Olympus uses: places-json, drives-json, add-drive, add-cloud, remove-place, run-now, snapshots-json, ls-json, restore-to)
+set -uo pipefail
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+CONF=/etc/mythstead-backup
+. "$CONF/env"
+PLACES="$CONF/places.json"
+export RESTIC_PASSWORD_FILE="$CONF/restic-pass" RCLONE_CONFIG="$CONF/rclone.conf"
+export RESTIC_CACHE_DIR=/var/cache/restic
+STATE=/var/lib/mythstead-backup
+SNAP="$STATE/snap"
+R=/usr/local/bin/restic
+CLOUD_FOLDER=mythstead-backup                       # the folder in a cloud that holds the backups
+DRIVE_FOLDER="Mythstead Backups"                    # the folder on a drive that holds the backups
+mkdir -p "$STATE" "$SNAP"
+[ -f "$PLACES" ] || echo '[]' > "$PLACES"
+
+notify(){ # title priority tags message
+  curl -fsS -m 10 -H "Title: $1" -H "Priority: $2" -H "Tags: $3" -d "$4" "$NTFY_URL" >/dev/null 2>&1 || true; }
+human(){ numfmt --to=iec --suffix=B "${1:-0}" 2>/dev/null || echo "${1}B"; }
+is_wsl(){ grep -qi microsoft /proc/version 2>/dev/null; }
+jstr(){ python3 -c 'import json,sys;print(json.dumps(sys.argv[1]))' "$1"; }
+
+# A drive only counts when its folder really is on another drive (mounted), never on the system disk.
+drive_ok(){ local m="$1"; [ -n "$m" ] && [ -d "$m" ] && [ -w "$m" ] && \
+  { mountpoint -q "$m" || [ "$(stat -c %d "$m")" != "$(stat -c %d /)" ]; }; }
+
+# Every place, one per line: id <TAB> kind <TAB> repo <TAB> mount <TAB> usb <TAB> name
+places(){ python3 - "$PLACES" <<'PY'
+import json, sys
+try:
+    ps = json.load(open(sys.argv[1]))
+except (OSError, ValueError):
+    ps = []
+for p in ps:
+    print("\x1f".join([p.get("id", ""), p.get("kind", ""), p.get("repo", ""), p.get("mount", ""),
+                     "1" if p.get("usb") else "0", p.get("name", "")]))
+PY
+}
+# The places a backup can reach right now (drives that are plugged in, and every cloud): id <TAB> repo
+repos(){ while IFS=$'\x1f' read -r id kind repo mount usb name; do
+    [ "$kind" = drive ] && ! drive_ok "$mount" && continue
+    printf '%s\t%s\n' "$id" "$repo"
+  done < <(places); }
+name_of(){ python3 -c 'import json,sys;print(next((p.get("name") or p["id"] for p in json.load(open(sys.argv[1])) if p.get("id")==sys.argv[2]),sys.argv[2]))' "$PLACES" "$1"; }
+repo_of(){ python3 - "$PLACES" "$1" <<'PY'
+import json, sys
+for p in json.load(open(sys.argv[1])):
+    if p.get("id") == sys.argv[2]:
+        print(p.get("repo", ""))
+PY
+}
+
+# ---------------------------------------------------------------- what's backed up
+# Live databases are copied to $SNAP with the apps briefly stopped (a few seconds),
+# then everything is backed up from there, so the apps are back up straight away.
+stage(){
+  local stopped=() dstopped=() rc=0
+  # Chrysos investments (Ghostfolio): a proper database dump, taken while it runs.
+  if [ -n "$(docker ps -q -f name=^chrysos-postgres$ 2>/dev/null)" ]; then
+    mkdir -p "$SNAP/chrysos"
+    docker exec chrysos-postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' > "$SNAP/chrysos/ghostfolio.sql.tmp" \
+      && mv "$SNAP/chrysos/ghostfolio.sql.tmp" "$SNAP/chrysos/ghostfolio.sql" || rc=1
+    cp -a /opt/chrysos/.env /opt/chrysos/docker-compose.yml "$SNAP/chrysos/" 2>/dev/null || true
+  fi
+  for s in navidrome jellyfin vaultwarden; do
+    systemctl is-active -q "$s" 2>/dev/null && systemctl stop "$s" && stopped+=("$s")
+  done
+  for c in odysseus-chromadb-1 odysseus-odysseus-1 cerberus chrysos-actual; do
+    [ -n "$(docker ps -q -f "name=^${c}$" 2>/dev/null)" ] && docker stop -t 20 "$c" >/dev/null && dstopped+=("$c")
+  done
+  for d in /var/lib/navidrome /var/lib/jellyfin /var/lib/docker/volumes/odysseus_chromadb-data /opt/cerberus/data /opt/chrysos/actual; do
+    [ -d "$d" ] || continue
+    mkdir -p "$SNAP$d"
+    rsync -a --delete --exclude transcodes --exclude cache "$d/" "$SNAP$d/" || rc=1
+  done
+  # Odysseus: chats, settings, memory, skills. Leaves out tools/caches that reinstall themselves.
+  if [ -n "${ODYSSEUS_DIR:-}" ] && [ -d "$ODYSSEUS_DIR/data" ]; then
+    mkdir -p "$SNAP/odysseus-data"
+    rsync -a --delete --exclude /local --exclude /fastembed_cache --exclude /huggingface \
+      --exclude /cache --exclude /logs --exclude /tts_cache "$ODYSSEUS_DIR/data/" "$SNAP/odysseus-data/" || rc=1
+  fi
+  for s in "${stopped[@]}"; do systemctl start "$s"; done
+  for c in "${dstopped[@]}"; do docker start "$c" >/dev/null; done
+  return $rc
+}
+
+paths(){
+  for p in "${MEDIA_DIR:-/srv/media}" "$SNAP" /etc/jellyfin /etc/navidrome ${ODYSSEUS_DIR:+"$ODYSSEUS_DIR"} \
+           "$HOME_DIR/mythstead" "$HOME_DIR/.mythstead" \
+           /etc/systemd/system/apollo.service /etc/systemd/system/phantasos.service \
+           /etc/systemd/system/olympus.service /etc/fstab \
+           /opt/mnemosyne/.env /opt/mnemosyne/docker-compose.yml \
+           /opt/clio/config /opt/clio/metadata /opt/clio/docker-compose.yml \
+           /opt/AdGuardHome/AdGuardHome.yaml \
+           /opt/athena/backup /opt/athena/data /opt/athena/.env /opt/athena/paperless.env /opt/athena/docker-compose.yml \
+           /opt/hermes/backup /opt/hermes/html/config /opt/hermes/.env /opt/hermes/docker-compose.yml \
+           /opt/hestia/config /opt/hestia/docker-compose.yml; do
+    [ -e "$p" ] && echo "$p"
+  done; }
+excludes(){ # $1 = the place's kind
+  if [ -n "${ODYSSEUS_DIR:-}" ]; then echo "--exclude=$ODYSSEUS_DIR/data"; echo "--exclude=$ODYSSEUS_DIR/logs"; fi
+  echo "--exclude=**/transcodes"
+  M="${MEDIA_DIR:-/srv/media}"
+  echo "--exclude=$M/photos/thumbs"; echo "--exclude=$M/photos/encoded-video"   # Mnemosyne remakes these itself
+  echo "--exclude=/opt/clio/metadata/cache"; echo "--exclude=/opt/clio/metadata/logs"   # Clio remakes these
+  echo "--exclude=/opt/athena/data/log"
+  echo "--exclude=$M/documents/.athena/pages"; echo "--exclude=$M/documents/.athena/work"   # Athena remakes these
+  echo "--exclude=$M/documents/.athena/athena.db*"   # the nightly copy (athena-backup.db) is the one to keep
+  echo "--exclude=$M/drive/appdata_*/preview"   # Hermes remakes its previews
+  echo "--exclude=$HOME_DIR/.mythstead/hermes"  # Hermes's sign-ins: they're made again when you sign in
+  echo "--exclude=/opt/hestia/config/home-assistant_v2.db*"; echo "--exclude=/opt/hestia/config/*.log*"
+  echo "--exclude=$M/.cleared"                  # cleared-out films: on their way to being deleted
+  # Clouds get everything except films, shows and audiobooks: they're too big for most cloud plans,
+  # and they can usually be found again. Drives get everything.
+  if [ "$1" = cloud ]; then for x in movies shows inbox books/audiobooks books/podcasts; do echo "--exclude=$M/$x"; done; fi; }
+
+# ---------------------------------------------------------------- the nightly backup
+backup(){
+  # After a boot (missed 3am run) give the apps a moment to start.
+  [ "$(cut -d. -f1 /proc/uptime)" -lt 180 ] && sleep 120
+  local start; start=$(date -Is)
+  local lines=() fail=0 done_ok=0 results; results=$(mktemp)
+  if ! stage; then lines+=("⚠ copying the app databases had a problem"); fail=1; fi
+  mapfile -t P < <(paths)
+  local n=0
+  while IFS=$'\x1f' read -r id kind repo mount usb name; do
+    n=$((n + 1))
+    if [ "$kind" = drive ] && ! drive_ok "$mount"; then
+      if [ "$usb" = 1 ]; then lines+=("⚠ $name wasn't plugged in, so it wasn't updated. Plug it in and press Back up now in Olympus.")
+      else lines+=("✗ $name: the drive isn't there (unplugged, or not mounted at $mount)"); fail=1; fi
+      printf '%s\tmissing\t0\t0\t0\t%s\t0\n' "$id" "$([ "$usb" = 1 ] && echo 'not plugged in' || echo 'drive not found')" >> "$results"
+      continue
+    fi
+    mapfile -t X < <(excludes "$kind")
+    local out summary; out=$("$R" -r "$repo" backup --host mythstead --tag nightly --json --quiet "${X[@]}" "${P[@]}" 2>&1 | tail -n 5)
+    summary=$(echo "$out" | grep '"message_type":"summary"' | tail -n1)
+    if [ -n "$summary" ]; then
+      local added count total free=0
+      added=$(echo "$summary" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("data_added",0))')
+      "$R" -r "$repo" forget --host mythstead --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune --quiet >/dev/null 2>&1 \
+        || lines+=("⚠ $name: tidying old backups failed")
+      count=$("$R" -r "$repo" snapshots --json 2>/dev/null | python3 -c 'import json,sys;print(len(json.load(sys.stdin)))' 2>/dev/null || echo 0)
+      total=$("$R" -r "$repo" stats --mode raw-data --json 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin).get("total_size",0))' 2>/dev/null || echo 0)
+      [ "$kind" = drive ] && free=$(df -B1 --output=avail "$mount" 2>/dev/null | tail -1 | tr -d ' ')
+      lines+=("✓ $name: +$(human "$added"), $count backups, $(human "$total") used")
+      printf '%s\tok\t%s\t%s\t%s\t\t%s\n' "$id" "$added" "$count" "$total" "${free:-0}" >> "$results"
+      done_ok=1
+    else
+      fail=1; local err; err=$(echo "$out" | tail -n1 | tr -d '"\\\t' | cut -c1-200)
+      lines+=("✗ $name: $err")
+      printf '%s\tfailed\t0\t0\t0\t%s\t0\n' "$id" "$err" >> "$results"
+    fi
+  done < <(places)
+  if [ "$n" = 0 ]; then fail=1; lines+=("✗ Nothing was backed up: no backup place yet. Add a USB drive, hard drive or cloud in Olympus › Settings › Backups."); fi
+  [ "$n" -gt 0 ] && [ "$done_ok" = 0 ] && fail=1          # a USB drive left unplugged is fine, as long as something was backed up
+  python3 - "$PLACES" "$results" "$start" "$(date -Is)" "$fail" "$n" > "$STATE/status.json" <<'PY'
+import json, sys
+places = {p["id"]: p for p in json.load(open(sys.argv[1]))}
+out = {"places": [], "started": sys.argv[3], "finished": sys.argv[4], "ok": sys.argv[5] == "0", "nowhere": sys.argv[6] == "0"}
+for line in open(sys.argv[2]):
+    pid, state, added, count, size, err, free = (line.rstrip("\n").split("\t") + [""] * 7)[:7]
+    p = places.get(pid, {})
+    out["places"].append({"id": pid, "name": p.get("name", pid), "kind": p.get("kind"), "usb": bool(p.get("usb")),
+                          "ok": state == "ok", "missing": state == "missing", "error": err or None,
+                          "added": int(added or 0), "snapshots": int(count or 0), "size": int(size or 0), "free": int(free or 0)})
+print(json.dumps(out))
+PY
+  chmod 644 "$STATE/status.json"; rm -f "$results"
+  local msg; msg=$(printf '%s\n' "${lines[@]}")
+  echo "$msg"
+  if [ $fail = 0 ]; then notify "Backup done" low "white_check_mark,floppy_disk" "$msg"
+  else notify "Backup problem" high "warning,floppy_disk" "$msg"; fi
+  # Monthly: verify a sample of the stored data.
+  [ "$(date +%d)" = 01 ] && check quiet
+  return $fail
+}
+
+check(){
+  local bad=0
+  while IFS=$'\t' read -r id repo; do
+    echo "Checking $(name_of "$id")…"
+    "$R" -r "$repo" check --read-data-subset=10% >/tmp/hb-check.log 2>&1 || { bad=1; notify "Backup check failed" high warning "$id: $(tail -n2 /tmp/hb-check.log)"; }
+    [ "${1:-}" = quiet ] || tail -n2 /tmp/hb-check.log
+  done < <(repos)
+  [ $bad = 0 ] && [ "${1:-}" != quiet ] && echo "All good."
+  return $bad
+}
+
+testrestore(){
+  local bad=0
+  while IFS=$'\t' read -r id repo; do
+    local t; t=$(mktemp -d)
+    local f="$HOME_DIR/.mythstead/settings.env"
+    "$R" -r "$repo" restore latest --host mythstead --target "$t" --include "$f" --quiet >/dev/null
+    if cmp -s "$f" "$t$f"; then echo "✓ $(name_of "$id"): restored your Mythstead settings and they match"
+    else echo "✗ $(name_of "$id"): restore test failed"; bad=1; fi
+    rm -rf "$t"
+  done < <(repos)
+  return $bad
+}
+
+# ---------------------------------------------------------------- backup places (for Olympus and the setup)
+places_json(){ # every place, with how its last backup went and whether it's there now
+  local live; live=$(mktemp)
+  while IFS=$'\x1f' read -r id kind repo mount usb name; do
+    local here=1 free=0
+    if [ "$kind" = drive ]; then drive_ok "$mount" || here=0; [ $here = 1 ] && free=$(df -B1 --output=avail "$mount" 2>/dev/null | tail -1 | tr -d ' '); fi
+    printf '%s\t%s\t%s\n' "$id" "$here" "${free:-0}" >> "$live"
+  done < <(places)
+  local running=false; systemctl is-active -q mythstead-backup.service 2>/dev/null && running=true
+  python3 - "$PLACES" "$live" "$STATE/status.json" "$running" <<'PY'
+import json, sys
+places = json.load(open(sys.argv[1]))
+live = {l.split("\t")[0]: l.rstrip("\n").split("\t") for l in open(sys.argv[2]) if l.strip()}
+try:
+    st = json.load(open(sys.argv[3]))
+except (OSError, ValueError):
+    st = {}
+last = {p["id"]: p for p in st.get("places") or []}
+out = []
+for p in places:
+    l = live.get(p["id"], ["", "1", "0"])
+    q = {k: p.get(k) for k in ("id", "kind", "name", "usb", "provider", "mount")}
+    q.update({"here": l[1] == "1", "free": int(l[2] or 0), "last": last.get(p["id"]), "added": p.get("added")})
+    out.append(q)
+print(json.dumps({"places": out, "running": sys.argv[4] == "true", "finished": st.get("finished"), "ok": st.get("ok")}))
+PY
+  rm -f "$live"; }
+
+drives_json(){ # drives a backup could go on: not the system drive, with a filesystem
+  if is_wsl; then
+    python3 - "$PLACES" <<'PY'
+import json, os, shutil, string, sys
+used = {p.get("mount") for p in json.load(open(sys.argv[1]))}
+out = []
+for L in string.ascii_lowercase:
+    m = f"/mnt/{L}"
+    if L == "c" or not os.path.ismount(m):
+        continue
+    try:
+        du = shutil.disk_usage(m)
+    except OSError:
+        continue
+    out.append({"key": m, "label": f"{L.upper()}: drive", "size": du.total, "free": du.free, "usb": False,
+                "mounted": m, "inUse": m in used, "media": os.path.realpath(os.environ.get("MEDIA_DIR", "/srv/media")).startswith(m + "/")})
+print(json.dumps({"drives": out, "windows": True}))
+PY
+    return
+  fi
+  local rootdisk; rootdisk=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)" 2>/dev/null | head -1)
+  local blk; blk=$(mktemp)
+  lsblk -J -b -o NAME,UUID,LABEL,SIZE,FSAVAIL,FSTYPE,MOUNTPOINT,RM,HOTPLUG,TRAN,TYPE,MODEL > "$blk" 2>/dev/null
+  MEDIA_DIR="${MEDIA_DIR:-/srv/media}" python3 - "$PLACES" "$rootdisk" "$blk" <<'PY'
+import json, os, sys
+used = json.load(open(sys.argv[1]))
+used_uuid = {p.get("uuid") for p in used}; used_mount = {p.get("mount") for p in used}
+rootdisk = sys.argv[2]
+media = os.path.realpath(os.environ["MEDIA_DIR"])
+out = []
+def walk(devs, disk=None):
+    for d in devs:
+        top = disk or d
+        if d.get("type") == "disk" and d.get("name") == rootdisk:
+            continue                                          # the system drive: never a backup place
+        fs, mp = d.get("fstype") or "", d.get("mountpoint") or ""
+        if d.get("uuid") and fs and fs not in ("swap", "LVM2_member", "crypto_LUKS", "linux_raid_member") \
+                and mp not in ("/", "/boot", "/boot/efi", "[SWAP]") and not mp.startswith("/mnt/wsl"):
+            usb = top.get("tran") == "usb" or bool(top.get("rm")) or bool(top.get("hotplug"))
+            name = d.get("label") or (top.get("model") or "").strip() or d.get("name")
+            out.append({"key": d["uuid"], "label": name, "size": int(d.get("size") or 0), "free": int(d.get("fsavail") or 0) if mp else None,
+                        "usb": usb, "mounted": mp or None, "fstype": fs,
+                        "inUse": d["uuid"] in used_uuid or bool(mp and mp in used_mount),
+                        "media": bool(mp) and (media == mp or media.startswith(mp.rstrip("/") + "/"))})
+        walk(d.get("children") or [], top)
+walk(json.load(open(sys.argv[3])).get("blockdevices", []))
+print(json.dumps({"drives": out, "windows": False}))
+PY
+  rm -f "$blk"
+}
+
+new_id(){ echo "$1-$(head -c 3 /dev/urandom | od -An -tx1 | tr -d ' \n')"; }
+add_place(){ # json of the new place
+  python3 - "$PLACES" "$1" <<'PY'
+import fcntl, json, os, sys
+new = json.loads(sys.argv[2])
+path = sys.argv[1]
+with open(path + ".lock", "w") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    try:
+        ps = json.load(open(path))
+    except (OSError, ValueError):
+        ps = []
+    ps = [p for p in ps if p.get("id") != new["id"]]
+    ps.append(new)
+    with open(path + ".tmp", "w") as f:
+        json.dump(ps, f, indent=1)
+    os.chmod(path + ".tmp", 0o600)
+    os.replace(path + ".tmp", path)
+PY
+}
+fail_json(){ python3 -c 'import json,sys;print(json.dumps({"ok":False,"error":sys.argv[1]}))' "$1"; exit 1; }
+clean_name(){ printf '%s' "$1" | tr -d '\000-\037"\\' | cut -c1-40; }
+
+# make a repository, or use the one already there (made with this same password)
+init_repo(){ # repo
+  if "$R" -r "$1" cat config >/dev/null 2>&1; then return 0; fi
+  local err; err=$("$R" -r "$1" cat config 2>&1)
+  if echo "$err" | grep -qi "wrong password\|no key found"; then
+    fail_json "There are Mythstead backups there already, made with a different backup password. Use another place, or remove that folder first."
+  fi
+  "$R" -r "$1" init >/dev/null 2>/tmp/mythstead-init.log || fail_json "Couldn't start the backups there: $(tail -n1 /tmp/mythstead-init.log | cut -c1-160)"
+}
+
+add_drive(){ # key (a drive's UUID, or /mnt/<letter> on Windows) and a name
+  local key="$1" name; name=$(clean_name "${2:-}")
+  local mount usb=false uuid=""
+  if is_wsl; then
+    [[ "$key" =~ ^/mnt/[d-z]$ ]] && mountpoint -q "$key" || fail_json "That isn't one of this PC's drives."
+    mount="$key"; [ -n "$name" ] || { name="${key#/mnt/}"; name="${name^^}: drive"; }
+  else
+    [[ "$key" =~ ^[A-Za-z0-9-]{4,40}$ ]] || fail_json "That isn't one of this PC's drives."
+    local info; info=$(lsblk -J -o UUID,LABEL,MOUNTPOINT,FSTYPE,PATH,TRAN,RM,HOTPLUG,PKNAME 2>/dev/null | python3 -c '
+import json,sys
+key=sys.argv[1]
+def walk(ds, top=None):
+    for d in ds:
+        t = top or d
+        if d.get("uuid") == key:
+            usb = t.get("tran") == "usb" or bool(t.get("rm")) or bool(t.get("hotplug"))
+            print("\x1f".join([d.get("mountpoint") or "", d.get("fstype") or "", d.get("label") or "", "1" if usb else "0"])); return True
+        if walk(d.get("children") or [], t): return True
+walk(json.load(sys.stdin)["blockdevices"])' "$key")
+    [ -n "$info" ] || fail_json "That drive isn't plugged in any more."
+    IFS=$'\x1f' read -r mount fstype label usbflag <<< "$info"
+    [ "$usbflag" = 1 ] && usb=true; uuid="$key"
+    [ -n "$name" ] || name=$(clean_name "${label:-$([ $usb = true ] && echo 'USB drive' || echo 'Backup drive')}")
+    if [ -z "$mount" ]; then
+      # not in use yet: give it a permanent place (it's mounted again at every start, and a missing USB drive doesn't stop the PC starting)
+      mount="/mnt/mythstead-${key:0:8}"; mkdir -p "$mount"
+      grep -q "UUID=$key " /etc/fstab || echo "UUID=$key $mount auto defaults,nofail,x-systemd.device-timeout=10s 0 0  # Mythstead backups" >> /etc/fstab
+      systemctl daemon-reload 2>/dev/null || true
+      mount "$mount" 2>/tmp/mythstead-mount.log || fail_json "Couldn't open that drive: $(tail -n1 /tmp/mythstead-mount.log | cut -c1-140)"
+    fi
+  fi
+  drive_ok "$mount" || fail_json "That drive can't be written to (it may be read-only, or full)."
+  case "$(realpath -m "${MEDIA_DIR:-/srv/media}")/" in "$mount"/*) MEDIA_WARN=1 ;; esac
+  local repo="$mount/$DRIVE_FOLDER" id; id=$(new_id drive)
+  mkdir -p "$repo" || fail_json "Couldn't make a backups folder on that drive."
+  init_repo "$repo"
+  add_place "$(python3 -c 'import json,sys; print(json.dumps({"id":sys.argv[1],"kind":"drive","name":sys.argv[2],"repo":sys.argv[3],"mount":sys.argv[4],"uuid":sys.argv[5],"usb":sys.argv[6]=="true","added":sys.argv[7]}))' \
+    "$id" "$name" "$repo" "$mount" "$uuid" "$usb" "$(date -Is)")"
+  python3 -c 'import json,sys;print(json.dumps({"ok":True,"id":sys.argv[1],"sameAsMedia":sys.argv[2]=="1"}))' "$id" "${MEDIA_WARN:-0}"
+}
+
+add_cloud(){ # provider (koofr | webdav | rclone), then: koofr <email> | webdav <address> <username> | rclone <remote>,
+            # then an optional name for it; the password comes on stdin
+  local provider="$1" id name remote pass="" repo given=""
+  [ "$provider" = rclone ] || IFS= read -r pass || true
+  case "$provider" in
+    koofr)
+      local email="${2:-}"; [[ "$email" =~ ^[^[:space:]@]+@[^[:space:]@]+$ ]] || fail_json "Type the email address of your Koofr account."
+      [ -n "$pass" ] || fail_json "Paste the app password you made in Koofr."
+      id=$(new_id cloud); remote="$id"; name="Koofr"; given="${3:-}"
+      rclone config create "$remote" koofr provider=koofr user="$email" password="$pass" --obscure >/dev/null 2>&1 || fail_json "Couldn't save the Koofr sign-in." ;;
+    webdav)
+      local url="${2:-}" user="${3:-}"
+      [[ "$url" =~ ^https://[^[:space:]]+$ ]] || fail_json "Paste the cloud's WebDAV address. It starts with https://"
+      id=$(new_id cloud); remote="$id"; name=$(clean_name "$(echo "$url" | sed -E 's#^https://([^/:]+).*#\1#')"); given="${4:-}"
+      rclone config create "$remote" webdav url="$url" vendor=other user="$user" pass="$pass" --obscure >/dev/null 2>&1 || fail_json "Couldn't save that sign-in." ;;
+    rclone)
+      remote="${2:-}"; [[ "$remote" =~ ^[A-Za-z0-9_-]{1,40}$ ]] && rclone listremotes 2>/dev/null | grep -qx "$remote:" \
+        || fail_json "There's no rclone remote called that. Make it first with:  sudo rclone config --config $RCLONE_CONFIG"
+      id=$(new_id cloud); name=$(clean_name "$remote"); given="${3:-}" ;;
+    *) fail_json "Pick Koofr, a WebDAV cloud, or an rclone remote." ;;
+  esac
+  [ -n "$(clean_name "$given")" ] && name=$(clean_name "$given")
+  chmod 600 "$RCLONE_CONFIG" 2>/dev/null || true
+  # signing in and making the backups folder in one go (it's made if it isn't there yet)
+  if [ "$provider" = webdav ]; then                         # the address's own folder first, if it isn't there yet
+    local origin sub
+    origin="${url%%://*}://$(echo "${url#*://}" | cut -d/ -f1)/"
+    sub="${url#"$origin"}"; sub="${sub%/}"
+    [ -n "$sub" ] && RCLONE_WEBDAV_URL="$origin" RCLONE_WEBDAV_VENDOR=other RCLONE_WEBDAV_USER="$user" \
+      RCLONE_WEBDAV_PASS="$(rclone obscure "$pass")" rclone mkdir ":webdav:$sub" >/dev/null 2>&1
+  fi
+  if ! rclone mkdir "$remote:$CLOUD_FOLDER" >/dev/null 2>/tmp/mythstead-cloud.log || ! rclone lsd "$remote:$CLOUD_FOLDER" >/dev/null 2>>/tmp/mythstead-cloud.log; then
+    [ "$provider" = rclone ] || rclone config delete "$remote" >/dev/null 2>&1
+    if grep -qiE "401|403|unauthori[sz]ed|forbidden|password|credentials" /tmp/mythstead-cloud.log; then
+      fail_json "The cloud didn't accept that sign-in. Check the email or username and the password, then try again."
+    elif grep -qiE "no such host|dial tcp|timeout|connection refused|certificate" /tmp/mythstead-cloud.log; then
+      fail_json "Couldn't reach that cloud. Check the address and this PC's internet, then try again."
+    fi
+    fail_json "Couldn't sign in to that cloud. Check the details and try again. ($(tail -n1 /tmp/mythstead-cloud.log | sed 's/.*ERROR : //' | cut -c1-120))"
+  fi
+  repo="rclone:$remote:$CLOUD_FOLDER"
+  init_repo "$repo"
+  add_place "$(python3 -c 'import json,sys; print(json.dumps({"id":sys.argv[1],"kind":"cloud","provider":sys.argv[2],"name":sys.argv[3],"remote":sys.argv[4],"repo":sys.argv[5],"usb":False,"added":sys.argv[6]}))' \
+    "$id" "$provider" "$name" "$remote" "$repo" "$(date -Is)")"
+  python3 -c 'import json,sys;print(json.dumps({"ok":True,"id":sys.argv[1]}))' "$id"
+}
+
+remove_place(){ # id: forget the place. The backups already there are left untouched.
+  local id="$1"; [[ "$id" =~ ^[a-z0-9-]{1,40}$ ]] || fail_json "That isn't one of your backup places."
+  python3 - "$PLACES" "$id" <<'PY' || fail_json "That isn't one of your backup places."
+import fcntl, json, os, sys
+path, pid = sys.argv[1], sys.argv[2]
+with open(path + ".lock", "w") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    ps = json.load(open(path))
+    gone = [p for p in ps if p.get("id") == pid]
+    if not gone:
+        sys.exit(1)
+    with open(path + ".tmp", "w") as f:
+        json.dump([p for p in ps if p.get("id") != pid], f, indent=1)
+    os.chmod(path + ".tmp", 0o600)
+    os.replace(path + ".tmp", path)
+    print("\x1f".join([gone[0].get("kind", ""), gone[0].get("provider", ""), gone[0].get("remote", ""), gone[0].get("uuid", ""), gone[0].get("mount", "")]))
+PY
+  echo '{"ok":true}'
+}
+
+# ---- for Olympus's Restore sheet: browse and restore, limited to your media and home folders ----
+allowed(){ local p; p=$(realpath -m -- "$1"); M="${MEDIA_DIR:-/srv/media}"; case "$p" in "$M"|"$M"/*|"$HOME_DIR"|"$HOME_DIR"/*) return 0 ;; *) return 1 ;; esac; }
+valid_snap(){ [[ "$1" =~ ^[0-9a-f]{8,64}$ || "$1" = latest ]]; }
+
+case "${1:-backup}" in
+  backup|now) backup ;;
+  list) while IFS=$'\t' read -r id repo; do echo "== $id =="; "$R" -r "$repo" snapshots --compact; done < <(repos) ;;
+  places) n=0; while IFS=$'\x1f' read -r id kind repo mount usb name; do n=1
+            state=""; [ "$kind" = drive ] && ! drive_ok "$mount" && state="  (not plugged in)"
+            printf '  %-22s %-6s %s%s\n' "$name" "$kind" "$repo" "$state"; done < <(places)
+          [ $n = 1 ] || echo "  No backup places yet. Add one in Olympus › Settings › Backups." ;;
+  check) check ;;
+  test) testrestore ;;
+  restore)
+    place=${2:?which place (see: mythstead-backup places)}; what=${3:?path to restore, e.g. /srv/media/music}; snap=${4:-latest}
+    repo=$(repo_of "$place"); [ -n "$repo" ] || { echo "No backup place called $place."; exit 1; }
+    mkdir -p /tmp/restore
+    "$R" -r "$repo" restore "$snap" --host mythstead --target /tmp/restore --include "$what"
+    chown -R "$(stat -c %U "$HOME_DIR")": /tmp/restore
+    echo "Restored into /tmp/restore$what — copy back what you need." ;;
+  places-json) places_json ;;
+  drives-json) drives_json ;;
+  add-drive) add_drive "${2:-}" "${3:-}" ;;
+  add-cloud) add_cloud "${2:-}" "${3:-}" "${4:-}" "${5:-}" ;;
+  remove-place)
+    out=$(remove_place "${2:-}") || { echo "$out"; exit 1; }
+    # a cloud sign-in Mythstead made is removed with it; a drive's mount entry stays (harmless) unless it was Mythstead's own
+    while IFS=$'\x1f' read -r kind provider remote uuid mount; do
+      [ "$kind" = cloud ] && [ "$provider" != rclone ] && [ -n "$remote" ] && rclone config delete "$remote" >/dev/null 2>&1
+      if [ "$kind" = drive ] && [ -n "$uuid" ] && [[ "$mount" == /mnt/mythstead-* ]]; then
+        umount "$mount" 2>/dev/null; sed -i "\#^UUID=$uuid $mount .*Mythstead backups\$#d" /etc/fstab; rmdir "$mount" 2>/dev/null
+      fi
+    done <<< "$(echo "$out" | head -n1)"
+    echo "$out" | tail -n1 ;;
+  run-now) systemctl start --no-block mythstead-backup.service && echo '{"ok":true}' ;;
+  snapshots-json)
+    while IFS=$'\t' read -r id repo; do
+      printf '{"place":%s,"name":%s,"snapshots":%s}\n' "$(jstr "$id")" "$(jstr "$(python3 -c 'import json,sys;print(next((p.get("name","") for p in json.load(open(sys.argv[1])) if p.get("id")==sys.argv[2]),""))' "$PLACES" "$id")")" \
+        "$("$R" -r "$repo" snapshots --json --host mythstead 2>/dev/null || echo '[]')"
+    done < <(repos) | python3 -c 'import sys,json; print(json.dumps([json.loads(l) for l in sys.stdin if l.strip()]))' ;;
+  ls-json)
+    repo=$(repo_of "${2:-}"); snap=${3:-}; what=$(realpath -m -- "${4:-/}")
+    [ -n "$repo" ] && valid_snap "$snap" && allowed "$what" || { echo '{"error":"not allowed"}'; exit 2; }
+    "$R" -r "$repo" ls --json "$snap" "$what" ;;
+  restore-to)
+    repo=$(repo_of "${2:-}"); snap=${3:-}; what=$(realpath -m -- "${4:-/}")
+    [ -n "$repo" ] && valid_snap "$snap" && allowed "$what" || { echo '{"error":"not allowed"}'; exit 2; }
+    me=$(stat -c %U "$HOME_DIR"); dest="$HOME_DIR/Restored/$(date +%Y-%m-%d)"
+    tmp=$(mktemp -d /var/tmp/mythstead-restore.XXXXXX)
+    if ! "$R" -r "$repo" restore "$snap" --host mythstead --target "$tmp" --include "$what" >/dev/null 2>&1 || [ ! -e "$tmp$what" ]; then
+      rm -rf "$tmp"; echo '{"error":"restore failed"}'; exit 1
+    fi
+    mkdir -p "$dest"; name=$(basename "$what"); out="$dest/$name"; n=2
+    while [ -e "$out" ]; do out="$dest/$name ($n)"; n=$((n + 1)); done     # never overwrite
+    mv "$tmp$what" "$out"; rm -rf "$tmp"
+    chown -R "$me": "$HOME_DIR/Restored"
+    python3 -c 'import json,sys; print(json.dumps({"to": sys.argv[1]}))' "$out" ;;
+  *) sed -n '2,11p' "$0" ;;
+esac

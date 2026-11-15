@@ -664,15 +664,37 @@ def _count(folder, types):
     return n
 
 
-def _reachable(url):
+# ---------- Lyra (Apollo's music tidier): its optional online extras, off unless switched on ----------
+LYRA_SETTINGS = os.path.expanduser("~/.mythstead/lyra.json")      # the same file tidy-music.py reads
+LYRA_EXTRAS = [
+    ("lyrics", "Online lyrics", "Looks up lyrics in LRCLIB, a free lyrics library, for songs that have none saved"),
+    ("covers", "Online album covers", "Finds covers for albums with none, from MusicBrainz and the Cover Art Archive"),
+]
+
+
+def _lyra_settings():
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mythstead-Olympus/1.0 ( " + SUPPORT_URL_OR_DEFAULT + " )"})
-        with urllib.request.urlopen(req, timeout=10):
-            return "ok"
-    except urllib.error.HTTPError as e:
-        return "ok" if e.code < 500 else f"it answered {e.code}"
-    except Exception as e:
-        return str(getattr(e, "reason", "") or e)[:100]
+        with open(LYRA_SETTINGS) as f:
+            s = json.load(f)
+        return s if isinstance(s, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def lyra_extras():
+    s = _lyra_settings()
+    return [{"key": k, "label": label, "about": about, "on": bool(s.get(k))} for k, label, about in LYRA_EXTRAS]
+
+
+def set_lyra_extra(what, on):
+    if what not in {k for k, _, _ in LYRA_EXTRAS}:
+        raise ValueError("That isn't one of Lyra's settings")
+    s = _lyra_settings()
+    s[what] = bool(on)
+    os.makedirs(os.path.dirname(LYRA_SETTINGS), exist_ok=True)
+    with open(LYRA_SETTINGS + ".tmp", "w") as f:
+        json.dump(s, f)
+    os.replace(LYRA_SETTINGS + ".tmp", LYRA_SETTINGS)
 
 
 SUPPORT_URL_OR_DEFAULT = os.environ.get("SUPPORT_URL") or "https://www.patreon.com/mythstead"
@@ -688,6 +710,13 @@ def media_check(lines=None):
             if m:
                 reasons[m.group(1)] = m.group(2)
     waiting = []
+    try:                                                          # Lyra's best guesses, for "Say what it is"
+        with open(os.path.expanduser("~/.mythstead/lyra-suggest.json")) as f:
+            guesses = json.load(f)
+        if not isinstance(guesses, dict):
+            guesses = {}
+    except (OSError, ValueError):
+        guesses = {}
     for root, dirs, files in os.walk(INBOX):
         dirs[:] = [d for d in dirs if not d.startswith(".") and not (root == INBOX and d == "documents")]
         for f in files:
@@ -700,7 +729,10 @@ def media_check(lines=None):
                 size = os.path.getsize(os.path.join(root, f))
             except OSError:
                 size = 0
-            waiting.append({"path": rel, "kind": kind, "size": size, "why": reasons.get(rel, "waiting to be filed")})
+            item = {"path": rel, "kind": kind, "size": size, "why": reasons.get(rel, "waiting to be filed")}
+            if kind == "song" and isinstance(guesses.get(rel), dict):
+                item["suggest"] = {k: str(guesses[rel].get(k) or "")[:200] for k in ("artist", "title")}
+            waiting.append(item)
     films = {"folder": _count(os.path.join(MEDIA, "movies"), VIDEO_TYPES) + _count(os.path.join(MEDIA, "shows"), VIDEO_TYPES)}
     if "phantasos" in APPS or os.path.exists(os.path.expanduser("~/.mythstead/jellyfin-key")):
         if not _jf_key():
@@ -724,8 +756,7 @@ def media_check(lines=None):
             except Exception as e:
                 films["problem"], films["error"] = "jellyfin", str(e)[:100]
     music = {"folder": _count(os.path.join(MEDIA, "music"), SONG_TYPES)}
-    return {"inbox": waiting, "films": films, "music": music,
-            "lookup": _reachable("https://musicbrainz.org/ws/2/artist?query=beatles&limit=1&fmt=json") if any(w["kind"] == "song" for w in waiting) else None}
+    return {"inbox": waiting, "films": films, "music": music}
 
 
 def media_fix():
@@ -973,9 +1004,9 @@ class RestoreNotSetUp(Exception):
     pass
 
 
-def runner(*args, timeout=120):
+def runner(*args, timeout=120, input=None):
     cmd = [RUNNER, *args] if os.environ.get("BACKUP_RUNNER_NO_SUDO") else ["sudo", "-n", RUNNER, *args]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, input=input)
     if r.returncode != 0 and ("password is required" in r.stderr or "not allowed to execute" in r.stderr or "sudoers" in r.stderr):
         raise RestoreNotSetUp()
     return r
@@ -988,6 +1019,48 @@ def restore_places():
                                     key=lambda x: x["time"], reverse=True)
     return {"places": out, "roots": [{"name": "Media", "path": MEDIA},
                                      {"name": "Home folder", "path": os.path.expanduser("~")}]}
+
+
+# ---------- backup places (Kronos): add, see and remove USB drives, hard drives and clouds ----------
+def _runner_json(*args, timeout=120, input=None):
+    r = runner(*args, timeout=timeout, input=input)
+    try:
+        return json.loads((r.stdout or "").strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        raise RuntimeError((r.stderr or r.stdout or "no answer").strip()[-200:])
+
+
+def backup_places():
+    return _runner_json("places-json", timeout=60)
+
+
+def backup_drives():
+    return _runner_json("drives-json", timeout=30)
+
+
+def backup_add(body):
+    name = str(body.get("name", ""))[:40]
+    if body.get("kind") == "drive":
+        out = _runner_json("add-drive", str(body.get("key", ""))[:60], name, timeout=180)
+    else:
+        provider = str(body.get("provider", ""))
+        if provider == "koofr":
+            args = ["koofr", str(body.get("email", "")).strip()[:200], name]
+        elif provider == "webdav":
+            args = ["webdav", str(body.get("url", "")).strip()[:500], str(body.get("user", "")).strip()[:200], name]
+        elif provider == "rclone":
+            args = ["rclone", str(body.get("remote", "")).strip()[:40], name]
+        else:
+            raise ValueError("Pick Koofr, a WebDAV cloud, or an rclone remote")
+        # the password goes in on its own line, never on the command line (where other programs could see it)
+        out = _runner_json("add-cloud", *args, timeout=600, input=str(body.get("password", "")).replace("\n", "") + "\n")
+    if out.get("ok"):
+        threading.Thread(target=lambda: runner("run-now", timeout=30), daemon=True).start()   # back up to it straight away
+    return out
+
+
+def backup_remove(pid):
+    return _runner_json("remove-place", str(pid)[:40], timeout=60)
 
 
 def restore_ls(place, snap, path):
@@ -1287,7 +1360,45 @@ def updater(*args, timeout=600):
 IRIS_DIR = os.environ.get("IRIS_DIR", "/var/lib/iris")
 IRIS_STATE = os.path.expanduser(os.environ.get("IRIS_STATE", "~/.mythstead/iris.json"))
 SPEED_EVERY = int(os.environ.get("IRIS_SPEED_HOURS", "6")) * 3600
-SPEED_URL = os.environ.get("IRIS_SPEED_URL", "https://speed.cloudflare.com").rstrip("/")
+# Internet speed tests need an outside server, so they're off until the owner turns them on and picks one (in Iris).
+SPEED_SETTINGS = os.path.expanduser("~/.mythstead/iris-speed.json")
+SPEED_SERVERS = {   # key -> (name shown, address, measures upload too)
+    "cloudflare": ("Cloudflare's public speed test", "https://speed.cloudflare.com", True),
+}
+SPEED_TEST_BYTES = 25_000_000                                        # per download stream (4 streams), so about 100 MB a test
+
+
+def speed_settings():
+    try:
+        with open(SPEED_SETTINGS) as f:
+            s = json.load(f)
+        if not isinstance(s, dict):
+            s = {}
+    except (OSError, ValueError):
+        s = {}
+    server = s.get("server") if s.get("server") in SPEED_SERVERS or s.get("server") == "custom" else "cloudflare"
+    return {"on": bool(s.get("on")), "server": server, "url": str(s.get("url") or "")[:500]}
+
+
+def set_speed_settings(on, server, url):
+    url = (url or "").strip()
+    if server not in SPEED_SERVERS and server != "custom":
+        raise ValueError("Pick one of the test servers")
+    if on and server == "custom" and not re.fullmatch(r"https?://[^\s/]+(/\S*)?", url):
+        raise ValueError("Paste the full address of a large file, starting with https://")
+    os.makedirs(os.path.dirname(SPEED_SETTINGS), exist_ok=True)
+    with open(SPEED_SETTINGS + ".tmp", "w") as f:
+        json.dump({"on": bool(on), "server": server, "url": url}, f)
+    os.replace(SPEED_SETTINGS + ".tmp", SPEED_SETTINGS)
+
+
+def speed_target():
+    """(name, download address, upload address or None) for the server the owner picked."""
+    s = speed_settings()
+    if s["server"] == "custom":
+        return "your own test file", s["url"], None
+    name, base, upload = SPEED_SERVERS[s["server"]]
+    return name, f"{base}/__down?bytes={SPEED_TEST_BYTES}", (f"{base}/__up" if upload else None)
 _iris_lock = threading.Lock()
 _speed = {"running": False}
 
@@ -1332,27 +1443,32 @@ def iris_history(hours=24):
 
 
 def speed_test():
-    """Download and upload speed in Mb/s, measured against Cloudflare's speed test (about 120 MB)."""
+    """Download (and, where the server takes it, upload) speed in Mb/s, against the test server the owner picked."""
+    name, down_url, up_url = speed_target()
+
     def down(_):
-        req = urllib.request.Request(SPEED_URL + "/__down?bytes=25000000", headers={"User-Agent": "Olympus-Iris"})
+        req = urllib.request.Request(down_url, headers={"User-Agent": "Olympus-Iris"})
         n = 0
         with urllib.request.urlopen(req, timeout=60) as r:
-            while True:
+            while n < SPEED_TEST_BYTES:                           # a big file of your own: stop after the same amount
                 b = r.read(262144)
                 if not b:
-                    return n
+                    break
                 n += len(b)
+        return n
 
     def up(_):
         data = os.urandom(10_000_000)
-        req = urllib.request.Request(SPEED_URL + "/__up", data=data, method="POST", headers={"User-Agent": "Olympus-Iris", "Content-Type": "application/octet-stream"})
+        req = urllib.request.Request(up_url, data=data, method="POST", headers={"User-Agent": "Olympus-Iris", "Content-Type": "application/octet-stream"})
         with urllib.request.urlopen(req, timeout=60) as r:
             r.read()
         return len(data)
 
     from concurrent.futures import ThreadPoolExecutor
-    res = {"at": time.time()}
+    res = {"at": time.time(), "server": name}
     for kind, fn, streams in (("down", down, 4), ("up", up, 2)):
+        if kind == "up" and not up_url:
+            res["up"] = None; continue
         t = time.time()
         try:
             with ThreadPoolExecutor(streams) as ex:
@@ -1365,7 +1481,7 @@ def speed_test():
 
 
 def run_speed_test():
-    if _speed["running"]:
+    if _speed["running"] or not speed_settings()["on"]:
         return
     _speed["running"] = True
     try:
@@ -1480,7 +1596,7 @@ def speed_loop():
     time.sleep(600)
     while True:
         last = (iris_state().get("speed") or [{}])[-1].get("at", 0)
-        if time.time() - last >= SPEED_EVERY:
+        if speed_settings()["on"] and time.time() - last >= SPEED_EVERY:
             run_speed_test()
         time.sleep(300)
 
@@ -1626,7 +1742,8 @@ def iris_summary():
             for m, r in recs.items() if r.get("name") and not r.get("same") and m not in here and time.time() - (r.get("last") or 0) < 30 * 86400]
     away.sort(key=lambda x: -(x["last"] or 0))
     return {"now": now, "history": hist, "speed": st.get("speed", [])[-60:], "speedRunning": _speed["running"],
-            "devices": devs, "away": away[:40], "verdict": iris_verdict(now, hist, st.get("speed", []), st.get("hush")), "speedEveryHours": SPEED_EVERY // 3600}
+            "devices": devs, "away": away[:40], "verdict": iris_verdict(now, hist, st.get("speed", []), st.get("hush")), "speedEveryHours": SPEED_EVERY // 3600,
+            "speedSettings": speed_settings(), "speedServers": [{"key": k, "name": v[0], "upload": v[2]} for k, v in SPEED_SERVERS.items()]}
 
 
 def iris_check(state):
@@ -1698,7 +1815,7 @@ def iris_check(state):
 PERF_TOOL = os.environ.get("PERF_TOOL", "/usr/local/bin/mythstead-perf")
 FRIENDLY = [("jellyfin", "Phantasos (Jellyfin)"), ("ffmpeg", "Video conversion (Jellyfin)"), ("navidrome", "Apollo (Navidrome)"),
             ("AdGuardHome", "Aegis (AdGuard)"), ("tailscaled", "Tailscale"), ("ollama", "AI models (Ollama)"),
-            ("dockerd", "Docker"), ("containerd", "Docker"), ("restic", "Backup (running now)"), ("rclone", "Backup upload (Koofr)"),
+            ("dockerd", "Docker"), ("containerd", "Docker"), ("restic", "Backup (running now)"), ("rclone", "Backup upload (cloud)"),
             ("Xorg", "Desktop"), ("cinnamon", "Desktop"), ("gnome-shell", "Desktop"), ("Xwayland", "Desktop"), ("pipewire", "Sound"),
             ("firefox", "Firefox"), ("chrome", "Chrome"), ("chromium", "Chromium"), ("steam", "Steam"), ("discord", "Discord"),
             ("code", "VS Code"), ("python3", None), ("node", None)]
@@ -2368,6 +2485,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(bandwidth())
         if self.path == "/api/iris":
             return self._json(iris_summary())
+        if self.path == "/api/lyra":
+            return self._json({"extras": lyra_extras()})
         if self.path == "/api/health":
             return self._json({"problems": [{"key": k, "title": t, "message": m} for k, t, m in health_problems()], "limits": HEALTH_LIMITS})
         if self.path == "/api/setup":
@@ -2573,14 +2692,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json({"ok": False, "setup": True, "error": "Per-app network use isn't switched on yet"})
             except Exception as e:
                 return self._json({"ok": False, "error": str(e)[:200]})
-        if self.path in ("/api/iris/speedtest", "/api/iris/name", "/api/iris/mine", "/api/iris/stranger", "/api/iris/forget", "/api/iris/hush"):
+        if self.path in ("/api/iris/speedtest", "/api/iris/speed-settings", "/api/iris/name", "/api/iris/mine", "/api/iris/stranger", "/api/iris/forget", "/api/iris/hush"):
             if not self._drop_allowed():
                 return
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
                 if self.path == "/api/iris/speedtest":
+                    if not speed_settings()["on"]:
+                        return self._json({"ok": False, "error": "Speed tests are off. Turn them on first."})
                     threading.Thread(target=run_speed_test, daemon=True).start()
                     return self._json({"ok": True})
+                if self.path == "/api/iris/speed-settings":
+                    set_speed_settings(bool(body.get("on")), str(body.get("server", "cloudflare")), str(body.get("url", "")))
+                    if body.get("on") and body.get("test"):
+                        threading.Thread(target=run_speed_test, daemon=True).start()
+                    return self._json({"ok": True, "speedSettings": speed_settings()})
                 if self.path == "/api/iris/hush":            # "this is normal for me" (or undo it)
                     where = str(body.get("where", ""))
                     if where not in STEP_NAMES:
@@ -2651,6 +2777,24 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 mins = max(0, min(24 * 60, int(body.get("minutes", 10))))
                 aegis_call("POST", "/control/protection", {"enabled": True} if mins == 0 else {"enabled": False, "duration": mins * 60000})
                 return self._json({"ok": True, **aegis_summary(fresh=True)})
+            except Exception as e:
+                return self._json({"ok": False, "error": str(e)[:200]})
+        if self.path in ("/api/backup/places", "/api/backup/drives", "/api/backup/add", "/api/backup/remove", "/api/backup/run"):
+            if not self._drop_allowed():
+                return
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                if self.path == "/api/backup/places":
+                    return self._json({"ok": True, **backup_places()})
+                if self.path == "/api/backup/drives":
+                    return self._json({"ok": True, **backup_drives()})
+                if self.path == "/api/backup/add":
+                    return self._json(backup_add(body))
+                if self.path == "/api/backup/remove":
+                    return self._json(backup_remove(body.get("id", "")))
+                return self._json(_runner_json("run-now", timeout=30))
+            except RestoreNotSetUp:
+                return self._json({"ok": False, "setup": True, "error": "Managing backups from Olympus isn't switched on yet. On the PC, run:  mythstead backup-setup"})
             except Exception as e:
                 return self._json({"ok": False, "error": str(e)[:200]})
         if self.path in ("/api/restore/places", "/api/restore/ls", "/api/restore/run"):
@@ -2742,6 +2886,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return
             self.rfile.read(int(self.headers.get("Content-Length") or 0))
             return self._json({"ok": refresh_films()})
+        if self.path == "/api/lyra":
+            if not self._drop_allowed():
+                return
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                set_lyra_extra(str(body.get("what", "")), bool(body.get("on")))
+            except ValueError as e:
+                return self._json({"ok": False, "error": str(e)[:120]})
+            return self._json({"ok": True, "extras": lyra_extras()})
         if self.path == "/api/inbox/name":
             # a song it couldn't recognise: you say who it's by and what it's called, and it's filed
             if not self._drop_allowed():

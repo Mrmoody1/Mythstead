@@ -1,7 +1,7 @@
 /* Olympus service worker: keeps the page itself on the phone so it opens instantly. */
-const SHELL = 'mythstead-olympus-1.0';
+const SHELL = 'mythstead-olympus-1.1';
 const SHARED = 'olympus-shared';   // films/songs shared from other phone apps, waiting for the page to upload them
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(['/', '/manifest.webmanifest', '/icon-192.png'])).then(() => self.skipWaiting())); });
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(['/', '/manifest.webmanifest', '/icon-192.png', '/fonts/fonts.css', '/fonts/jetbrains-mono-latin.woff2', '/fonts/jetbrains-mono-latin-ext.woff2'])).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil((async () => { for (const k of await caches.keys()) if (k !== SHELL && k !== SHARED) await caches.delete(k); await self.clients.claim(); })()); });
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);

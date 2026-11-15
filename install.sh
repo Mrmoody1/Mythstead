@@ -221,7 +221,7 @@ extra athena    "Athena: letters, bills and scans, searchable by any word" 0
 extra hermes    "Hermes: your file home: your own Drive, synced to your phone and computers" 1
 extra hestia    "Hestia: smart home: lights, plugs and heating in one place" 0
 echo "  ${D}Keeping it safe:${R}"
-DO_BACKUP=0; ask_yn "Nightly encrypted backups (to a second drive and/or free Koofr cloud)" Y && DO_BACKUP=1
+DO_BACKUP=0; ask_yn "Nightly encrypted backups (to a USB drive, a hard drive and/or a cloud)" Y && DO_BACKUP=1
 fi
 [ ${#WANT[@]} -gt 0 ] || [ ${#EXTRA[@]} -gt 0 ] || die "Nothing chosen. Run again and pick at least one app."
 # about how much memory the chosen apps use (MB, typical when in use), next to what this PC has
@@ -303,7 +303,7 @@ elif [ $DO_BACKUP = 1 ]; then
   echo
   echo "  Backups can go to a folder on a second drive (internal or USB). Drives I can see:"
   DRIVES=$(lsblk -rno MOUNTPOINT,SIZE,LABEL 2>/dev/null | awk '$1 ~ /^\/(media|mnt|run\/media)/ {printf "     %s  (%s %s)\n", $1, $2, $3}' || true)
-  echo "${DRIVES:-     (none found. Plug in a USB drive first if you want one, or use Koofr cloud.)}"
+  echo "${DRIVES:-     (none found. Plug in a USB drive first if you want one, or add a cloud.)}"
   BACKUP_DIR=$(ask_path "Folder for backups, or leave empty for cloud only" "$BACKUP_DIR" 1 "")
 fi
 
@@ -420,10 +420,6 @@ write_settings; set -a; . "$SETTINGS"; set +a
 
 # ---------- 5. the apps ----------
 if [[ " ${WANT[*]} " =~ " apollo " ]]; then
-  # songs with no details are recognised automatically; by sound too when Mythstead has its own AcoustID key
-  if [ -n "${ACOUSTID_CLIENT:-}" ] && [ ! -s "$SDIR/acoustid-key" ]; then
-    ( umask 077; printf '%s\n' "$ACOUSTID_CLIENT" > "$SDIR/acoustid-key" )
-  fi
   APOLLO_PORT=$P_APO run_app "$MUSIC_NAME (music)" "$DEST/apps/apollo/setup.sh"
   acct navidrome "http://127.0.0.1:$PORT_NAVIDROME" || true
 fi
@@ -666,11 +662,11 @@ U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
   [ -n "${NTFY_PHONE:-}" ] && { echo; echo "  Phone alerts: install the ntfy app, add server ${NTFY_PHONE}, subscribe to topic: ${NTFY_TOPIC}"; }
   if [ "$DO_BACKUP" = 1 ]; then
     echo
-    KOOFR_ON=$(sudo sh -c '. /etc/mythstead-backup/env 2>/dev/null; echo ${KOOFR_ENABLED:-0}' 2>/dev/null || echo 0)
-    echo "  Backups, nightly at 3am:"
-    [ -n "$BACKUP_DIR" ] && echo "    - Backup drive: $BACKUP_DIR" || echo "    - Backup drive: none chosen"
-    [ "$KOOFR_ON" = 1 ] && echo "    - Koofr cloud: on" || echo "    - Koofr cloud: not set up yet. Run:  mythstead backup-setup"
-    [ -z "$BACKUP_DIR" ] && [ "$KOOFR_ON" != 1 ] && echo "    ⚠ Nothing is being backed up until you add a drive or Koofr."
+    echo "  Backups, nightly at 3am, to:"
+    PLACES_NOW=$(sudo /usr/local/bin/mythstead-backup places 2>/dev/null || true)
+    echo "${PLACES_NOW:-    (none yet)}" | sed 's/^  /    /'
+    echo "$PLACES_NOW" | grep -q "drive\|cloud" || echo "    ⚠ Nothing is being backed up until you add a place: ${HOME_NAME} › Settings › Backups."
+    echo "    Add or change USB drives, hard drives and clouds any time in ${HOME_NAME} › Settings › Backups."
   fi
   echo
   echo "First steps:"
@@ -701,14 +697,14 @@ fi
 echo; echo "  (Saved in $DEST/WELCOME.txt)"
 
 # ---------- 10. the emergency kit: what to copy onto paper ----------
-KOOFR_ON=$(sudo sh -c '. /etc/mythstead-backup/env 2>/dev/null; echo ${KOOFR_ENABLED:-0}' 2>/dev/null || echo 0)
+CLOUD_ON=$(sudo python3 -c 'import json;print(1 if any(p.get("kind")=="cloud" for p in json.load(open("/etc/mythstead-backup/places.json"))) else 0)' 2>/dev/null || echo 0)
 printf '\n  %s ✎ YOUR EMERGENCY KIT %s %sCopy these onto paper, in pen. No printer needed: a notebook or any sheet will do.%s\n' "$WDL" "$R" "$Y" "$R"
 kit(){ printf '     %s☐ %s%s\n' "$Y" "$1" "$R"; }
 [ -n "$ACCOUNT_USER" ]               && kit "Your Mythstead account: username $ACCOUNT_USER, and its password"
 [[ " ${WANT[*]} " =~ " chrysos " ]] && [ "${DO_INVEST:-1}" = 1 ] && kit "${MONEY_NAME} Investments security token"
 [[ " ${WANT[*]} " =~ " cerberus " ]] && kit "${PASSWORDS_NAME} master password (when you make your vault)"
 [ "$DO_BACKUP" = 1 ]                 && kit "Backup password"
-[ "$KOOFR_ON" = 1 ]                  && kit "Koofr email and password"
+[ "$CLOUD_ON" = 1 ]                  && kit "Your cloud's login (the email and password of the cloud your backups go to)"
 kit "This PC's login password"
 echo "     Keep it somewhere safe, away from the PC. Not as a photo on your phone or a file on this PC."
 echo "     The full kit, with what to do if the PC dies:  $DEST/docs/emergency-kit.md"

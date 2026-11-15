@@ -275,6 +275,8 @@ def lyrics(cred, sid):
     lrc = os.path.splitext(path)[0] + ".lrc"
     if os.path.exists(lrc):
         text = open(lrc, encoding="utf-8", errors="replace").read()
+    elif not tidy.online("lyrics"):
+        return {"lyrics": None, "off": True}                      # online lyrics are switched off (Olympus › Settings › Music)
     else:
         text = tidy.lrclib(s.get("artist") or "", s.get("title") or "", s.get("album") or "", s.get("duration"))
         if not text:
@@ -290,6 +292,8 @@ def lyrics(cred, sid):
 def cover_options(cred, album_id):
     """Covers this album could have: every edition of it on MusicBrainz that has a picture."""
     admin(cred)
+    if not tidy.online("covers"):
+        return {"options": [], "off": True}                       # online covers are switched off: your own picture only
     al = sub(cred, "getAlbum", id=album_id).get("album") or {}
     name, artist = al.get("name") or "", al.get("artist") or ""
     if not name:
@@ -326,6 +330,8 @@ def set_cover(cred, album_id, group=None, image=None):
     (a cover belongs to a folder, so otherwise it would change that album's cover too)."""
     admin(cred)
     if group:
+        if not tidy.online("covers"):
+            raise Refused("Online covers are switched off. Use your own picture, or turn them on in Olympus › Settings › Music.")
         if not re.fullmatch(r"[0-9a-f-]{36}", str(group)):
             raise Refused("That isn't a cover from the list.")
         data = b""

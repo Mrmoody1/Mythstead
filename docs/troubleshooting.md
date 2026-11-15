@@ -47,8 +47,8 @@ Anything Mythstead can't work out stays in the inbox, untouched.
 2. Rename it plainly and it's picked up within 5 minutes:
    - Films: `Film Name (2014).mkv`
    - Shows: `Show Name S01E02.mkv`
-3. Songs with no details: run `mythstead music --connect` once to recognise them by sound.
-4. A song filed wrongly: `mythstead music --fix "path/to/song.mp3"`.
+3. Songs with no details: in Olympus, press **Say what it is** next to the song (Lyra fills in its best guess), or name the file `Artist - Song.mp3`.
+4. A song filed wrongly: fix its details in Apollo (⋯ › Edit details), or fix them in the file and run `mythstead music --fix "path/to/song.mp3"`.
 
 ## New films don't appear in Phantasos
 

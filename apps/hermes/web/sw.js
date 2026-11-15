@@ -1,11 +1,11 @@
 /* Hermes service worker: keeps the app itself so it opens instantly.
    Files always come fresh from the PC (/api/). */
-const SHELL = 'hermes-shell-1.0';
-const FILES = ['/', '/app.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+const SHELL = 'hermes-shell-1.0-f';
+const FILES = ['/', '/app.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/fonts/fonts.css', '/fonts/jetbrains-mono-latin.woff2', '/fonts/jetbrains-mono-latin-ext.woff2'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k.startsWith('athena-shell-') && k !== SHELL) await caches.delete(k);
+    for (const k of await caches.keys()) if (k.startsWith('hermes-shell-') && k !== SHELL) await caches.delete(k);
     await self.clients.claim();
   })());
 });

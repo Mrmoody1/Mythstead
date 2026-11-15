@@ -97,14 +97,7 @@ from(){
   sudo -v || exit 1
 
   echo "  ${B}Copying media${R} (this can take hours for a big library; if it stops, run the same command again to carry on)"
-  # drive/ travels in the pack; photos/ is the photo app's own store (its index doesn't move: the phone app re-syncs)
-  rsync -a --partial --info=progress2 --exclude=/drive/ --exclude=/photos/ -e "${SSH[*]}" "$SRC:$MEDIA/" "$MEDIA/"
-  rc=$?
-  case $rc in
-    0) ;;
-    23|24) warn "  A few files couldn't be copied or had their dates set (listed above). Everything else is here." ;;
-    *) die "The media copy stopped. Run the same command again to carry on." ;;
-  esac
+  rsync -a --partial --info=progress2 --exclude=/drive/ -e "${SSH[*]}" "$SRC:$MEDIA/" "$MEDIA/" || die "The media copy stopped. Run the same command again to carry on."
   W=$(mktemp -d); trap 'sudo rm -rf "$W"' EXIT
   say "Fetching the pack"; rsync -a -e "${SSH[*]}" "$SRC:mythstead-move.tar" "$W/" && tar -xf "$W/mythstead-move.tar" -C "$W" && ok || die "Couldn't fetch the pack."
 

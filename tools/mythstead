@@ -258,9 +258,9 @@ ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
   mythstead addresses       the welcome sheet: addresses and first steps
   mythstead alert-test      send a test alert to your phone
   mythstead backup          back up now   (also: backup list | test | check)
-  mythstead backup-setup    add or change the backup drive or Koofr cloud
+  mythstead backup-setup    set up backups again (add and manage places in Olympus › Settings › Backups)
   mythstead tidy            file what's in the films inbox now  (also: tidy --dry-run | tidy --connect)
-  mythstead music           file what's in the music inbox now  (also: music --connect for song recognition)
+  mythstead music           file what's in the music inbox now  (also: music --online for lyrics and covers)
   mythstead books           file what's in the books inbox now (after: mythstead add clio)
   mythstead add             add photos, books, ad blocking, documents, your own Drive, smart home,
                             voice control (echo) or investments

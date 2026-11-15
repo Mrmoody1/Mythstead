@@ -65,7 +65,7 @@ fi
 mkdir -p "$MUSIC_DIR" 2>/dev/null || sudo mkdir -p "$MUSIC_DIR"
 
 # ---------- Music inbox: songs dropped in <media>/inbox are filed every 5 minutes ----------
-# fpcalc listens to songs with no details so they can be recognised (turned on with: mythstead music --connect)
+# fpcalc lets Lyra tell, on this PC, when a song with no details sounds the same as one you already have
 command -v fpcalc >/dev/null || sudo apt-get install -y -q libchromaprint-tools >/dev/null 2>&1 || true
 MEDIA_DIR="$(dirname "$MUSIC_DIR")"
 sudo mkdir -p "$MEDIA_DIR/inbox" && sudo chown "$USER:$USER" "$MEDIA_DIR/inbox"

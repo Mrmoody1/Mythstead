@@ -5,7 +5,7 @@
 #   mythstead uninstall --everything    also delete the apps' own data (passwords, budgets, photos library…)
 #
 # Never touched, either way: your media folder (music, films, books, photos, Drive files), your backups
-# (backup drive and Koofr), Docker and Tailscale themselves.
+# (on your drives and clouds), Docker and Tailscale themselves.
 set -uo pipefail
 DEST="$HOME/mythstead"; SDIR="$HOME/.mythstead"; SETTINGS="$SDIR/settings.env"
 EVERYTHING=0; [ "${1:-}" = "--everything" ] && EVERYTHING=1

@@ -5,7 +5,7 @@ For each link in the chain  this PC → router → your provider → the interne
 and dropped packets, times how long a website name takes to look up, notes how this PC is connected,
 and lists the devices on your home network. Runs as root (listing devices needs it).
 Writes /var/lib/iris/now.json and adds a line to /var/lib/iris/history/<date>.jsonl (kept 14 days).
-It only sends a few small pings and lookups: no speed test here (Olympus does those, every 6 hours).
+It only sends a few small pings and lookups: no speed test here (Olympus runs those, every 6 hours, once they are switched on in Iris).
 """
 import glob, ipaddress, json, os, random, re, socket, subprocess, sys, time
 

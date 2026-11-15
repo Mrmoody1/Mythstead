@@ -3,12 +3,11 @@
    - Downloaded songs live in the "apollo-songs" cache and are played from
      there (online or offline), with seeking support.
    - Cover art is cached as you browse so offline pages still look right. */
-const VERSION = 'apollo-1.3';
+const VERSION = 'apollo-1.4';
 const SHELL = 'apollo-shell-' + VERSION;
 const SONGS = 'apollo-songs';      // never versioned: downloads must survive updates
 const ART = 'apollo-art';
-const FONTS = 'apollo-fonts';
-const SHELL_FILES = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-maskable.png'];
+const SHELL_FILES = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-maskable.png', '/fonts/fonts.css', '/fonts/jetbrains-mono-latin.woff2', '/fonts/jetbrains-mono-latin-ext.woff2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));
@@ -17,7 +16,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     for (const k of await caches.keys())
-      if (k.startsWith('apollo-shell-') && k !== SHELL) await caches.delete(k);
+      if ((k.startsWith('apollo-shell-') && k !== SHELL) || k === 'apollo-fonts') await caches.delete(k);   // fonts are part of the app now
     await self.clients.claim();
   })());
 });
@@ -33,9 +32,6 @@ self.addEventListener('fetch', (e) => {
     if (url.pathname.startsWith('/rest/') || url.pathname.startsWith('/auth/')) return; // live API
     e.respondWith(serveShell(req, url));
     return;
-  }
-  if (url.hostname.endsWith('fonts.googleapis.com') || url.hostname.endsWith('fonts.gstatic.com')) {
-    e.respondWith(cacheFirst(FONTS, req));
   }
 });
 

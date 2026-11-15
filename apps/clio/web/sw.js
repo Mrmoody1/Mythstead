@@ -1,7 +1,7 @@
 /* Clio service worker: caches the app itself so it opens instantly, even with no signal.
    Books, covers and progress always come fresh from the PC (/abs/). */
-const SHELL = 'clio-shell-1.0';
-const FILES = ['/', '/app.js', '/epub.min.js', '/jszip.min.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+const SHELL = 'clio-shell-1.0-f';
+const FILES = ['/', '/app.js', '/epub.min.js', '/jszip.min.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/fonts/fonts.css', '/fonts/jetbrains-mono-latin.woff2', '/fonts/jetbrains-mono-latin-ext.woff2'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {

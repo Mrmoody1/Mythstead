@@ -9,7 +9,7 @@ Your own music, films, passwords and money tracker, running on one PC at home an
 | **Phantasos** | Your movie home: films and shows, with offline downloads, casting to the TV and watch-together |
 | **Cerberus** | Password manager that works with the Bitwarden apps on your phone and browser |
 | **Chrysos** | Your budget: monthly limits, bank statements (CSV/OFX/QIF) sorted for you, bills from Athena's letters ticked off when paid, quick add on your phone; plus investments with automatic Trading 212 sync |
-| **Kronos** | Backups: nightly, encrypted, to a second drive and/or free Koofr cloud |
+| **Kronos** | Backups: nightly and encrypted, to any mix of USB drives, hard drives and clouds (Koofr is a good free one), managed in Olympus |
 
 Built into Olympus, nothing extra to install:
 
@@ -17,7 +17,7 @@ Built into Olympus, nothing extra to install:
 | --- | --- |
 | **Argus** | PC health: drive wear and failing-drive warnings, temperatures |
 | **Performance** | What's slowing the PC, 30 days of history, power modes, a benchmark and a safe clean-up |
-| **Iris** | Your home network: a map, every device named, speed tests, and what's slowing the internet |
+| **Iris** | Your home network: a map, every device named, what's slowing the internet, and optional speed tests |
 | **Talos** | A security check every 6 hours: firewall, open ports, failed logins. It only looks; it never changes anything |
 
 ## What you need
@@ -92,7 +92,7 @@ Subtitles with the same name go with them. Nothing is ever deleted or overwritte
 
 **Make new films appear by themselves (once):** run `mythstead tidy --connect`. It shows you how to make a Jellyfin API key and saves it on this PC only. After that the inbox tells Jellyfin straight away, so new things appear in a minute or two. Without it, click **Scan for new media** in Olympus; the phone alert reminds you.
 
-**Music:** drop songs or whole albums in the same `/srv/media/inbox`. Every 5 minutes they're filed as `music/Artist/Album/01 Song.mp3` from the songs' own details. Songs with no details (from a download site, say) can be recognised by sound: run `mythstead music --connect` once, which shows you how to get a free AcoustID key. A song filed wrongly? `mythstead music --fix "path/to/song.mp3"`. You can still copy albums straight into `/srv/media/music` too.
+**Music:** drop songs or whole albums in the same `/srv/media/inbox`. Every 5 minutes they're filed as `music/Artist/Album/01 Song.mp3` from the songs' own details. Songs with no details (from a download site, say) are worked out by Lyra on this PC, from the songs they came with, their file names ("Artist - Song.mp3") and your own library; anything it can't be sure of waits for **Say what it is** in Olympus, with its best guess filled in. Fixed a song's details? `mythstead music --fix "path/to/song.mp3"` files it again. Online lyrics and album covers are optional and off until you turn them on in **Olympus › Settings › Music** (or `mythstead music --online lyrics on`). You can still copy albums straight into `/srv/media/music` too.
 
 **From Olympus or your phone:** drag files onto the **Drop films, music or books here** box in Olympus, or use **Share → Olympus** on an Android phone. They go to the inbox and are filed straight away.
 

@@ -11,8 +11,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/fonts/fonts.css">
 <style>
 :root{
   --bg:#1f1e1c; --panel:#2a2826; --raised:#262522; --line:#3a3836; --line-soft:#33312e;
@@ -1600,16 +1600,18 @@ async function fetchLyrics(s){
     const v = r.lyrics && r.lyrics.value;
     if (v && v.trim()) return parseLrc(v);
   } catch {}
-  // 4) none saved yet: the PC looks them up now (LRCLIB) and keeps them next to the song for next time
+  // 4) none saved yet: if online lyrics are switched on, the PC looks them up now (LRCLIB) and keeps them next to the song
   if (!offline) {
     try {
       const r = await fetch('/api/library/lyrics', { method: 'POST', headers: navHeads(), body: JSON.stringify({ id: s.id }) });
       const j = await r.json();
+      if (r.ok) lyrOnlineOff = !!j.off;
       if (r.ok && j.lyrics && j.lyrics.trim()) return parseLrc(j.lyrics);
     } catch {}
   }
   return null;
 }
+let lyrOnlineOff = false;      // online lyrics switched off on the PC (Olympus › Settings › Music)
 async function lyricsFor(s){
   if (s.id in lyrCache) return lyrCache[s.id];
   const got = await fetchLyrics(s);
@@ -1636,7 +1638,9 @@ async function loadLyrics(){
   if (current() !== s) return;
   lyr = got;
   if (!got || !got.lines.some(l => l.v)) {
-    box.innerHTML = `<div class="none"><b>No lyrics for this song</b><span>Apollo looked in LRCLIB, the free lyrics library, and it doesn’t have this one. Instrumentals, rare tracks and some live versions often aren’t there.</span></div>`;
+    box.innerHTML = lyrOnlineOff
+      ? `<div class="none"><b>No lyrics for this song</b><span>Apollo shows lyrics saved inside the song, or in a .lrc file with the same name next to it. To look lyrics up online as well, turn on Online lyrics in Olympus › Settings › Music.</span></div>`
+      : `<div class="none"><b>No lyrics for this song</b><span>Apollo looked in LRCLIB, the free lyrics library, and it doesn’t have this one. Instrumentals, rare tracks and some live versions often aren’t there.</span></div>`;
     $('#fLyrBtn').title = 'No lyrics'; return;
   }
   box.classList.add(got.synced ? 'synced' : 'plain');
@@ -1924,7 +1928,7 @@ async function moveSongs(songs, ctx={}){
     });
   };
 }
-// A new cover for an album: one of its covers from the Cover Art Archive, or your own picture
+// A new cover for an album: your own picture, or (if online covers are switched on) one from the Cover Art Archive
 function changeCover(songs){
   const dlg = $('#cvDlg'), grid = $('#cvGrid'), msg = $('#cvMsg'), albumId = songs[0].albumId;
   $('#cvSub').textContent = `Pick the cover for “${songs[0].album}”.`;
@@ -1935,6 +1939,7 @@ function changeCover(songs){
   const failed = (e) => { msg.className = 'msg'; msg.textContent = e.message; grid.querySelectorAll('button').forEach(b => b.disabled = false); };
   dlg.showModal();
   libraryCall('covers', { album: albumId }).then(r => {
+    if (r.off) { grid.innerHTML = '<div class="none">Pick a picture from your computer or phone below. (To choose from covers found online as well, turn on Online album covers in Olympus › Settings › Music.)</div>'; return; }
     const opts = r.options || [];
     grid.innerHTML = opts.length ? opts.map(o => `<button type="button" role="listitem" data-g="${esc(o.id)}" hidden>
         <img src="${esc(o.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">

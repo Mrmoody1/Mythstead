@@ -10,10 +10,10 @@ The heavy lifting is done by these excellent free and open-source projects. **Th
 | [Jellyfin](https://jellyfin.org) | The film server behind Phantasos | GPL-2.0 | repo.jellyfin.org |
 | [Vaultwarden](https://github.com/dani-garcia/vaultwarden) | The password server behind Cerberus (works with the Bitwarden apps) | AGPL-3.0 | Docker Hub: vaultwarden/server |
 | [Ghostfolio](https://ghostfol.io) | Investments, in Chrysos | AGPL-3.0 | Docker Hub: ghostfolio/ghostfolio |
-| [PostgreSQL](https://www.postgresql.org) and [Redis](https://redis.io) | Databases used by Ghostfolio | PostgreSQL / see project | Docker Hub official images |
+| [PostgreSQL](https://www.postgresql.org) | Database used by Ghostfolio | PostgreSQL Licence | Docker Hub official image |
 | [ntfy](https://ntfy.sh) | Phone alerts | Apache-2.0 / GPL-2.0 | Docker Hub: binwiederhier/ntfy |
 | [restic](https://restic.net) | Encrypted backups | BSD-2-Clause | github.com/restic/restic |
-| [rclone](https://rclone.org) | Sends backups to Koofr | MIT | downloads.rclone.org |
+| [rclone](https://rclone.org) | Sends backups to the cloud you choose | MIT | downloads.rclone.org |
 | [Tailscale](https://tailscale.com) | Reaching your PC from your phone | BSD-3-Clause (client) | tailscale.com |
 | [Docker](https://www.docker.com) | Runs the password, money and optional apps | Apache-2.0 | your system's packages |
 | [Immich](https://immich.app) | Photos, behind Mnemosyne (optional) | AGPL-3.0 | ghcr.io/immich-app |
@@ -26,7 +26,7 @@ The heavy lifting is done by these excellent free and open-source projects. **Th
 | [Paperless-ngx](https://docs.paperless-ngx.com) | Only to move documents across from the older Athena, if you had it | GPL-3.0 | ghcr.io/paperless-ngx |
 | [Nextcloud](https://nextcloud.com) | Syncing and share links under Hermes (optional; Hermes talks to it as a separate program) | AGPL-3.0 | Docker Hub: nextcloud |
 | [Home Assistant](https://www.home-assistant.io) | Smart home, behind Hestia (optional) | Apache-2.0 | ghcr.io/home-assistant |
-| [Valkey](https://valkey.io) | Cache used by Hermes | BSD-3-Clause | Docker Hub official image |
+| [Valkey](https://valkey.io) | Cache used by Hermes and by Ghostfolio in Chrysos | BSD-3-Clause | Docker Hub official image |
 | [Vosk](https://alphacephei.com/vosk/) and its small English model | Hears voice commands for Echo (voice control), on your PC only | Apache-2.0 | PyPI: vosk, alphacephei.com/vosk/models |
 | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (model and voices, by hexgrad) | Echo's main voice (Daniel by default, plus other British and American voices), on your PC only | Apache-2.0 | GitHub: thewh1teagle/kokoro-onnx releases (model-files-v1.0) |
 | [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) | Runs Kokoro | MIT | PyPI: kokoro-onnx |
@@ -34,17 +34,24 @@ The heavy lifting is done by these excellent free and open-source projects. **Th
 | [Piper](https://github.com/OHF-Voice/piper1-gpl) | Echo's other voices (More voices, your own voice), on your PC only. Runs as its own program (not part of Mythstead's code) | GPL-3.0 | PyPI: piper-tts |
 | Piper voice "Cori" (en_GB-cori) | Echo's fallback voice. Trained on public-domain LibriVox recordings | MIT (voice model) | huggingface.co/rhasspy/piper-voices |
 | Piper voice "Northern English Male" (en_GB-northern_english_male) | Echo's other voice. Trained on Google's "Open-source multi-speaker corpora of the English accents in the British Isles" | CC BY-SA 4.0 | huggingface.co/rhasspy/piper-voices |
-| [Chromaprint](https://acoustid.org/chromaprint) (fpcalc) | Listens to songs with no details so they can be recognised | LGPL-2.1+ | your system's packages |
+| [Chromaprint](https://acoustid.org/chromaprint) (fpcalc) | Lets Lyra tell, on your PC, when a song with no details sounds the same as one you have. Nothing is sent anywhere | LGPL-2.1+ | your system's packages |
+| [FFmpeg](https://ffmpeg.org) (ffmpeg, ffprobe) | Reads and writes songs' details for Lyra, converts pictures for Athena, video for Phantasos (run as separate programs) | LGPL-2.1+ / GPL (Ubuntu's build) | your system's packages |
+| System tools: curl, rsync, qrencode, smartmontools, arp-scan, iputils, iw, Avahi, NetHogs, power-profiles-daemon, Python 3 | The installer's basics, Argus drive health, Iris's network scan, Performance | Open-source (GPL, LGPL, MIT-style, PSF) | your system's packages |
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | QR codes in Olympus's settings (included) | MIT | see docs/THIRD_PARTY_NOTICES.md |
 | [hls.js](https://github.com/video-dev/hls.js) | Video playback inside Phantasos (included) | Apache-2.0 | see docs/THIRD_PARTY_NOTICES.md |
 | [epub.js](https://github.com/futurepress/epub.js) | The e-book reader inside Clio (included) | BSD-2-Clause | see docs/THIRD_PARTY_NOTICES.md |
 | [JSZip](https://github.com/Stuk/jszip) | Opens e-pub files for Clio's reader (included) | MIT (dual MIT / GPL-3.0; used under MIT) | see docs/THIRD_PARTY_NOTICES.md |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | The typeface every Mythstead app uses (included, so no page asks an outside server for it) | SIL Open Font License 1.1 | see docs/THIRD_PARTY_NOTICES.md |
 
 **Recommended, not included:**
 
 - **[Odysseus](https://odysseus-dev.github.io/odysseus)**, an AI workspace by PewDiePie and contributors ([source](https://github.com/odysseus-dev/odysseus), AGPL-3.0-or-later). If you install it yourself, Olympus shows it and links to it. Mythstead never installs, changes or sells it.
-- **[AcoustID](https://acoustid.org)**, a free service that recognises songs by sound, with album details from **[MusicBrainz](https://musicbrainz.org)**. It's off until you turn it on with `mythstead music --connect`, which walks you through registering your own free AcoustID application for your personal use. Mythstead doesn't include a key, doesn't use the service unless you turn it on, and isn't affiliated with either project. Their own terms apply.
+
+**Optional online extras, off unless you turn them on** (Olympus › Settings › Music, or `mythstead music --online`). Lyra, the music tidier, never needs them. When on, only a song's artist, name, album and length are sent:
+
+- **[LRCLIB](https://lrclib.net)**, a free lyrics library: lyrics for songs that have none saved.
+- **[MusicBrainz](https://musicbrainz.org)** and the **[Cover Art Archive](https://coverartarchive.org)**: covers for albums that have none. LRCLIB, MusicBrainz and the Cover Art Archive have their own terms, and Mythstead isn't affiliated with any of them.
 
 **Trademarks:** Bitwarden, Jellyfin, Trading 212, Moneybox and other names belong to their owners. They're mentioned only to say what Mythstead works with.
 
-*Before launch: check each licence on its official page; they can change. AcoustID is free for non-commercial applications: each buyer registers their own for personal use, but email AcoustID once to confirm they're happy with that.*
+*Before launch: check each licence on its official page; they can change.*

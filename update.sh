@@ -131,9 +131,19 @@ if has athena || [ -d /opt/athena ]; then
 fi
 
 # ---------- 5d. Chrysos (money): its own budget app now; brings an Actual budget across the first time ----------
+if [ -f /etc/mythstead-backup/env ]; then
+  say "Updating Kronos (backups)"
+  bash "$DEST/backup/setup.sh" --refresh </dev/null 2>&1 | tee -a "$LOG" | sed 's/^/  /'
+fi
 if has chrysos || [ -d /opt/chrysos ]; then
   if unit chrysos; then say "Updating Chrysos (budget)"; else say "Moving Chrysos to Mythstead's own budget app"; fi
   bash "$DEST/apps/chrysos/budget-setup.sh" </dev/null 2>&1 | tee -a "$LOG" | sed 's/^/  /'
+  # Investments' cache moved from Redis to Valkey (same job, simpler open-source licence). Only the cache is
+  # renewed: Ghostfolio's data is in /opt/chrysos/postgres and isn't touched.
+  if sudo docker inspect -f '{{.Config.Image}}' chrysos-redis 2>/dev/null | grep -qv valkey; then
+    say "Updating Chrysos Investments (its cache now uses Valkey)"
+    bash "$DEST/apps/chrysos/setup.sh" </dev/null 2>&1 | tee -a "$LOG" | grep -E "✓|✗|⚠|Waiting|Investments" | sed 's/^/  /'
+  fi
   unit chrysos && ! systemctl is-active --quiet chrysos && FAILED+=(chrysos)
   # settings.env may have a new budget port: read it again for what follows
   . "$SDIR/settings.env" 2>/dev/null || true

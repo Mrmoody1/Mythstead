@@ -94,26 +94,28 @@ services:
       timeout: 5s
       retries: 5
 
+  # Ghostfolio's cache (Valkey: the open-source, BSD-licensed Redis). Only a cache, so nothing is saved to disk.
   redis:
     image: __IMG_R__
     container_name: chrysos-redis
     restart: unless-stopped
     env_file: .env
-    command: ["sh", "-c", "redis-server --requirepass \"$${REDIS_PASSWORD}\""]
+    command: ["sh", "-c", "valkey-server --requirepass \"$${REDIS_PASSWORD}\" --save '' --appendonly no"]
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" --no-auth-warning ping | grep PONG"]
+      test: ["CMD-SHELL", "valkey-cli -a \"$${REDIS_PASSWORD}\" --no-auth-warning ping | grep PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
 EOF
 
-sudo sed -i "s/__PI__/$PI/; s#__IMG_G__#${IMG_GHOSTFOLIO:-ghostfolio/ghostfolio:latest}#; s#__IMG_P__#${IMG_CHRYSOS_POSTGRES:-postgres:15-alpine}#; s#__IMG_R__#${IMG_CHRYSOS_REDIS:-redis:alpine}#" "$DIR/docker-compose.yml"
+sudo sed -i "s/__PI__/$PI/; s#__IMG_G__#${IMG_GHOSTFOLIO:-ghostfolio/ghostfolio:latest}#; s#__IMG_P__#${IMG_CHRYSOS_POSTGRES:-postgres:15-alpine}#; s#__IMG_R__#${IMG_CHRYSOS_REDIS:-docker.io/valkey/valkey:9-alpine}#" "$DIR/docker-compose.yml"
 
 say "Downloading and starting (first time takes a few minutes, longer on a slow connection)"
 # show each app as it downloads and starts, so it never looks stuck
 set +e
 bash "$(dirname "${BASH_SOURCE[0]}")/../../tools/compose-pull.sh" "$DIR" || exit 1
-(cd "$DIR" && sudo docker compose up -d --force-recreate 2>&1) \
+# --renew-anon-volumes: the cache starts empty (an older Redis cache file can't be read by Valkey, and isn't needed)
+(cd "$DIR" && sudo docker compose up -d --force-recreate --renew-anon-volumes 2>&1) \
   | grep --line-buffered -vE 'Pulling fs|Waiting|Downloading|Extracting|Verifying|Pull complete|Already exists|Download complete|^\s*$'
 RC=${PIPESTATUS[0]}
 set -e

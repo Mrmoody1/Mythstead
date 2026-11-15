@@ -10,7 +10,7 @@ Fill this in **by hand, in pen**, and keep it somewhere safe, away from the comp
 | Chrysos Investments security token, if you chose investments (shown once while installing; the only way to log in) | |
 | Cerberus master password (make it different from everything else) | |
 | Backup password (shown once at the end of setting up backups) | |
-| Koofr email and account password (if you use Koofr) | |
+| Your cloud's login, if your backups go to a cloud (for Koofr: email and account password) | |
 | This PC's login password | |
 | Anything else you set up by hand (Aegis's Tailscale key isn't needed: make a new one if you lose it) | |
 
@@ -22,7 +22,13 @@ Fill this in **by hand, in pen**, and keep it somewhere safe, away from the comp
 
 1. Install Mythstead again from your download (`bash install.sh`).
 2. Install the backup tools: `sudo apt install restic rclone`
-3. Connect Koofr (make a new app password in Koofr first): `rclone config create koofr koofr provider=koofr user=YOUR-EMAIL password=APP-PASSWORD --obscure`
-4. List your backups (asks for the backup password): `restic -r rclone:koofr:mythstead-backup snapshots`
-5. Restore the latest one: `restic -r rclone:koofr:mythstead-backup restore latest --target ~/restore`
-6. Copy your data back from `~/restore`: music and films from the media folder, and each app's data from `var/lib/mythstead-backup/snap/…`. Each app's folder is named after where it lives (for example `opt/cerberus/data`).
+3. Find your backups. Each command below asks for the backup password.
+   - **On a USB drive or hard drive:** plug it in, then use the `Mythstead Backups` folder on it (older setups: `mythstead-restic`). List them:
+     `restic -r "/media/$USER/YOUR-DRIVE/Mythstead Backups" snapshots`
+   - **In Koofr:** make a new app password in Koofr, then connect it:
+     `rclone config create mycloud koofr provider=koofr user=YOUR-EMAIL password=APP-PASSWORD --obscure`
+   - **In another cloud (WebDAV):** `rclone config create mycloud webdav url=WEBDAV-ADDRESS vendor=other user=YOUR-USERNAME pass=YOUR-PASSWORD --obscure`
+   - Then, for any cloud, list them: `restic -r rclone:mycloud:mythstead-backup snapshots`
+4. Restore the latest one into a new folder (use the same address as above):
+   `restic -r rclone:mycloud:mythstead-backup restore latest --target ~/restore`
+5. Copy your data back from `~/restore`: music and films from the media folder, and each app's data from `var/lib/mythstead-backup/snap/…`. Each app's folder is named after where it lives (for example `opt/cerberus/data`).

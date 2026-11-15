@@ -9,8 +9,8 @@
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/fonts/fonts.css">
 <style>
 :root{
   --bg:#1f1e1c; --panel:#2a2826; --raised:#262522; --line:#3a3836; --line-soft:#33312e; --hover:#36332f;
@@ -235,6 +235,43 @@ button.fo{width:100%;text-align:left;font:inherit;color:var(--text)}
 .crumbs{display:flex;flex-wrap:wrap;gap:4px;font-size:12px;color:var(--muted);align-items:center}
 .crumbs button{color:var(--soft);font-size:12px;padding:2px 4px;border-radius:6px}
 .crumbs button:hover{color:var(--text);background:var(--hover)}
+.bkplaces{display:flex;flex-direction:column;gap:8px}
+.bkp{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:var(--raised);border:1px solid var(--line-soft)}
+.bkp .ic{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--panel);color:var(--accent)}
+.bkp .ic svg{width:18px;height:18px}
+.bkp .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.bkp .t b{font-size:14px;font-weight:600}
+.bkp .t .st{font-size:12px}
+.bkp .t .st.ok{color:var(--good,#7fc47f)} .bkp .t .st.bad{color:var(--bad)} .bkp .t .st.wait{color:var(--warn,#e0b35f)}
+.bkp .t small{font-size:11px;color:var(--muted)}
+.bkp .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.bkp button,.bkbar button,.bkadd button.mini{height:30px;padding:0 12px;border-radius:999px;border:1px solid var(--line);color:var(--soft);font-size:12px}
+.bkp button:hover,.bkbar button:hover{border-color:var(--accent);color:var(--text)}
+.bkp button.danger{border-color:#c0573f;color:#f0a08a}
+.bkbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.bkbar button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.bkadd{margin-top:6px;padding:14px;border-radius:14px;border:1px dashed var(--line);display:flex;flex-direction:column;gap:10px}
+.bkadd h5{margin:0;font-size:13px;font-weight:600}
+.bkchoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.bkchoices button{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--raised);color:var(--text)}
+.bkchoices button:hover,.bkchoices button[aria-pressed="true"]{border-color:var(--accent)}
+.bkchoices button svg{width:20px;height:20px;color:var(--accent)}
+.bkchoices button b{font-size:13px}
+.bkchoices button small{font-size:11px;color:var(--muted);line-height:1.4}
+.bkchoices button .tag{font-size:10px;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:0 6px}
+.bkadd .drv{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;border:1px solid var(--line-soft);background:var(--raised);text-align:left;color:var(--text)}
+.bkadd .drv[disabled]{opacity:.55}
+.bkadd .drv span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.bkadd .drv small{font-size:11px;color:var(--muted)}
+.bkadd .drv small.warn{color:var(--warn,#e0b35f)}
+.bkadd label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--soft)}
+.bkadd input{height:36px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--text);font:inherit;font-size:13px}
+.bkadd ol{margin:0;padding-left:18px;font-size:12px;color:var(--soft);line-height:1.6}
+.bkadd .msg{font-size:12px;color:var(--bad)} .bkadd .msg.ok{color:var(--soft)}
+.bkadd .row{display:flex;gap:8px;flex-wrap:wrap}
+.bkadd a{color:var(--accent)}
+.bkadd code{font-size:11px;background:var(--raised);padding:1px 5px;border-radius:6px;word-break:break-all}
+.bkadd button[data-go]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
 .srow .fi{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--raised);color:var(--accent)}
 .srow.dir .t b{cursor:pointer}
 .srow.dir .t b:hover{color:var(--accent)}
@@ -1178,6 +1215,7 @@ body.on-windows .linux-only{display:none !important}
     <div class="stabs" role="tablist" aria-label="Settings sections">
       <button type="button" role="tab" data-tab="apps" aria-selected="true"><span data-icon="grid"></span>Apps</button>
       <button type="button" role="tab" data-tab="phone" aria-selected="false"><span data-icon="phone"></span>Phone</button>
+      <button type="button" role="tab" data-tab="music" aria-selected="false" id="musicTab"><span data-icon="music"></span>Music</button>
       <button type="button" role="tab" data-tab="voice" aria-selected="false"><span data-icon="mic"></span>Voice</button>
       <button type="button" role="tab" data-tab="backups" aria-selected="false"><span data-icon="restore"></span>Backups</button>
       <button type="button" role="tab" data-tab="account" aria-selected="false"><span data-icon="user"></span>Account</button>
@@ -1200,6 +1238,13 @@ body.on-windows .linux-only{display:none !important}
       <div class="srow"><span class="t"><b>ntfy app</b><small id="setTopic">…</small></span><button type="button" id="setTest">Send a test</button></div>
     </div>
 
+    <div class="spane hidden" data-pane="music" role="tabpanel">
+      <p class="note">Lyra, Apollo's music tidier, files everything you add on this PC alone. It reads each song's details, the songs it came with, its file name and your own library (by name, length and sound). Anything it can't be sure of waits for <b>Say what it is</b>.</p>
+      <h4>Optional online extras</h4>
+      <p class="note">These ask outside services, so they're off until you turn them on. Only the song's artist, name, album and length are sent.</p>
+      <div id="lyraSet"><p class="note">Checking…</p></div>
+    </div>
+
     <div class="spane hidden" data-pane="voice" role="tabpanel">
       <p class="note">Press the microphone in the search bar (or Alt+V) and say what you want: "play my morning playlist", "put on Dune", "open passwords". Music plays in Apollo and films in Phantasos. Name this screen below and you can send things to it from anywhere: "put on Dune in the living room". This is <b>Echo</b>, Mythstead's voice control.</p>
       <div id="echoSet"><p class="note">Voice control isn't running on the PC yet.</p></div>
@@ -1207,6 +1252,11 @@ body.on-windows .linux-only{display:none !important}
 
     <div class="spane hidden" data-pane="backups" role="tabpanel">
       <div class="bksum" id="setBk"><div class="note">Checking…</div></div>
+      <h4>Where your backups go</h4>
+      <p class="note">Every night at 3am, encrypted with your backup password. Drives get everything. Clouds get everything except films, shows and audiobooks, which are too big for most cloud plans.</p>
+      <div class="bkplaces" id="bkPlaces"><div class="note">Checking…</div></div>
+      <div class="bkbar"><button type="button" class="primary" id="bkAddBtn">+ Add a backup place</button><button type="button" id="bkNow">Back up now</button></div>
+      <div class="bkadd hidden" id="bkAddBox"></div>
       <div class="srow"><span class="t"><b>Restore files</b><small>Get back anything from your music, films, photos or home folder</small></span><button type="button" id="setRestore">Restore…</button></div>
       <div class="srow"><span class="t"><b>Storage</b><small>What's using the space, and clearing out what you've watched</small></span><button type="button" id="setStorage">Open</button></div>
     </div>
@@ -1267,6 +1317,7 @@ const ICONS = {
   sail: P('<path d="M12 3v15M12 4l7 12h-7M12 7l-6 9h6M3 19c3 2 15 2 18 0"/>'),
   sun: P('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
   moon: P('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/><path d="M16 3.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/>'),
+  music: P('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'),
   mic: P('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/>'),
   argus: P('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M12 2v2M5 4.5l1.2 1.6M19 4.5l-1.2 1.6"/>'),
   hourglass: P('<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/>'),
@@ -1315,6 +1366,7 @@ const ICONS = {
   photo: P('<rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/>'),
   link: P('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
   disk: P('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18M7 17h.01"/>'),
+  usb: P('<rect x="8" y="2" width="8" height="7" rx="1"/><path d="M6 9h12v9a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4zM10.5 5h.01M13.5 5h.01"/>'),
   close: P('<path d="M6 6l12 12M18 6L6 18"/>'),
   upload: P('<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>'),
   scan: P('<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>'),
@@ -1396,7 +1448,7 @@ if (!has('cerberus')) hide($('#t-cerberus'));
 if (!has('chrysos')) hide($('#x-chrysos').closest('.exg'));
 if (CFG.investments === false) { hide($('#t-investments')); hide($('#openBalances')); hide($('#openBalances').previousElementSibling); }
 if (!has('phantasos')) document.body.classList.add('nofilms');
-if (!has('apollo')) document.body.classList.add('nomusic');
+if (!has('apollo')) { document.body.classList.add('nomusic'); hide($('#musicTab')); }
 // Sign-in only asks for the accounts of the apps that are installed
 if (!has('apollo')) { $('#nu').closest('fieldset').classList.add('hidden'); $('#same').checked = false; $('#same').closest('label').classList.add('hidden'); $('#jfSet').classList.remove('hidden'); }
 if (!has('phantasos')) { $('#same').closest('label').classList.add('hidden'); }
@@ -1815,7 +1867,7 @@ async function loadBackup(){
     const days = Math.floor((new Date().setHours(0,0,0,0) - new Date(d).setHours(0,0,0,0)) / 864e5);
     return days === 0 ? `today ${t}` : days === 1 ? `yesterday ${t}` : `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${t}`;
   };
-  const msg = b.nowhere ? 'Not set up: run  mythstead backup-setup  on the PC' : b.ok === false ? 'Last backup had a problem' : stale ? 'No backup for a while' : 'All backed up';
+  const msg = b.nowhere ? 'Not set up: add a backup place in Settings › Backups' : b.ok === false ? 'Last backup had a problem' : stale ? 'No backup for a while' : 'All backed up';
   { const k = $('#x-kronos'); if (k) { k.querySelector('.dot').className = 'dot ' + (b.nowhere ? 'warn' : b.ok === false ? 'down' : stale ? 'warn' : 'up'); k.querySelector('.st').textContent = 'Backups · ' + (b.nowhere ? 'not set up' : msg.toLowerCase()); } }
   const place = (label, r, extra) => {
     if (!r) return `<div><span>${label}</span><b style="color:var(--muted)">Not set up</b></div>`;
@@ -1823,7 +1875,8 @@ async function loadBackup(){
     return `<div><span>${label} · ${r.snapshots} backup${r.snapshots === 1 ? '' : 's'}</span><b>✓ ${fmtBytes(r.size)}</b>${extra ? `<span style="margin:4px 0 0">${extra}</span>` : ''}</div>`;
   };
   el.innerHTML = `<div class="hd"><span class="dot ${cls}"></span><span class="t">Kronos · ${msg}<small>${when ? 'Last ' + nice(when) : 'Never run'} · runs nightly at 3am</small></span><button class="mini" type="button" id="bkRestore">Restore…</button></div>
-    <div class="where">${place('HDD', b.hdd || b.usb, (b.hdd_free || b.usb_free) ? fmtBytes(b.hdd_free || b.usb_free) + ' free' : '')}${place('Koofr', b.koofr, 'offsite')}</div>`;
+    <div class="where">${(b.places || []).map(p => p.missing ? `<div><span>${esc(p.name)}</span><b style="color:var(--muted)">${p.usb ? 'Not plugged in' : 'Not found'}</b></div>`
+        : place(esc(p.name), p, p.kind === 'cloud' ? 'cloud copy' : p.free ? fmtBytes(p.free) + ' free' : '')).join('')}</div>`;
   $('#bkRestore').onclick = openRestore;
 }
 
@@ -1915,6 +1968,37 @@ async function loadFresh(){
 
 /* ---------- storage helper ---------- */
 const adminHeaders = () => nav ? { 'X-Nav-U': nav.u, 'X-Nav-T': nav.t, 'X-Nav-S': nav.s } : {};
+// Iris speed tests: choose the outside server (or your own test file), or turn them off
+function speedSetup(ss, servers){
+  const box = $('#irisSpeed');
+  box.querySelector('.spform')?.remove();
+  const f = document.createElement('form'); f.className = 'spform';
+  f.style.cssText = 'display:flex;flex-direction:column;gap:8px;margin-top:10px;padding:12px 14px;border-radius:14px;background:var(--raised)';
+  f.innerHTML = `<b style="font-size:13px">Which server should Iris test against?</b>
+    ${servers.map(x => `<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="radio" name="server" value="${esc(x.key)}" ${ss.server === x.key ? 'checked' : ''}>
+      <span>${esc(x.name)}<small style="display:block;color:var(--muted);font-size:11px">A free public service. Download${x.upload ? ' and upload' : ''}, about 120 MB a test.</small></span></label>`).join('')}
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="radio" name="server" value="custom" ${ss.server === 'custom' ? 'checked' : ''}>
+      <span>A test file of your own<small style="display:block;color:var(--muted);font-size:11px">The address of a large file, such as your broadband provider's test file. Download speed only.</small></span></label>
+    <input name="url" placeholder="https://… (a file of 100 MB or more)" value="${esc(ss.url || '')}" style="height:34px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--text)">
+    <small style="color:var(--muted);font-size:11px">Tests run every ${irisData && irisData.speedEveryHours || 6} hours. Only the test file goes back and forth; nothing about your home is sent.</small>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit" class="mini">${ss.on ? 'Save' : 'Turn on and test now'}</button>${ss.on ? '<button type="button" class="mini" data-off>Turn speed tests off</button>' : ''}<button type="button" class="mini" data-cancel>Cancel</button></div>`;
+  box.appendChild(f);
+  const pick = () => { const c = f.querySelector('[name=server]:checked'); f.url.style.display = c && c.value === 'custom' ? '' : 'none'; };
+  if (!f.querySelector('[name=server]:checked')) f.querySelector('[name=server]').checked = true;
+  f.querySelectorAll('[name=server]').forEach(r => r.onchange = pick); pick();
+  const save = async (on) => {
+    const server = (f.querySelector('[name=server]:checked') || {}).value || 'cloudflare';
+    try {
+      await adminPost('/api/iris/speed-settings', { on, server, url: f.url.value.trim(), test: on && !ss.on });
+      toast(on ? (ss.on ? 'Saved' : 'Speed tests on. Testing now…') : 'Speed tests off');
+      await loadIris(); paintIris();
+      if (on && !ss.on) { clearInterval(irisPoll); irisPoll = setInterval(async () => { await loadIris(); paintIris(); if (!irisData.speedRunning) clearInterval(irisPoll); }, 3000); }
+    } catch (e) { toast(e.message); }
+  };
+  f.onsubmit = (e) => { e.preventDefault(); save(true); };
+  f.querySelector('[data-cancel]').onclick = () => f.remove();
+  f.querySelector('[data-off]')?.addEventListener('click', () => save(false));
+}
 async function adminPost(path, body){
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...adminHeaders() }, body: JSON.stringify(body) });
   if (r.status === 401) throw new Error('Only the Navidrome admin account can do this');
@@ -2134,7 +2218,28 @@ function setTab(name){
   document.querySelectorAll('#addrSheet .spane').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== name));
   try { localStorage.setItem('olympus.settingsTab', name); } catch {}
   if (name === 'phone') paintPhone();
+  if (name === 'music') paintLyra();
   if (name === 'voice' && window.EchoUI && !$('#echoSet').dataset.bound) { $('#echoSet').dataset.bound = '1'; $('#echoSet').innerHTML = EchoUI.settingsHtml(); EchoUI.bindSettings($('#echoSet')); }
+}
+// Lyra's optional online extras (lyrics, album covers): off unless switched on here
+async function paintLyra(){
+  const box = $('#lyraSet');
+  let j;
+  try { const r = await fetch('/api/lyra'); if (!r.ok) throw 0; j = await r.json(); }
+  catch { box.innerHTML = '<p class="note">Couldn\'t reach the PC just now.</p>'; return; }
+  box.innerHTML = (j.extras || []).map(x => `<div class="srow"><span class="t"><b>${esc(x.label)}</b><small>${esc(x.about)}</small></span>
+    <button type="button" data-lyra="${esc(x.key)}" aria-pressed="${x.on}">${x.on ? 'On' : 'Off'}</button></div>`).join('');
+  box.querySelectorAll('[data-lyra]').forEach(b => b.onclick = async () => {
+    const on = b.getAttribute('aria-pressed') !== 'true';
+    b.disabled = true;
+    try {
+      const r = await fetch('/api/lyra', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(nav ? { 'X-Nav-U': nav.u, 'X-Nav-T': nav.t, 'X-Nav-S': nav.s } : {}) }, body: JSON.stringify({ what: b.dataset.lyra, on }) });
+      if (r.status === 401 || r.status === 403) { toast('Only the music admin account can change this, on this PC or over Tailscale.'); }
+      else if (r.ok) { b.setAttribute('aria-pressed', String(on)); b.textContent = on ? 'On' : 'Off'; toast(on ? 'Turned on' : 'Turned off'); }
+      else toast("Couldn't change it just now.");
+    } catch { toast("Couldn't reach the PC just now."); }
+    b.disabled = false;
+  });
 }
 function paintApps(st){
   const j = setData; const list = $('#appsList'); list.innerHTML = '';
@@ -2170,10 +2275,144 @@ function paintPhone(){
 async function paintBackups(){
   let b; try { b = await (await fetch('/api/backup')).json(); } catch { b = null; }
   const el = $('#setBk');
-  if (!b || b.missing) { el.innerHTML = 'Backups aren’t set up on this PC.'; return; }
+  paintPlaces();
+  if (!b || b.missing) { el.innerHTML = 'No backup yet. Add a USB drive, a hard drive or a cloud below, and the first backup starts straight away.'; return; }
   const when = b.finished ? new Date(b.finished) : null;
-  const where = [b.hdd || b.usb ? `backup drive ${(b.hdd || b.usb).ok ? '✓' : '✗'}` : '', b.koofr ? `Koofr ${b.koofr.ok ? '✓' : '✗'}` : ''].filter(Boolean).join(' · ');
+  const where = (b.places || []).map(p => `${p.name} ${p.ok ? '✓' : p.missing ? '(not plugged in)' : '✗'}`).join(' · ');
   el.innerHTML = `<b>${b.ok === false ? 'The last backup had a problem' : 'All backed up'}</b><br>${when ? 'Last backup ' + esc(niceWhen(when)) : 'No backup yet'}${where ? ' · ' + esc(where) : ''}<br>Runs every night at 3am, and tells your phone if anything goes wrong.`;
+}
+/* ---------- Kronos: backup places (USB drives, hard drives, clouds) ---------- */
+let bkData = null, bkPoll;
+const bkIcon = (p) => icon(p.kind === 'cloud' ? 'cloud' : p.usb ? 'usb' : 'disk');
+async function paintPlaces(){
+  const box = $('#bkPlaces'); if (!box) return;
+  try { const r = await fetch('/api/backup/places', { method: 'POST', headers: { 'Content-Type': 'application/json', ...adminHeaders() }, body: '{}' });
+        bkData = r.status === 401 ? { signin: true } : await r.json(); }
+  catch { box.innerHTML = '<div class="note">Couldn’t reach the PC just now.</div>'; return; }
+  if (bkData.signin) { box.innerHTML = '<div class="note">Sign in with the music admin account to see and change backup places.</div>'; return; }
+  if (!bkData.ok) { box.innerHTML = `<div class="note">${esc(bkData.error || 'Couldn’t read the backup places.')}</div>`; return; }
+  const places = bkData.places || [];
+  $('#bkNow').disabled = !places.length || bkData.running;
+  $('#bkNow').textContent = bkData.running ? 'Backing up now…' : 'Back up now';
+  if (!places.length) { box.innerHTML = '<div class="note"><b>No backup places yet.</b> Nothing is backed up until you add one: a USB drive, a second hard drive, or a cloud.</div>'; return; }
+  box.innerHTML = places.map(p => {
+    const l = p.last || null, when = bkData.finished ? niceWhen(bkData.finished) : '';
+    let st, cls;
+    if (bkData.running) { st = 'Backing up now…'; cls = 'wait'; }
+    else if (p.kind === 'drive' && !p.here) { st = p.usb ? 'Not plugged in. Plug it in, then press Back up now.' : 'Drive not found. Check it’s connected.'; cls = 'wait'; }
+    else if (l && l.ok) { st = `✓ Backed up ${when}`; cls = 'ok'; }
+    else if (l && l.missing) { st = 'Wasn’t plugged in at the last backup. Plug it in and press Back up now.'; cls = 'wait'; }
+    else if (l) { st = '✗ ' + (l.error || 'The last backup didn’t work'); cls = 'bad'; }
+    else { st = 'Waiting for its first backup'; cls = 'wait'; }
+    const kind = p.kind === 'cloud' ? (p.provider === 'koofr' ? 'Cloud · Koofr' : 'Cloud') : p.usb ? 'USB drive' : 'Hard drive';
+    const bits = [kind, l && l.snapshots ? `${l.snapshots} backup${l.snapshots === 1 ? '' : 's'} · ${fmtBytes(l.size)} used` : '', p.kind === 'drive' && p.here && p.free ? fmtBytes(p.free) + ' free' : '',
+                  p.kind === 'cloud' ? 'no films, shows or audiobooks' : 'everything'].filter(Boolean).join(' · ');
+    return `<div class="bkp" data-id="${esc(p.id)}"><span class="ic">${bkIcon(p)}</span><span class="t"><b>${esc(p.name)}</b><span class="st ${cls}">${esc(st)}</span><small>${esc(bits)}</small></span>
+      <span class="acts"><button type="button" data-rm="${esc(p.id)}">Remove</button></span></div>`;
+  }).join('');
+  box.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
+    const card = b.closest('.bkp'), name = card.querySelector('b').textContent;
+    card.querySelector('.acts').innerHTML = `<small style="font-size:11px;color:var(--muted);max-width:180px">Stop backing up to ${esc(name)}? The backups already there stay where they are.</small>
+      <button type="button" class="danger" data-yes>Remove</button><button type="button" data-no>Keep</button>`;
+    card.querySelector('[data-no]').onclick = () => paintPlaces();
+    card.querySelector('[data-yes]').onclick = async (e) => { e.target.disabled = true;
+      try { await adminPost('/api/backup/remove', { id: b.dataset.rm }); toast(`${name} removed. Its backups are still there if you need them.`); } catch (err) { toast(err.message); }
+      paintBackups(); loadBackup(); };
+  });
+  if (bkData.running) { clearTimeout(bkPoll); bkPoll = setTimeout(() => { if (!$('#addrSheet') || $('#bkPlaces').offsetParent) { paintBackups(); loadBackup(); } }, 5000); }
+}
+$('#bkNow').onclick = async () => { const b = $('#bkNow'); b.disabled = true; b.textContent = 'Starting…';
+  try { await adminPost('/api/backup/run', {}); toast('Backing up now. It usually takes a few minutes.'); } catch (e) { toast(e.message); }
+  bkWatch(); };
+// after starting a backup: look again shortly, then keep following it while it runs (paintPlaces polls while running)
+function bkWatch(){ [2000, 6000].forEach(t => setTimeout(() => { paintBackups(); loadBackup(); }, t)); }
+$('#bkAddBtn').onclick = () => bkAddStart();
+
+// Adding a place: 1. what kind  2. which drive, or which cloud  3. done (and the first backup starts)
+function bkAddStart(){
+  const box = $('#bkAddBox'); box.classList.remove('hidden');
+  box.innerHTML = `<h5>Where should backups go?</h5>
+    <div class="bkchoices">
+      <button type="button" data-k="usb">${icon('usb')}<b>USB drive</b><small>A stick or portable drive you plug in. Plug it in now. It's backed up whenever it's plugged in.</small></button>
+      <button type="button" data-k="hdd">${icon('disk')}<b>Hard drive</b><small>A second drive inside the PC, or an external one that stays connected. Gets everything, every night.</small></button>
+      <button type="button" data-k="cloud">${icon('cloud')}<b>Cloud</b><small>A copy away from home, safe from fire, flood or theft. Koofr is a good free choice.</small></button>
+    </div>
+    <div class="row"><button type="button" class="mini" data-cancel>Cancel</button></div>`;
+  box.querySelector('[data-cancel]').onclick = bkAddClose;
+  box.querySelectorAll('[data-k]').forEach(b => b.onclick = () => b.dataset.k === 'cloud' ? bkAddCloud() : bkAddDrive(b.dataset.k === 'usb'));
+  box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function bkAddClose(){ $('#bkAddBox').classList.add('hidden'); $('#bkAddBox').innerHTML = ''; }
+async function bkAddDrive(usb, all){
+  const box = $('#bkAddBox');
+  box.innerHTML = `<h5>${usb ? 'Which USB drive?' : 'Which hard drive?'}</h5><div class="note">Looking for drives…</div>`;
+  let j; try { j = await adminPost('/api/backup/drives', {}); } catch (e) { box.innerHTML = `<div class="msg">${esc(e.message)}</div><div class="row"><button type="button" class="mini" data-cancel>Close</button></div>`; box.querySelector('[data-cancel]').onclick = bkAddClose; return; }
+  const list = (j.drives || []).filter(d => all || j.windows || d.usb === usb);
+  const others = (j.drives || []).length - list.length;
+  box.innerHTML = `<h5>${usb ? 'Which USB drive?' : 'Which hard drive?'}</h5>
+    ${j.windows ? '<div class="note">Drives plugged into this PC show by their letter, like E:. Your C: drive isn’t listed: a backup needs to be on a different drive.</div>' : ''}
+    ${list.length ? list.map(d => `<button type="button" class="drv" data-key="${esc(d.key)}" data-label="${esc(d.label)}" ${d.inUse ? 'disabled' : ''}>${icon(d.usb ? 'usb' : 'disk')}
+        <span><b>${esc(d.label)}</b><small>${fmtBytes(d.size)}${d.free != null ? ' · ' + fmtBytes(d.free) + ' free' : ''}${d.inUse ? ' · already a backup place' : ''}</small>
+        ${d.media ? '<small class="warn">Your music and films are on this drive too. A backup here won’t help if this drive fails.</small>' : ''}</span></button>`).join('')
+      : `<div class="note">${usb ? 'No USB drive found. Plug one in, wait a few seconds, then look again.' : 'No other hard drive found. A backup needs a different drive from the one the PC runs on.'}</div>`}
+    <div class="row"><button type="button" class="mini" data-again>Look again</button>${others > 0 && !all ? `<button type="button" class="mini" data-all>Show all drives (${others} more)</button>` : ''}<button type="button" class="mini" data-back>Back</button></div>`;
+  box.querySelector('[data-again]').onclick = () => bkAddDrive(usb, all);
+  box.querySelector('[data-all]')?.addEventListener('click', () => bkAddDrive(usb, true));
+  box.querySelector('[data-back]').onclick = bkAddStart;
+  box.querySelectorAll('.drv:not([disabled])').forEach(b => b.onclick = () => {
+    box.innerHTML = `<h5>Back up to ${esc(b.dataset.label)}</h5>
+      <label class="f">Name it (so you know it in alerts)<input name="nm" maxlength="40" value="${esc(b.dataset.label)}"></label>
+      <div class="note">A folder called “Mythstead Backups” is made on it. Nothing else on the drive is changed.${usb ? ' Leave it plugged in, or plug it in now and then: it’s backed up each night it’s there.' : ''}</div>
+      <div class="msg"></div><div class="row"><button type="button" class="mini" data-go>Use this drive</button><button type="button" class="mini" data-back>Back</button></div>`;
+    box.querySelector('[data-back]').onclick = () => bkAddDrive(usb, all);
+    box.querySelector('[data-go]').onclick = (e) => bkAddSend({ kind: 'drive', key: b.dataset.key, name: box.querySelector('[name=nm]').value.trim() }, e.target);
+  });
+}
+function bkAddCloud(which){
+  const box = $('#bkAddBox');
+  if (!which) {
+    box.innerHTML = `<h5>Which cloud?</h5>
+      <div class="bkchoices">
+        <button type="button" data-c="koofr">${icon('cloud')}<b>Koofr <span class="tag">suggested</span></b><small>Free 10 GB, in the EU. Enough for passwords, documents and settings; music and photos may need a bigger plan.</small></button>
+        <button type="button" data-c="webdav">${icon('globe')}<b>Another cloud</b><small>Any cloud or storage box that gives you a WebDAV address (look for “WebDAV” in its help pages).</small></button>
+        <button type="button" data-c="rclone">${icon('gear')}<b>Something else</b><small>For the technical: any of the dozens of clouds rclone works with, set up on the PC first.</small></button>
+      </div><div class="row"><button type="button" class="mini" data-back>Back</button></div>`;
+    box.querySelector('[data-back]').onclick = bkAddStart;
+    box.querySelectorAll('[data-c]').forEach(b => b.onclick = () => bkAddCloud(b.dataset.c));
+    return;
+  }
+  const forms = {
+    koofr: `<h5>Koofr</h5><ol><li>Make a free account at <a href="https://koofr.eu" target="_blank" rel="noopener">koofr.eu</a>.</li>
+        <li>In Koofr, open <b>Preferences › Password</b>, find <b>App passwords</b>, type <b>Mythstead</b> and press <b>Generate</b>.</li>
+        <li>Fill in your Koofr email and that app password below. Write your Koofr login down with your backup password.</li></ol>
+      <label class="f">Koofr email<input name="email" type="email" autocomplete="off"></label>
+      <label class="f">App password (not your Koofr password)<input name="password" type="password" autocomplete="new-password"></label>`,
+    webdav: `<h5>Another cloud (WebDAV)</h5><div class="note">Your cloud's help pages give the WebDAV address, usually with your username. Some clouds want an app password here instead of your normal one.</div>
+      <label class="f">WebDAV address<input name="url" placeholder="https://…" autocomplete="off"></label>
+      <label class="f">Username<input name="user" autocomplete="off"></label>
+      <label class="f">Password<input name="password" type="password" autocomplete="new-password"></label>
+      <label class="f">Name it (optional)<input name="name" maxlength="40" placeholder="My cloud"></label>`,
+    rclone: `<h5>Something else (rclone)</h5><div class="note">On the PC, open a terminal and run <code>sudo rclone config --config /etc/mythstead-backup/rclone.conf</code>. Make a “New remote” for your cloud, then type the name you gave it here.</div>
+      <label class="f">The remote's name<input name="remote" autocomplete="off" placeholder="mycloud"></label>
+      <label class="f">Name it in Olympus (optional)<input name="name" maxlength="40"></label>`,
+  };
+  box.innerHTML = forms[which] + `<div class="msg"></div><div class="row"><button type="button" class="mini" data-go>Connect</button><button type="button" class="mini" data-back>Back</button></div>`;
+  box.querySelector('[data-back]').onclick = () => bkAddCloud();
+  const v = (n) => (box.querySelector(`[name=${n}]`) || {}).value || '';
+  box.querySelector('[data-go]').onclick = (e) => bkAddSend({ kind: 'cloud', provider: which, email: v('email').trim(), url: v('url').trim(), user: v('user').trim(),
+    password: v('password'), remote: v('remote').trim(), name: v('name').trim() }, e.target);
+  box.querySelector('input')?.focus();
+}
+async function bkAddSend(body, btn){
+  const box = $('#bkAddBox'), msg = box.querySelector('.msg');
+  btn.disabled = true; btn.textContent = 'Connecting…'; msg.className = 'msg ok';
+  msg.textContent = body.kind === 'cloud' ? 'Signing in and making the backups folder. This can take a minute.' : 'Getting the drive ready…';
+  try {
+    const j = await adminPost('/api/backup/add', body);
+    bkAddClose();
+    toast(j.sameAsMedia ? 'Added. Note: your media is on this drive too.' : 'Added. The first backup to it has started.');
+    paintBackups(); loadBackup(); bkWatch();
+  } catch (e) { msg.className = 'msg'; msg.textContent = e.message; btn.disabled = false; btn.textContent = body.kind === 'cloud' ? 'Connect' : 'Use this drive'; }
 }
 let verInfo = null;
 async function paintVersion(){
@@ -2269,7 +2508,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#add
 
 /* ---------- restore from backups ---------- */
 let rest = { places: [], roots: [], place: null, snap: null, path: null };
-const PLACE_NAMES = { hdd: 'Backup drive', usb: 'Backup drive', koofr: 'Koofr (cloud)' };
+const PLACE_NAMES = { hdd: 'Backup drive', usb: 'Backup drive', koofr: 'Koofr' };   // older backups, before places had names
 const niceWhen = (t) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 async function restCall(path, body){
   const j = await adminPost(path, body).catch(e => ({ ok: false, error: e.message }));
@@ -2338,7 +2577,7 @@ async function openRestore(){
   }
   rest.places = j.places.filter(p => p.snapshots.length); rest.roots = j.roots;
   if (!rest.places.length) { $('#restList').innerHTML = '<div class="note">No backups yet. The first one runs tonight at 3am.</div>'; return; }
-  $('#restPlace').innerHTML = rest.places.map(p => `<option value="${esc(p.place)}">${esc(PLACE_NAMES[p.place] || p.place)}</option>`).join('');
+  $('#restPlace').innerHTML = rest.places.map(p => `<option value="${esc(p.place)}">${esc(p.name || PLACE_NAMES[p.place] || p.place)}</option>`).join('');
   rest.place = rest.places[0].place; restPaintSnaps(); restOpen(null);
 }
 $('#restPlace').addEventListener('change', (e) => { rest.place = e.target.value; restPaintSnaps(); restOpen(rest.path); });
@@ -2401,8 +2640,8 @@ const STEPS = {
       ${check(setupNow.alerts, 'Done: a test alert has been sent.', 'Waiting for a test alert…')}`;
   },
   backups: async () => `<h3>Backups</h3>
-      <p>Everything is backed up every night at 3am, encrypted, to your backup drive and/or free Koofr cloud. If anything goes wrong, your phone hears about it.</p>
-      <p>Not set up yet? In a terminal on the PC: <code>mythstead backup-setup</code>. It walks you through adding a drive or Koofr.</p>
+      <p>Everything is backed up every night at 3am, encrypted, to the backup places you choose: a USB drive, a hard drive, a cloud, or several. If anything goes wrong, your phone hears about it.</p>
+      <p>Not set up yet? <b>Settings › Backups › Add a backup place</b>. Koofr is a good free cloud if you don't have one.</p>
       <div class="bksum" id="tourBk">Checking…</div>
       <p>Lost something? <b>Settings › Backups › Restore files</b> gets any file or folder back, from any night, without touching anything else.</p>
       ${check(setupNow.backups, 'Done: your backups are working.', 'No successful backup yet. The first one runs tonight.')}`,
@@ -2439,7 +2678,7 @@ const STEPS = {
         ${CFG.account ? `<li><span class="wd">✎ Write down</span>Your Mythstead account: <b>${esc(CFG.account)}</b> and its password</li>` : ''}
         ${has('chrysos') && CFG.investments !== false ? '<li><span class="wd">✎ Write down</span>Chrysos Investments security token (shown while installing)</li>' : ''}
         ${has('cerberus') ? '<li><span class="wd">✎ Write down</span>Cerberus master password</li>' : ''}
-        ${CFG.backups ? '<li><span class="wd">✎ Write down</span>Backup password, and your Koofr login if you use Koofr</li>' : ''}
+        ${CFG.backups ? '<li><span class="wd">✎ Write down</span>Backup password, and the login of any cloud you back up to</li>' : ''}
         <li><span class="wd">✎ Write down</span>This PC's login password</li>
       </ul>
       <p>Keep it somewhere safe, away from the PC. Not as a photo on your phone or a file on this PC. What to do if the PC ever dies is in <code>~/mythstead/docs/emergency-kit.md</code>.</p>
@@ -2638,9 +2877,8 @@ function paintChips(){
     const waiting = j.inbox || [];
     if (waiting.length) {
       out.push(['head', `Waiting for you (${waiting.length})`]);
-      for (const w of waiting) out.push(['wait', w.path, w.why, w.kind]);
+      for (const w of waiting) out.push(['wait', w.path, w.why, w.kind, w.suggest]);
     }
-    if (j.lookup && j.lookup !== 'ok') out.push(['left lw', `· This PC can't reach the song database right now (${j.lookup}). Songs can still be filed with "Say what it is".`]);
     // Are the apps showing what's on the PC?
     const f = j.films || {}, m = j.music || {};
     if (has('phantasos')) {
@@ -2670,10 +2908,10 @@ function paintChips(){
   };
   function paintCheck(out){
     res.classList.remove('hidden');
-    res.innerHTML = out.map(([cls, a, b, c]) => {
+    res.innerHTML = out.map(([cls, a, b, c, d]) => {
       if (cls === 'head') return `<h5>${esc(a)}</h5>`;
       if (cls === 'wait') return `<div class="wait"><span><b>${esc(a.split('/').pop())}</b><small>${esc(b)}</small></span>
-        <span class="acts">${c === 'song' || c === 'film' ? `<button type="button" data-name="${esc(a)}" data-kind="${c}">Say what it is</button>` : ''}<button type="button" data-rm="${esc(a)}">Remove</button></span></div>`;
+        <span class="acts">${c === 'song' || c === 'film' ? `<button type="button" data-name="${esc(a)}" data-kind="${c}" data-artist="${esc((d && d.artist) || '')}" data-title="${esc((d && d.title) || '')}">Say what it is</button>` : ''}<button type="button" data-rm="${esc(a)}">Remove</button></span></div>`;
       if (cls === 'fix') return `<div class="left lw">⚠ ${esc(a)}${b ? ' <button type="button" class="nameit" data-fix>Fix it</button>' : ''}</div>`;
       if (cls === 'note') return `<div class="${b ? 'left' : 'ok'} lw">${b ? '…' : '✓'} ${esc(a)}${b ? ' <button type="button" class="nameit" data-again>Check again</button>' : ''}</div>`;
       return `<div class="${cls}" title="${esc(a)}">${esc(a)}</div>`;
@@ -2692,7 +2930,9 @@ function paintChips(){
       f.innerHTML = film
         ? `<input name="title" placeholder="Film name (e.g. Blade Runner)" required><input name="year" placeholder="Year (e.g. 1982)" inputmode="numeric" pattern="(19|20)[0-9]{2}" required style="flex:0 1 120px"><button type="submit">File it</button>`
         : `<input name="artist" placeholder="Who it's by (e.g. The Beatles)" required><input name="title" placeholder="Song name (e.g. Long, Long, Long)" required><button type="submit">File it</button>`;
-      row.after(f); (film ? f.title : f.artist).focus();
+      row.after(f);
+      if (!film) { f.artist.value = b.dataset.artist || ''; f.title.value = b.dataset.title || ''; }
+      (film ? f.title : (f.artist.value ? (f.title.value ? f.querySelector('button') : f.title) : f.artist)).focus();
       f.onsubmit = async (e) => {
         e.preventDefault();
         const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Filing…';
@@ -2917,16 +3157,27 @@ function paintIris(){
   const sp = (d.speed || []).filter(s => s.down != null), last = sp[sp.length - 1];
   const when = (t) => new Date(t * 1000).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
   const bars = sp.slice(-28); const top = Math.max(1, ...bars.map(s => s.down));
+  const ss = d.speedSettings || { on: false, server: 'cloudflare', url: '' };
+  if (!ss.on) {
+    $('#irisSpeed').innerHTML = `<div class="ispeed"><div style="flex:1;min-width:220px"><b style="font-size:15px">Speed tests are off</b>
+        <small>A speed test downloads a large test file from a server outside your home, so Iris doesn't run one until you choose that server. Everything else Iris checks works without it.</small></div>
+        <button type="button" class="mini" id="irisSpeedOn">Turn on…</button></div>
+      ${last ? `<small class="note">Last test ${esc(when(last.at))}: ${Math.round(last.down)} Mb/s down</small>` : ''}`;
+    $('#irisSpeedOn').onclick = () => speedSetup(ss, d.speedServers || []);
+  } else {
   $('#irisSpeed').innerHTML = `<div class="ispeed"><div><small>Download</small><b>${last ? Math.round(last.down) : '—'}<i> Mb/s</i></b></div><div><small>Upload</small><b>${last && last.up != null ? Math.round(last.up) : '—'}<i> Mb/s</i></b></div>
       <div class="ibars" title="Download speed, last ${bars.length} tests">${bars.map(s => `<span style="height:${Math.max(6, s.down / top * 100)}%"></span>`).join('')}</div>
       <button type="button" class="mini" id="irisTest" ${d.speedRunning ? 'disabled' : ''}>${d.speedRunning ? 'Testing…' : 'Test now'}</button></div>
-    <small class="note">${last ? 'Last test ' + esc(when(last.at)) + ' · ' : ''}tests run every ${d.speedEveryHours} hours (about 120 MB each)</small>`;
+    <small class="note">${last ? 'Last test ' + esc(when(last.at)) + ' · ' : ''}every ${d.speedEveryHours} hours using ${esc(ss.server === 'custom' ? 'your own test file (download only)' : ((d.speedServers || []).find(x => x.key === ss.server) || {}).name || 'the server you chose')}, about ${ss.server === 'custom' ? '100' : '120'} MB each · <button type="button" class="linkish" id="irisSpeedChange">change</button></small>`;
   $('#irisTest').onclick = async () => { const b = $('#irisTest'); b.disabled = true; b.textContent = 'Testing…';
     try { await adminPost('/api/iris/speedtest', {}); } catch (e) { toast(e.message); }
     clearInterval(irisPoll); irisPoll = setInterval(async () => { await loadIris(); paintIris(); if (!irisData.speedRunning) clearInterval(irisPoll); }, 3000); };
+  $('#irisSpeedChange').onclick = () => speedSetup(ss, d.speedServers || []);
+  }
   // at a glance: speed, devices, this PC's connection
+  // (no speed shown as "off" rather than "not tested yet" when tests are switched off)
   const nNew = (d.devices || []).filter(x => x.new).length;
-  $('#irisGlance').innerHTML = `<button type="button" data-goto="history"><small>Internet speed</small><b>${last ? Math.round(last.down) : '—'}<i> Mb/s down</i></b><small>${last ? `${last.up != null ? Math.round(last.up) + ' Mb/s up · ' : ''}tested ${esc(when(last.at))}` : 'not tested yet'}</small></button>
+  $('#irisGlance').innerHTML = `<button type="button" data-goto="history"><small>Internet speed</small><b>${last ? Math.round(last.down) : '—'}<i> Mb/s down</i></b><small>${last ? `${last.up != null ? Math.round(last.up) + ' Mb/s up · ' : ''}tested ${esc(when(last.at))}` : ss.on ? 'not tested yet' : 'speed tests are off'}</small></button>
     <button type="button" data-goto="devices"><small>Devices connected</small><b>${(d.devices || []).length}</b><small class="${nNew ? 'warn' : ''}">${nNew ? plural(nNew, 'new one') + ' to check' : 'all known'}</small></button>
     <div><small>This PC</small><b>${esc(!n.link ? '—' : wifi ? 'Wi-Fi' : 'Cable')}</b><small>${esc(pcSub.replace(/^(Wi-Fi|Cable)( · )?/, '') || ' ')}</small></div>`;
   $('#irisAttn').classList.toggle('hidden', !nNew);
