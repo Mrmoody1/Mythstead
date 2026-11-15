@@ -272,7 +272,10 @@ PY
   alert-test)
     curl -fsS -H "Title: ${PRODUCT_NAME} test" -d "Phone alerts are working." "$NTFY_URL/$NTFY_TOPIC" >/dev/null && echo "Sent. Check your phone." || echo "Couldn't reach ntfy at $NTFY_URL" ;;
   update)
-    ZIP="${2:-}"; [ -n "$ZIP" ] && [ -f "$ZIP" ] || { echo "Usage: mythstead update ~/Downloads/mythstead-x.y.z.zip"; exit 1; }
+    ZIP="${2:-}"
+    [ -n "$ZIP" ] || { echo "Usage: mythstead update ~/Downloads/mythstead-x.y.z.zip"; exit 1; }
+    [ -f "$ZIP" ] || { echo "There's no file at $ZIP on this PC ($(hostname))."
+                       echo "Downloaded it on another PC? Copy it here first, from that PC:  scp the-update.zip $(id -un)@$(hostname):~"; exit 1; }
     T=$(mktemp -d); unzip -q "$ZIP" -d "$T" || exit 1
     NEW=$(dirname "$(find "$T" -maxdepth 2 -name install.sh | head -1)")
     [ -f "$NEW/install.sh" ] || { echo "That zip doesn't look like a Mythstead download."; exit 1; }
