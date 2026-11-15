@@ -3108,6 +3108,24 @@ function paintChips(){
       try { const r = await (await post('/api/inbox/remove', { path: b.dataset.rm })).json(); if (r.ok) { b.closest('.wait').remove(); recount(); toast('Removed from the inbox. The copy on your computer is untouched.'); return; } } catch {}
       b.disabled = false; toast("Couldn't remove it just now.");
     });
+    // Several spare copies of songs you already have: clear them out in one go
+    const spares = [...res.querySelectorAll('.wait')].filter(r => /which you already have/i.test(r.textContent) && r.querySelector('[data-rm]'));
+    if (spares.length >= 2) {
+      const bar = document.createElement('div'); bar.className = 'batch';
+      bar.innerHTML = `<p><b>${spares.length} are spare copies</b> of songs already in your library (same name and length).</p>
+        <small>Removing them only clears them out of the inbox; the songs in your library stay.</small>
+        <div class="bkbar"><button type="button" class="primary">Remove the ${spares.length} spare copies</button></div>`;
+      spares[0].before(bar);
+      bar.querySelector('button').onclick = async (e) => {
+        const btn = e.target; btn.disabled = true; let gone = 0;
+        for (const r of spares) {
+          const path = r.querySelector('[data-rm]').dataset.rm;
+          try { const j = await (await post('/api/inbox/remove', { path })).json(); if (j.ok) { r.remove(); gone++; } } catch {}
+        }
+        bar.remove(); recount();
+        toast(gone ? `Removed ${gone} spare cop${gone === 1 ? 'y' : 'ies'}. Your library is unchanged.` : "Couldn't remove them just now.");
+      };
+    }
     // Several songs that came with no artist (a download site's files, say): name them all in one go
     const noArtist = [...res.querySelectorAll('[data-name][data-kind="song"]')].filter(b => b.dataset.title && /who it.s by/i.test(b.closest('.wait').textContent));
     if (noArtist.length >= 2) {

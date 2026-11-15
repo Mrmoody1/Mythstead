@@ -433,6 +433,20 @@ def _mb_recordings(title, artist_id=None):
             time.sleep(wait)
 
 
+def _mb_tracks(release_id):
+    """An album's songs in order: [{'title', 'number', 'disc'}]."""
+    time.sleep(1.1)
+    url = f"{MUSICBRAINZ}/release/{urllib.parse.quote(release_id)}?" + urllib.parse.urlencode({"inc": "recordings", "fmt": "json"})
+    with urllib.request.urlopen(urllib.request.Request(url, headers=MB_UA), timeout=20) as r:
+        rel = json.load(r)
+    out = []
+    for med in rel.get("media") or []:
+        for t in med.get("tracks") or []:
+            out.append({"title": t.get("title") or (t.get("recording") or {}).get("title", ""), "number": number(t.get("number")) or t.get("position"),
+                        "disc": med.get("position") or 1})
+    return out
+
+
 def _long_words(text):
     """'you and i pt ii' -> 'you and i part ii' (short forms download sites use)."""
     return re.sub(r"(?i)\bpt\b\.?", "part", re.sub(r"(?i)\bvol\b\.?", "volume", text))
@@ -444,7 +458,7 @@ def _same_title(a, b):
     return bool(a) and (a == b or difflib.SequenceMatcher(None, a, b).ratio() >= 0.88)
 
 
-def identify_online(items, ask=None, now=None):
+def identify_online(items, ask=None, now=None, tracks=None):
     """Look up songs that have a name but no artist on MusicBrainz, all together.
     items: [(rel, title, secs or None)]. Returns ({rel: details}, {rel: likely artist}) for the ones it could place.
     Only songs whose artist is shared by at least two of them are filed; the rest get the likely artist as a suggestion."""
@@ -500,7 +514,7 @@ def identify_online(items, ask=None, now=None):
     except OSError:
         pass
     cover = _cover(cands)
-    return _choose(cands, cover)
+    return _choose(cands, cover, tracks or _mb_tracks, {rel: title for rel, title, _ in items})
 
 
 def _matches(recs, title, secs):
@@ -529,7 +543,7 @@ def _cover(cands):
     return cover
 
 
-def _choose(cands, cover):
+def _choose(cands, cover, tracks, titles):
     chosen, likely = {}, {}
     for rel, mine in cands.items():
         if not mine:
@@ -539,7 +553,7 @@ def _choose(cands, cover):
             chosen[rel] = [m for m in mine if m["artist_id"] == best["artist_id"]]
         else:
             likely[rel] = best["artist"]
-    # the album most of them are on, by that artist (a studio album first, the earliest release)
+    # the album most of them are on, by that artist: a studio album (not a compilation, a single or a live album) first
     found = {}
     by_artist = {}
     for rel, mine in chosen.items():
@@ -554,30 +568,36 @@ def _choose(cands, cover):
                         continue
                     key = rg.get("id") or rl.get("title")
                     g = groups.setdefault(key, {"title": rg.get("title") or rl.get("title"), "rels": set(), "album": rg.get("primary-type") == "Album",
-                                                "plain": not rg.get("secondary-types"), "date": "9999"})
+                                                "plain": not rg.get("secondary-types"), "date": "9999", "release": None})
                     g["rels"].add(rel)
-                    if rl.get("date"):
-                        g["date"] = min(g["date"], rl["date"])
-        order = sorted(groups.items(), key=lambda kv: (-len(kv[1]["rels"]), not (kv[1]["album"] and kv[1]["plain"]), kv[1]["date"]))
+                    d = rl.get("date") or "9999"
+                    if d <= g["date"] and rl.get("id"):
+                        g["date"], g["release"] = d, rl["id"]
+        studio = sorted((g for g in groups.values() if g["album"] and g["plain"] and len(g["rels"]) >= 2),
+                        key=lambda g: (-len(g["rels"]), g["date"]))
+        listing = {}
+        for g in studio[:2]:                                      # the album's own track list: every song on it, numbered
+            if g["release"]:
+                try:
+                    listing[g["title"]] = (g, tracks(g["release"]))
+                except Exception as e:
+                    note(f"online naming: couldn't read the track list of {g['title']} ({str(e)[:60]})")
         for rel in rels:
             m = max(chosen[rel], key=lambda m: m["score"])
-            album, year, track, disc = None, None, None, None
-            for key, g in order:
-                if rel in g["rels"] and len(g["rels"]) >= 2:
-                    album, year = g["title"], number((g["date"] or "")[:4]) if g["date"] != "9999" else None
-                    for mm in chosen[rel]:
-                        for rl in mm["releases"]:
-                            if ((rl.get("release-group") or {}).get("id") or rl.get("title")) == key:
-                                med = (rl.get("media") or [{}])[0]
-                                tr = (med.get("track") or [{}])[0]
-                                track, disc = number(tr.get("number")), number(med.get("position"))
-                                break
-                        if track:
-                            break
-                    break
             d = single(m["artist"], m["title"])
-            if album:
-                d.update({"album": album, "year": year, "track": track, "disc": disc if (disc or 1) > 1 else None})
+            placed = False
+            for g in studio[:2]:
+                tl = (listing.get(g["title"]) or (None, []))[1]
+                hit = next((t for t in tl if _same_title(t["title"], m["title"]) or _same_title(t["title"], titles.get(rel, ""))), None)
+                if hit or (rel in g["rels"] and not tl):
+                    d.update({"album": g["title"], "year": number(g["date"][:4]) if g["date"] != "9999" else None,
+                              "track": hit["number"] if hit else None, "disc": hit["disc"] if hit and hit["disc"] > 1 else None})
+                    if hit:
+                        d["title"] = hit["title"]
+                    placed = True
+                    break
+            if not placed:
+                note(f"online naming: {m['title']} by {m['artist']} isn't on an album the others are on, so it's filed as a single")
             found[rel] = d
     return found, likely
 
