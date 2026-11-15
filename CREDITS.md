@@ -50,7 +50,7 @@ The heavy lifting is done by these excellent free and open-source projects. **Th
 **Optional online extras, off unless you turn them on** (Olympus › Settings › Music, or `mythstead music --online`). Lyra, the music tidier, never needs them. When on, only a song's artist, name, album and length are sent:
 
 - **[LRCLIB](https://lrclib.net)**, a free lyrics library: lyrics for songs that have none saved.
-- **[MusicBrainz](https://musicbrainz.org)** and the **[Cover Art Archive](https://coverartarchive.org)**: covers for albums that have none. LRCLIB, MusicBrainz and the Cover Art Archive have their own terms, and Mythstead isn't affiliated with any of them.
+- **[MusicBrainz](https://musicbrainz.org)** and the **[Cover Art Archive](https://coverartarchive.org)**: covers for albums that have none, and (if you turn it on) naming songs that come with no details. LRCLIB, MusicBrainz and the Cover Art Archive have their own terms, and Mythstead isn't affiliated with any of them.
 
 **Trademarks:** Bitwarden, Jellyfin, Trading 212, Moneybox and other names belong to their owners. They're mentioned only to say what Mythstead works with.
 

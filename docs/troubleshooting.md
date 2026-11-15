@@ -86,6 +86,35 @@ mythstead backup          # runs a backup now and shows any error
 
 The usual causes: the backup drive was unplugged, or it's full. Kronos (in Olympus) shows the last good backup and where it went.
 
+## Koofr won't connect
+
+- Use an **app password** (Koofr › Preferences › Password › App passwords), not your Koofr account password.
+- Confirm your email first: Koofr sends a link when you sign up.
+- After a few wrong tries Koofr pauses sign-ins for about an hour. Wait, make a fresh app password, and try once.
+- Olympus says backups aren't set up on this PC? Run  `mythstead backup-setup`  in a terminal on the PC; it can add Koofr as it goes.
+
+## A song with no artist won't file
+
+Songs from download sites often have no details inside, and a name like "big-love-2017-remaster" doesn't say who it's by.
+Several at once: type the artist (and album) once in the **File all** box above them. Or turn on **Online song naming**
+in Settings › Music: Lyra looks them up together on MusicBrainz and files whole albums. What it tried is in
+`~/.mythstead/music-recognise.log`. Spare copies of songs you already have can be cleared with one button too.
+
+## After moving to a new PC
+
+- Every Mythstead command says which PC it's running on. "That's this PC" means you ran  `mythstead move from`  on the old
+  PC: run it on the new one.
+- Olympus lists what's left in **Settings › PCs › Finish moving**, and Settings › Phone shows each app's old and new address.
+- Films say "isn't fully set up": press **Sign in to films** on the Phantasos tile.
+- The full guide: docs/home-server.md.
+
+## The server's address keeps changing, or two devices clash
+
+Use its Tailscale name (`ssh you@server.<tailnet>.ts.net`, and the addresses Olympus shows); it never changes. A DHCP
+reservation in your router fixes the home address too, but not through a Wi-Fi extender (it hides the server from the
+router, and the reservation can catch the extender instead): plug the server's cable straight into the router, or
+delete the reservation and restart the extender.
+
 ## The PC is slow, hot or nearly full
 
 Open **Argus** (drive health and temperatures) and **Performance** (what's using the PC, history, clean-up) in Olympus. Clean-up only clears leftovers it can rebuild, never your files, and asks first.

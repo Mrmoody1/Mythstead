@@ -2472,6 +2472,16 @@ async function paintPlaces(){
         bkData = r.status === 401 ? { signin: true } : await r.json(); }
   catch { box.innerHTML = '<div class="note">Couldn’t reach the PC just now.</div>'; return; }
   if (bkData.signin) { box.innerHTML = '<div class="note">Sign in with the music admin account to see and change backup places.</div>'; return; }
+  if (!bkData.ok && bkData.setup) {
+    // Kronos isn't set up on this PC yet: one command does it, so say that instead of offering forms that can't work
+    box.innerHTML = `<div class="note"><b>Backups aren't set up on this PC yet.</b> One command does it, and can add Koofr or a drive as it goes. In a terminal on this PC:</div>
+      <div class="pccmd"><code>mythstead backup-setup</code><button type="button" class="mini" id="bkSetupCopy">Copy</button></div>
+      <div class="note">Then come back here to add or change places.</div>`;
+    $('#bkSetupCopy').onclick = (e) => copyText('mythstead backup-setup', e.target);
+    $('#bkAddBtn').classList.add('hidden'); $('#bkNow').classList.add('hidden');
+    return;
+  }
+  $('#bkAddBtn').classList.remove('hidden'); $('#bkNow').classList.remove('hidden');
   if (!bkData.ok) { box.innerHTML = `<div class="note">${esc(bkData.error || 'Couldn’t read the backup places.')}</div>`; return; }
   const places = bkData.places || [];
   $('#bkNow').disabled = !places.length || bkData.running;

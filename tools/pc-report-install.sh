@@ -3,7 +3,7 @@
 # your main PC when Mythstead lives on a mini PC. Olympus gives you the exact line in Settings › Your PCs:
 #
 #   curl -fsSL https://<server>.ts.net:9443/pc/install.sh | bash -s -- <key> https://<server>.ts.net:9443
-#   bash pc-report-install.sh --remove          (take it off this PC again)
+#   sudo bash /opt/mythstead-pc-report/remove.sh   (take it off this PC again, any time)
 #
 # It only reports: no apps run here and nothing else on this PC changes. It answers on this PC's Tailscale address
 # only, and only to Olympus's key.
@@ -30,6 +30,15 @@ sudo -v || die "Your password is needed to set it up."
 sudo mkdir -p "$DIR" "$CONF"
 curl -fsSL "$BASE/pc/pc-report.py" -o /tmp/pc-report.py || die "Couldn't reach Olympus at $BASE. Check Tailscale is on on both PCs."
 sudo install -m 755 /tmp/pc-report.py "$DIR/pc-report.py"; rm -f /tmp/pc-report.py
+# so it can be taken off later without the server:  sudo bash /opt/mythstead-pc-report/remove.sh
+sudo tee "$DIR/remove.sh" >/dev/null <<'RM'
+#!/usr/bin/env bash
+systemctl disable --now mythstead-pc-report >/dev/null 2>&1
+rm -rf /opt/mythstead-pc-report /etc/mythstead-pc-report /etc/systemd/system/mythstead-pc-report.service
+systemctl daemon-reload; userdel mythstead-pc >/dev/null 2>&1
+echo "✓ Removed. Olympus shows this PC as off; remove it there in Settings › PCs."
+RM
+sudo chmod 755 "$DIR/remove.sh"
 id -u mythstead-pc >/dev/null 2>&1 || sudo useradd --system --no-create-home --shell /usr/sbin/nologin mythstead-pc
 printf '%s\n' "$KEY" | sudo tee "$CONF/key" >/dev/null
 sudo chown mythstead-pc: "$CONF/key"; sudo chmod 600 "$CONF/key"
@@ -62,7 +71,8 @@ fi
 IP=$(tailscale ip -4 | head -1)
 for _ in 1 2 3 4 5 6; do
   curl -fs -m 3 -H "Authorization: Bearer $KEY" "http://$IP:7798/stats" >/dev/null && {
-    echo "${G}✓ Done. Olympus shows this PC within a few seconds.${R}"; exit 0; }
+    echo "${G}✓ Done. Olympus shows this PC within a few seconds.${R}"
+    echo "  To take it off this PC later:  sudo bash $DIR/remove.sh"; exit 0; }
   sleep 2
 done
 die "It's installed, but not answering yet. See:  sudo journalctl -u $SVC -n 20"

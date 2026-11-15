@@ -2500,7 +2500,8 @@ HOME_ADVICE = {"ai": ("Only needed if another computer at home uses these AI mod
                "dhcp": ("Normal: every PC uses it to get its address from the router.", ""),
                "jfdiscovery": ("Normal: it's how the Jellyfin and TV apps find your films at home.", ""),
                "print": ("Normal if this PC shares a printer.", ""),
-               "ssh": ("Lets another computer log in to this PC. Close it if you don't use that.", "sudo ufw delete allow 22/tcp"),
+               "ssh": ("Lets another computer log in to this PC. Keep it if you log in from your main PC; close it if you don't use that.",
+                       "sudo ufw status numbered, then  sudo ufw delete <the number of each port 22 line>"),
                "hestia": ("Smart home devices on your network may need to reach Hestia.", "")}
 
 
