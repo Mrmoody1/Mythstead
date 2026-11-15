@@ -423,8 +423,14 @@ def _mb_recordings(title, artist_id=None):
     if artist_id:
         q += f" AND arid:{artist_id}"                             # only that artist's songs
     url = f"{MUSICBRAINZ}/recording?" + urllib.parse.urlencode({"query": q, "fmt": "json", "limit": "40"})
-    with urllib.request.urlopen(urllib.request.Request(url, headers=MB_UA), timeout=20) as r:
-        return json.load(r).get("recordings") or []
+    for wait in (2, 5, 0):                                        # MusicBrainz says "slow down" (503) when it's busy: wait and ask again
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=MB_UA), timeout=20) as r:
+                return json.load(r).get("recordings") or []
+        except urllib.error.HTTPError as e:
+            if e.code != 503 or not wait:
+                raise
+            time.sleep(wait)
 
 
 def _long_words(text):
@@ -455,13 +461,17 @@ def identify_online(items, ask=None, now=None):
             continue
         try:
             recs = ask(title)
-        except Exception:
+        except Exception as e:
+            note(f"online naming: couldn't look up '{title}' ({str(e)[:80]})")
             continue
         asked += 1
         tried[rel] = now
         if ask is _mb_recordings:
             time.sleep(1.1)
         cands[rel] = _matches(recs, title, secs)
+        arts = sorted({m["artist"] for m in cands[rel]})
+        note(f"online naming: '{title}': {len(recs)} results, {len(cands[rel])} the same song" + (f" by {', '.join(arts[:6])}" if arts else "")
+             + (f"; nearest names: {', '.join(sorted({r.get('title', '') for r in recs[:3]}))}" if not cands[rel] and recs else ""))
     # a second look, for the songs whose names are common ("Big Love"): only among the artist the others agree on
     cover = _cover(cands)
     top = [aid for aid, n in sorted(cover.items(), key=lambda kv: -kv[1]) if n >= 2][:2]
@@ -471,7 +481,8 @@ def identify_online(items, ask=None, now=None):
         for aid in top:
             try:
                 recs = ask(title, aid)
-            except Exception:
+            except Exception as e:
+                note(f"online naming: couldn't look up '{title}' again ({str(e)[:80]})")
                 continue
             asked += 1
             if ask is _mb_recordings:
@@ -502,7 +513,7 @@ def _matches(recs, title, secs):
         aid = ((ac[0].get("artist") or {}).get("id")) if ac else None
         if not aid:
             continue
-        if secs and r.get("length") and abs(r["length"] / 1000 - secs) > 25:   # a very different length: another song
+        if secs and r.get("length") and abs(r["length"] / 1000 - secs) > 40:   # a very different length: another song
             continue
         mine.append({"artist_id": aid, "artist": credit(ac), "title": r.get("title") or title, "releases": r.get("releases") or [],
                      "score": r.get("score") or 0})
