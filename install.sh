@@ -121,6 +121,10 @@ if ! sudo apt-get update -qq >>"$LOG" 2>&1; then
   sudo apt-get update -qq >>"$LOG" 2>&1 || echo "  Still busy, so using the package list this PC already has."
 fi
 sudo apt-get install -y -qq curl ca-certificates python3 rsync qrencode iproute2 unzip >>"$LOG" 2>&1 || die "apt couldn't install the basics. See $LOG"
+# a server with no desktop (a mini PC, say) is meant to be on all the time: it must never go to sleep
+if [ "$(systemctl get-default 2>/dev/null)" = multi-user.target ] && [ "$(systemctl is-enabled suspend.target 2>/dev/null)" != masked ]; then
+  sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target >>"$LOG" 2>&1 || true
+fi
 ok "Done"
 
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then

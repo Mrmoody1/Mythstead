@@ -68,6 +68,25 @@ case "${1:-help}" in
   add-workspace)
     # Show an AI workspace you run yourself (like Odysseus) as a tile in Olympus. Mythstead never installs it.
     URL="${2:-${ODYSSEUS_URL:-http://127.0.0.1:7011}}"; URL=${URL%/}; URL=${URL/localhost/127.0.0.1}
+    if [[ "$URL" != http* ]]; then
+      # just the other PC's name: find it on Tailscale and the address its workspace is shared on
+      DNS=$(tailscale status --json 2>/dev/null | python3 -c '
+import json, sys
+want = sys.argv[1].lower()
+for p in (json.load(sys.stdin).get("Peer") or {}).values():
+    if want in ((p.get("HostName") or "").lower(), (p.get("DNSName") or "").rstrip(".").lower()):
+        print((p.get("DNSName") or "").rstrip(".")); break' "$URL")
+      [ -n "$DNS" ] || { echo "✗ No PC called $URL on your Tailscale. See them with:  mythstead pcs"; exit 1; }
+      if curl -fs -m 8 -o /dev/null "https://$DNS:10000/"; then URL="https://$DNS:10000"
+      else
+        echo "Your AI workspace on $2 isn't shared on Tailscale yet. ON THAT PC ($2), run this once:"
+        echo
+        echo "    sudo tailscale serve --bg --https=10000 7011        (7011 is Odysseus's usual port)"
+        echo
+        echo "Then, back here:  mythstead add-workspace $2"
+        exit 1
+      fi
+    fi
     REMOTE=0
     if ! [[ "$URL" =~ ^http://127\.0\.0\.1:[0-9]+$ ]]; then
       [[ "$URL" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || { echo "Give its address, for example:"; echo "  on this PC:       mythstead add-workspace http://localhost:7011"; echo "  on another PC:    mythstead add-workspace http://gaming-pc:7011   (that PC's Tailscale name)"; exit 1; }
@@ -272,6 +291,7 @@ PY
     systemctl cat echo.service >/dev/null 2>&1 && { cp "$HOME/mythstead/apps/echo/server.py" /opt/echo/server.py; cp "$HOME/mythstead/apps/echo/web/ui.js" /opt/echo/web/ui.js; sudo systemctl restart echo; }
     echo "Done. Refresh Olympus (Ctrl+Shift+R)." ;;
   move) exec bash "$DEST/tools/move.sh" "${@:2}" ;;
+  server) exec bash "$DEST/tools/server.sh" "${@:2}" ;;
   fix)
     # Phone addresses that weren't ready during setup (Tailscale's https takes a few minutes to switch on)
     echo "Checking which apps your phone can open…"
@@ -305,6 +325,7 @@ ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
   mythstead aegis-switch    let Aegis switch itself on and off for your phone (after: mythstead add aegis)
   mythstead aegis-home    ad blocking for every device at home too, via your router (always-on PCs only)
   mythstead move          move everything to another PC:  move pack  (old PC), then  move from you@old-pc  (new PC)
+  mythstead server        a home server: server check (ready to run all day?), server send you@server (install it there)
   mythstead fix           set up phone addresses that weren't ready during setup
   mythstead uninstall     remove Mythstead (keeps your media, backups and app data; add --everything to delete app data)
   mythstead update-apps     what app updates are ready  (also: update-apps all); ${HOME_NAME} › Settings does this too

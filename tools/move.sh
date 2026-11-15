@@ -4,7 +4,10 @@
 #   On the OLD PC:   mythstead move pack
 #       Saves the apps' data into ~/mythstead-move.tar and stops the apps, so nothing changes after this.
 #   On the NEW PC (Mythstead already installed, same media folder):   mythstead move from you@old-pc
-#       Copies your media and that pack across over Tailscale, and loads it into the apps here.
+#       Copies your media and that pack across (over your home network or Tailscale), and loads it into the apps here.
+#   Back on the OLD PC, once you're happy:   mythstead move finish
+#       Keeps its apps off for good (even after a restart) and switches off its old Tailscale addresses.
+#   Full guide, with setting up a mini PC first: docs/home-server.md
 #
 # What moves: all your media files; music and films (with play history and playlists); passwords; budget, bills and
 # investments; letters and documents; your Drive's files; books and podcasts; smart home; Olympus's layout and stats.
@@ -19,6 +22,9 @@ G=$'\033[38;2;127;185;138m'; Y=$'\033[38;2;224;178;95m'; RD=$'\033[38;2;224;106;
 say(){ printf '  %s… ' "$1"; }; ok(){ echo "${G}done${R}"; }; warn(){ echo "${Y}$*${R}"; }
 die(){ echo; echo "${RD}✗ $*${R}"; exit 1; }
 running(){ [ -n "$(sudo docker ps -q -f "name=^$1$" 2>/dev/null)" ]; }
+here(){ printf '%s\n' "${Y}${B}▶ On this PC: $1 ($(hostname))${R}"; }       # every step says which PC it's on
+home_ip(){ ip -4 route get 1.1.1.1 2>/dev/null | grep -oP 'src \K[0-9.]+' | head -1; }
+ts_name(){ tailscale status --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null; }
 
 # Folders that hold each app's own data (never media)
 DATA_DIRS="/var/lib/navidrome /var/lib/jellyfin /etc/jellyfin /opt/cerberus/data
@@ -43,7 +49,8 @@ dump(){ # container user db file
 }
 
 pack(){
-  echo; echo "${B}Packing this PC's Mythstead data to move it${R}"
+  echo; here "the OLD one, the PC you're moving FROM"
+  echo "${B}Packing this PC's Mythstead data to move it${R}"
   echo "  The apps stop now and stay stopped, so nothing changes after the copy. Your media isn't touched."
   read -rp "  Carry on? [Y/n] " a; [[ "${a:-Y}" =~ ^[Yy] ]] || exit 0
   sudo -v || exit 1
@@ -65,17 +72,33 @@ pack(){
     [ ${#users[@]} -gt 0 ] && sudo tar -cpf "$W/drive.tar" -C "$MEDIA/drive" "${users[@]}"
   fi
   sudo tar -cf "$PACK" -C "$W" . && sudo chown "$(id -u):$(id -g)" "$PACK"; ok
+  # the new PC copies from this one over SSH: make sure it can
+  if ! systemctl is-active --quiet ssh && ! systemctl is-active --quiet sshd; then
+    say "Letting the new PC copy from this one (SSH)"
+    { sudo apt-get install -y -qq openssh-server >/dev/null 2>&1 && sudo systemctl enable --now ssh >/dev/null 2>&1; } && ok || warn "couldn't: run  sudo apt install openssh-server"
+  fi
+  local IP NET TS; IP=$(home_ip); TS=$(ts_name)
+  if command -v ufw >/dev/null && sudo ufw status 2>/dev/null | grep -q "Status: active"; then
+    NET=$(ip -4 -o addr show 2>/dev/null | grep -F " $IP/" | awk '{print $4}' | head -1)
+    [ -n "$NET" ] && sudo ufw allow from "$(python3 -c "import ipaddress,sys;print(ipaddress.ip_interface(sys.argv[1]).network)" "$NET")" to any port 22 proto tcp >/dev/null 2>&1
+    sudo ufw allow in on tailscale0 to any port 22 proto tcp >/dev/null 2>&1
+  fi
   echo
   echo "${G}${B}Packed:${R} $PACK ($(du -h "$PACK" | cut -f1))"
-  echo "  Now, on the new PC, run:   ${B}mythstead move from $(id -un)@$(hostname)${R}"
-  echo "  (This PC must stay on and connected to Tailscale. If the copy asks for a password, it's this PC's login.)"
-  echo "  Changed your mind? Start the apps again with:  mythstead move undo"
+  echo
+  echo "  ${Y}${B}Next, on the NEW PC${R} (in a terminal logged in to it; its prompt shows its own name, not $(hostname)):"
+  [ -n "$IP" ] && echo "     ${B}mythstead move from $(id -un)@$IP${R}        (at home: fastest)"
+  [ -n "$TS" ] && echo "     ${B}mythstead move from $(id -un)@$TS${R}   (from anywhere, over Tailscale)"
+  [ -z "$IP$TS" ] && echo "     ${B}mythstead move from $(id -un)@$(hostname)${R}"
+  echo "  Keep this PC on until it's done. If the copy asks for a password, it's THIS PC's login."
+  echo "  Changed your mind? Start the apps here again with:  mythstead move undo"
 }
 
 from(){
   local SRC="${1:-}"; [[ "$SRC" == *@* ]] || die "Say which PC to move from, like:  mythstead move from you@old-pc"
   command -v ssh >/dev/null || sudo apt-get install -y -qq openssh-client >/dev/null
-  echo; echo "${B}Moving Mythstead from $SRC to this PC${R}"
+  echo; here "the NEW one, the PC you're moving TO"
+  echo "${B}Moving Mythstead from $SRC to this PC${R}"
   # one connection, one password prompt
   local CM; CM=$(mktemp -u /tmp/mythstead-move.XXXX)
   local SSH=(ssh -o ControlMaster=auto -o ControlPath="$CM" -o ControlPersist=15m -o ConnectTimeout=10)
@@ -153,6 +176,11 @@ from(){
     sudo docker exec -u www-data hermes php occ files:scan --all >/dev/null 2>&1 && ok || warn "run later:  sudo docker exec -u www-data hermes php occ files:scan --all"
   fi
   "${SSH[@]}" -O exit "$SRC" 2>/dev/null
+  python3 - "$HOME/.mythstead/moved.json" "${OLD_TS:-}" "${SRC#*@}" "$MYTHSTEAD_APPS" <<'PY' 2>/dev/null
+import json, sys, time
+path, ts, host, apps = sys.argv[1:]
+json.dump({"fromTs": ts, "fromHost": host, "at": time.time(), "apps": apps.split(","), "done": []}, open(path, "w"))
+PY
 
   echo
   echo "${G}${B}Moved.${R} Open ${HOME_NAME:-Olympus} on this PC and check your music, films and passwords are there."
@@ -164,13 +192,41 @@ from(){
   [[ ",$MYTHSTEAD_APPS," == *",hermes,"* ]] && echo "   - Drive: your files are here; sign in to the new Hermes address in the Nextcloud app (share links need making again)"
   [[ ",$MYTHSTEAD_APPS," == *",aegis,"* ]] && echo "   - Ad blocking: switch it to this PC with  mythstead aegis-switch"
   [[ ",$MYTHSTEAD_APPS," == *",chrysos,"* ]] && echo "   - Trading 212 sync: run  mythstead trading212  again"
-  echo "   - When you're happy, remove it from the old PC:  mythstead uninstall  (on the old PC)"
+  echo "   - On the OLD PC:  mythstead move finish   (keeps its apps off for good and frees its old addresses)"
+  echo "  ${HOME_NAME:-Olympus} keeps this list for you: Settings › PCs › Finish moving."
   echo "  Each app's previous data here was kept as <folder>.before-move, in case you need it."
 }
 
+finish(){
+  echo; here "the OLD one, the PC you moved FROM"
+  echo "${B}Finishing the move on this PC${R}"
+  echo "  Its apps stay off for good, even after a restart, and its old Tailscale addresses are switched off."
+  echo "  Nothing is deleted: your files and the apps' data stay here until you run  mythstead uninstall."
+  read -rp "  Carry on? [Y/n] " a; [[ "${a:-Y}" =~ ^[Yy] ]] || exit 0
+  sudo -v || exit 1
+  say "Stopping the apps for good"
+  stop_apps
+  for s in $SERVICES argus-health.timer iris-scan.timer talos-check.timer mythstead-backup.timer chrysos-sync.timer; do
+    sudo systemctl disable "$s" >/dev/null 2>&1; done
+  ok
+  say "Switching off this PC's old addresses"
+  local keep="${TS_ODYSSEUS:-10000}"                               # your AI workspace stays reachable if it runs here
+  for p in $(tailscale serve status --json 2>/dev/null | python3 -c 'import json,sys; print(" ".join(k.rsplit(":",1)[1] for k in (json.load(sys.stdin).get("Web") or {})))' 2>/dev/null); do
+    [ "$p" = "$keep" ] && continue
+    sudo tailscale serve --https="$p" off >/dev/null 2>&1
+  done
+  ok
+  echo
+  echo "${G}${B}Done.${R} The new PC is your server now. In a week or so, if all's well, free the space here with:  mythstead uninstall"
+  echo "  Need it back? Start the apps here again with:  mythstead move undo"
+}
+
 case "${1:-}" in
+  finish) finish ;;
   pack) pack ;;
   from) from "${2:-}" ;;
-  undo) sudo -v && start_apps && echo "✓ Apps started again on this PC." ;;
-  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' ;;
+  undo) sudo -v && { for s in $SERVICES argus-health.timer iris-scan.timer talos-check.timer mythstead-backup.timer chrysos-sync.timer; do
+          systemctl list-unit-files "$s" 2>/dev/null | grep -q "$s" && sudo systemctl enable "$s" >/dev/null 2>&1; done; start_apps; } \
+        && echo "✓ Apps started again on this PC. (If you'd run  mythstead move finish, reopen its addresses with  mythstead fix.)" ;;
+  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

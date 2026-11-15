@@ -67,6 +67,13 @@ Mythstead runs in Windows' built-in Linux (WSL), hidden, whenever you're signed 
 
 It takes 10–20 minutes, mostly downloading. You can run it again any time; your settings and data are kept.
 
+## On a home server (a mini PC that's always on)
+
+The best home for Mythstead is a small PC that's on all the time, with your main PC connected to it. **docs/home-server.md**
+walks through all of it: installing Ubuntu Server on it, putting Mythstead on it with one command from your main PC
+(`bash tools/server.sh send you@its-address`), moving your library across (`mythstead move`), showing your main PC and
+Odysseus in Olympus, and the settings that keep it running. Olympus keeps the same list in **Settings › PCs**.
+
 ## After installing
 
 Run `mythstead help` to see everything. The ones you'll use most:

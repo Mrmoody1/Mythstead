@@ -906,6 +906,16 @@ footer button{color:var(--muted);text-decoration:underline}
 .pcpeers{display:flex;flex-direction:column;gap:6px;margin:8px 0}
 .pcpeers button{display:flex;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);text-align:left}
 .pcpeers button:hover{border-color:var(--accent)} .pcpeers small{color:var(--muted)}
+.chk{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line-soft)}
+.chk .box{flex:none;width:18px;height:18px;border-radius:6px;border:1px solid var(--line);display:grid;place-items:center;font-size:12px;margin-top:1px}
+.chk.done .box{background:var(--good,#7fb98a);border-color:transparent;color:var(--bg)}
+.chk .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.chk .t b{font-size:13px;font-weight:500}.chk .t small{font-size:11px;color:var(--muted)}
+.chk.done .t b{color:var(--soft)} .chk button{flex:none}
+.movedbox{padding:12px 14px;border:1px solid rgba(224,178,95,.5);border-radius:14px;background:var(--panel);margin-bottom:8px}
+.movedbox h5{margin:0 0 4px;font-size:14px}
+details.guide{border:1px solid var(--line-soft);border-radius:12px;padding:10px 12px;margin:8px 0;background:var(--panel)}
+details.guide summary{cursor:pointer;font-size:13px;color:var(--text)} details.guide code{font-size:11px;padding:1px 5px;border-radius:5px;background:var(--bg)}
+.oldnew{font-size:12px;margin:8px 0 12px;display:grid;gap:4px} .oldnew s{color:var(--muted)}
 .panel .drives{margin-top:0;margin-bottom:6px}
 .panel .backups .where{display:none}
 .panel .backups{margin-top:8px}
@@ -1085,6 +1095,7 @@ body.on-windows .linux-only{display:none !important}
         <div class="facts hidden" id="facts"></div>
         <div class="drives hidden" id="drives"></div>
         <div class="alerts perfrow" id="perfRow"><span class="ic" data-icon="gauge"></span><span class="t">Performance<small id="perfMode">Power mode, what's using the PC, clean-up</small></span><button class="mini" type="button" id="perfOpen">Open</button></div>
+        <div class="alerts perfrow hidden" id="movedRow"><span class="ic" data-icon="list"></span><span class="t">Finish moving<small id="movedLeft"></small></span><button class="mini" type="button" id="movedOpen">Open</button></div>
         <div class="backups hidden" id="backups"></div>
         <div class="appsfold"><button type="button" class="appsbtn" id="appsToggle" aria-expanded="false"><span class="dot"></span><span class="t">Checking the apps…</span><span class="chev">▾</span></button>
           <div class="svc hidden" id="svc"></div></div>
@@ -1270,10 +1281,30 @@ body.on-windows .linux-only{display:none !important}
     </div>
 
     <div class="spane hidden" data-pane="pcs" role="tabpanel">
+      <div id="movedSet"></div>
+      <h4>Your PCs</h4>
       <p class="note">Mythstead runs on one PC, the server. Add your other PCs (your main PC, say) and Olympus shows how each is doing too: CPU, temperature, memory, graphics, storage, and whether it's on. Nothing else changes on them.</p>
       <div id="pcsSet"><p class="note">Checking…</p></div>
       <div class="bkbar"><button type="button" class="primary" id="pcAddBtn">+ Add a PC</button></div>
       <div id="pcAddBox"></div>
+      <h4 id="readyH">This server, ready to run all day?</h4>
+      <div id="readySet"><p class="note">Checking…</p></div>
+      <h4>Moving and connecting</h4>
+      <details class="guide"><summary>Move Mythstead to another PC (a mini PC, say)</summary>
+        <ol class="phonesteps">
+          <li>Put Ubuntu Server 24.04 LTS on the new PC: tick <b>Install OpenSSH server</b>, and leave the snaps screen empty (not Nextcloud: Mythstead brings its own).</li>
+          <li><b>On this PC</b>, send Mythstead there and install it, in one go: <code>mythstead server send you@its-address</code>. Use the same media folder as here.</li>
+          <li><b>On this PC</b>, pack up: <code>mythstead move pack</code>. It prints the next line, with this PC's address in it.</li>
+          <li><b>On the new PC</b>: <code>mythstead move from …</code> (the line it printed). Your music, films and everything else come across.</li>
+          <li>Olympus on the new PC then lists what's left, here under <b>Finish moving</b>.</li>
+        </ol>
+        <p class="note">Every step says which PC it's on. The full guide, with screenshots of each Ubuntu screen: <b>docs/home-server.md</b> in your Mythstead folder.</p>
+      </details>
+      <details class="guide" id="wsGuide"><summary>My AI workspace (Odysseus) is on another PC</summary>
+        <p class="note">Keep it on the PC with the graphics card, and show it here. Pick that PC:</p>
+        <div class="pcpeers" id="wsPeers"><p class="note">Open this to look for your PCs.</p></div>
+        <div id="wsCmd"></div>
+      </details>
     </div>
 
     <div class="spane hidden" data-pane="backups" role="tabpanel">
@@ -1915,7 +1946,51 @@ async function loadPcs(){
 loadPcs();
 setInterval(() => { if (!document.hidden && pcsData && (pcsData.pcs || []).length) loadPcs(); }, 10000);
 
+// ---------- a home server: ready to run all day? and what's left after moving here ----------
+let serverInfo = null;
+const chkRow = (list, it) => `<div class="chk${it.done ? ' done' : ''}"><span class="box">${it.done ? '✓' : ''}</span><span class="t"><b>${esc(it.title)}</b>${it.done ? '' : `<small>${esc(it.how)}</small>`}</span>`
+  + ((it.manual || (list === 'moved' && !it.auto)) ? `<button type="button" class="mini" data-tick="${esc(it.key)}" data-list="${list}" data-on="${it.done ? '0' : '1'}">${it.done ? 'Not yet' : 'Done'}</button>` : '') + '</div>';
+async function loadServer(paint){
+  try { serverInfo = await (await fetch('/api/server')).json(); } catch { return; }
+  const m = serverInfo.moved;
+  $('#movedRow').classList.toggle('hidden', !m || !m.left);
+  if (m && m.left) $('#movedLeft').textContent = `${m.left} thing${m.left === 1 ? '' : 's'} left after moving here from ${m.fromName || m.from}`;
+  if (!paint) return;
+  $('#movedSet').innerHTML = m ? `<div class="movedbox"><h5>Finish moving</h5><p class="note">You moved Mythstead here from <b>${esc(m.fromName || m.from)}</b>. What's left (each takes a minute):</p>`
+      + m.items.map(it => chkRow('moved', it)).join('')
+      + (m.left ? '' : '<div class="bkbar"><button type="button" class="primary" id="movedDone">All done, hide this</button></div>') + '</div>' : '';
+  const r = serverInfo.ready || [], left = r.filter(x => !x.done).length;
+  $('#readyH').textContent = left ? `This server, ready to run all day? ${left} to do` : 'This server is ready to run all day';
+  $('#readySet').innerHTML = r.map(it => chkRow('ready', it)).join('');
+  document.querySelectorAll('#addrSheet [data-tick]').forEach(b => b.onclick = async () => {
+    try { const j = await (await pcPost('/api/server/tick', { key: b.dataset.tick, list: b.dataset.list, done: b.dataset.on === '1' })).json(); if (!j.ok) throw 0; }
+    catch { toast('Sign in with the music admin account to change this.'); return; }
+    loadServer(true);
+  });
+  const dn = $('#movedDone'); if (dn) dn.onclick = async () => { try { await pcPost('/api/server/tick', { list: 'moved', key: 'all', dismiss: true }); } catch {} loadServer(true); };
+}
+loadServer();
+$('#movedOpen').addEventListener('click', () => { const b = document.querySelector('.ex.settings'); if (b) b.click(); setTimeout(() => { const t = document.querySelector('#addrSheet button[data-tab=pcs]'); if (t) t.click(); }, 50); });
+$('#wsGuide').addEventListener('toggle', async (e) => {
+  if (!e.target.open) return;
+  const box = $('#wsPeers');
+  let j; try { j = await (await pcPost('/api/pcs/peers', {})).json(); } catch { j = null; }
+  if (!j || !j.ok) { box.innerHTML = '<p class="note">Sign in with the music admin account to see your PCs.</p>'; return; }
+  const all = j.peers || [];
+  const known = ((pcsData && pcsData.pcs) || []).map(p => ({ host: p.host, os: 'added', online: p.online }));
+  const list = [...known, ...all];
+  box.innerHTML = list.length ? list.map(p => `<button type="button" data-ws="${esc(p.host)}"><span>${esc(p.host)}</span><small>${esc(p.os || '')} · ${p.online ? 'on' : 'off'}</small></button>`).join('')
+    : '<p class="note">No other PCs on your Tailscale yet.</p>';
+  box.querySelectorAll('[data-ws]').forEach(b => b.onclick = () => {
+    const cmd = `mythstead add-workspace ${b.dataset.ws}`;
+    $('#wsCmd').innerHTML = `<p class="note"><b>On this server</b> (${esc((serverInfo && serverInfo.host) || 'here')}), run:</p><div class="pccmd"><code>${esc(cmd)}</code><button type="button" class="mini" id="wsCopy">Copy</button></div>
+      <p class="note">It finds the workspace on ${esc(b.dataset.ws)} and shows it as a tile here and on your phone. If that PC hasn't shared it yet, it tells you the one line to run there. The tile says when that PC is off.</p>`;
+    $('#wsCopy').onclick = (e) => copyText(cmd, e.target);
+  });
+});
+
 async function paintPcsSettings(){
+  loadServer(true);
   const box = $('#pcsSet');
   let j; try { j = await (await fetch('/api/pcs')).json(); } catch { box.innerHTML = '<p class="note">Couldn\'t reach the PC just now.</p>'; return; }
   const row = (id, name, sub, extra) => `<div class="srow" data-pc="${esc(id)}"><span class="t"><b>${esc(name)}</b><small>${sub}</small></span>${extra}</div>`;
@@ -2369,6 +2444,12 @@ function paintPhone(){
   $('#tsLogin').innerHTML = setData.login ? `: <b>${esc(setData.login)}</b>` : '';
   const grid = $('#qrGrid');
   const apps = setData.apps.filter(a => a.remote && PHONE_HOW[a.key]);
+  const mv = serverInfo && serverInfo.moved;
+  let oldNew = $('#oldNew'); if (!oldNew) { oldNew = document.createElement('div'); oldNew.id = 'oldNew'; oldNew.className = 'oldnew'; grid.before(oldNew); }
+  oldNew.innerHTML = mv && mv.from && mv.from.includes('.') && !(mv.items.find(i => i.key === 'phones') || {}).done
+    ? `<p class="note"><b>Moved here from ${esc(mv.fromName || mv.from)}:</b> in each app on your phone, change the server address to the new one.</p>`
+      + apps.map(a => `<div>${esc(a.name)}: <s>${esc(a.remote.replace(/^https:\/\/[^/:]+/, 'https://' + mv.from))}</s> → <b>${esc(a.remote)}</b></div>`).join('')
+    : '';
   grid.innerHTML = apps.length ? apps.map(a => `<div class="qrcard"><div class="qr" role="img" aria-label="QR code for ${esc(a.name)}">${qrSvg(a.remote + '/')}</div>
       <b>${esc(a.name)}</b><small>${esc(PHONE_HOW[a.key])}</small></div>`).join('')
     : '<div class="note">Tailscale isn’t answering on the PC, so there are no phone addresses to show.</div>';

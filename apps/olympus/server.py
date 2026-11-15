@@ -398,6 +398,25 @@ HEALTH_LIMITS = {"cpu": int(os.environ.get("ALERT_CPU_C", "90")), "gpu": int(os.
                  "drive": int(os.environ.get("ALERT_DRIVE_C", "70")), "mem": 0.95}
 
 
+_tskey = {"at": 0, "v": None, "running": False}
+
+
+def ts_key_expiry():
+    """When Tailscale will sign this PC out (a time), or None when it won't (key expiry off) or isn't running."""
+    if time.time() - _tskey["at"] < 3600:
+        return _tskey["v"]
+    _tskey["at"] = time.time()
+    try:
+        d = json.loads(subprocess.run(["tailscale", "status", "--json"], capture_output=True, text=True, timeout=8).stdout or "{}")
+        _tskey["running"] = d.get("BackendState") == "Running"
+        e = ((d.get("Self") or {}).get("KeyExpiry") or "")
+        from datetime import datetime
+        _tskey["v"] = datetime.fromisoformat(e.replace("Z", "+00:00")).timestamp() if e else None
+    except Exception:
+        _tskey["v"] = None
+    return _tskey["v"]
+
+
 def health_problems():
     """What's wrong with the PC right now: [(key, title, message)]."""
     out = []
@@ -415,6 +434,12 @@ def health_problems():
             out.append(("drive-warn-" + x["device"], "A drive needs watching", f"{x['model']}: {'; '.join(x['problems'])}."))
         if x.get("temp") is not None and x["temp"] >= HEALTH_LIMITS["drive"]:
             out.append(("drive-hot-" + x["device"], "A drive is running hot", f"{x['model']} is at {x['temp']}°C."))
+    exp = ts_key_expiry()
+    if exp and exp - time.time() < 14 * 86400:
+        days = max(0, int((exp - time.time()) // 86400))
+        out.append(("ts-key", "Tailscale will sign this PC out soon",
+                    f"In {days} day{'s' if days != 1 else ''}, every address would stop working. Turn it off for good: login.tailscale.com/admin/machines, "
+                    f"the … next to {socket.gethostname()}, Disable key expiry."))
     m = meminfo()
     if m and m["total"] and m["used"] / m["total"] >= HEALTH_LIMITS["mem"]:
         out.append(("mem", "Memory nearly full", f"{m['used'] / m['total']:.0%} of the memory is in use. Something may be using too much: Olympus › The PC shows what."))
@@ -1125,6 +1150,115 @@ def pcs_status():
         with _pcs_lock:
             pcs_save(d)
     return {"server": server_name(), "pcs": out}
+
+
+# ---------- a home server: ready to run all day? and what's left after moving Mythstead here ----------
+MOVED_FILE = os.path.expanduser("~/.mythstead/moved.json")
+_oldpc = {"at": 0, "on": None}
+
+
+def _sh_ok(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout.strip()
+    except Exception:
+        return ""
+
+
+def _backup_ok():
+    """A backup that worked, in the last 8 days."""
+    try:
+        with open(BACKUP_STATUS) as f:
+            b = json.load(f)
+        from datetime import datetime
+        when = datetime.fromisoformat(str(b.get("finished", "")).replace("Z", "+00:00")).timestamp() if b.get("finished") else 0
+        return bool(b.get("ok")) and not b.get("nowhere") and time.time() - when < 8 * 86400
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def server_ready():
+    """The checks for a PC that's on all day: each one, whether it's done, and how to do it."""
+    ticks = set(pcs_load().get("ticks", []))
+    try:
+        auto = "Unattended-Upgrade \"1\"" in open("/etc/apt/apt.conf.d/20auto-upgrades").read()
+    except OSError:
+        auto = False
+    r = talos_report() or {}
+    exp = ts_key_expiry()
+    items = [
+        ("sleep", "Never goes to sleep", _sh_ok(["systemctl", "is-enabled", "suspend.target"]) == "masked", "mythstead server prepare"),
+        ("updates", "Installs security updates by itself", auto, "mythstead server prepare"),
+        ("ssh", "You can log in from your main PC (SSH)", _sh_ok(["systemctl", "is-active", "ssh"]) == "active" or _sh_ok(["systemctl", "is-active", "sshd"]) == "active",
+         "sudo apt install openssh-server"),
+        ("tskey", "Tailscale won't sign it out", _tskey.get("running") and exp is None,
+         f"login.tailscale.com/admin/machines › the … next to {socket.gethostname()} › Disable key expiry" if _tskey.get("running")
+         else "Tailscale isn't running on this PC: sudo tailscale up"),
+        ("firewall", "The firewall is on", bool((r.get("firewall") or {}).get("on")), "Talos shows the right command for this PC"),
+        ("backup", "Backed up somewhere", _backup_ok(), "Settings › Backups › Add a backup place"),
+        ("bios", "Switches itself back on after a power cut", "bios" in ticks,
+         "In the BIOS (tap Del while it starts): State After G3 = S0, or Restore on AC Power Loss = Power On. Then tick it here."),
+    ]
+    return [{"key": k, "title": t, "done": bool(d), "how": h, "manual": k == "bios"} for k, t, d, h in items]
+
+
+def moved_status():
+    try:
+        with open(MOVED_FILE) as f:
+            m = json.load(f)
+    except (OSError, ValueError):
+        return None
+    done, apps = set(m.get("done", [])), set(m.get("apps", []))
+    old = m.get("fromTs") or m.get("fromHost") or "the old PC"
+    old_on = None                                                 # None: can't tell (no Tailscale name), so it's ticked by hand
+    if m.get("fromTs"):
+        if time.time() - _oldpc["at"] > 60:
+            try:
+                urllib.request.urlopen(f"https://{m['fromTs']}:{TS_PORTS.get('olympus', 9443)}/config.js", timeout=3)
+                _oldpc["on"] = True
+            except Exception:
+                _oldpc["on"] = False
+            _oldpc["at"] = time.time()
+        old_on = _oldpc["on"]
+    items = [("phones", "Phone apps point here", "Settings › Phone lists each app's new address (and its old one)", None)]
+    if "mnemosyne" in apps:
+        items.append(("photos", "Photos: signed in to the new address in the Immich app", "It uploads your photos here again", None))
+    if "hermes" in apps:
+        items.append(("drive", "Drive: signed in to the new address in the Nextcloud app", "Share links need making again", None))
+    if "aegis" in apps:
+        items.append(("aegis", "Ad blocking switched to this PC", "mythstead aegis-switch", None))
+    if "chrysos" in apps:
+        items.append(("t212", "Trading 212 sync connected again", "mythstead trading212", None))
+    items.append(("backup", "This PC has done a backup", "Settings › Backups", _backup_ok()))
+    items.append(("oldpc", "The old PC's apps are off for good", f"On {old}:  mythstead move finish", None if old_on is None else not old_on))
+    out = [{"key": k, "title": t, "how": h, "done": bool(auto) if auto is not None else k in done, "auto": auto is not None} for k, t, h, auto in items]
+    return {"from": old, "fromName": old.split(".")[0] if not re.fullmatch(r"[\d.]+", old) else old, "at": m.get("at"), "items": out,
+            "left": sum(1 for i in out if not i["done"])}
+
+
+def server_tick(body):
+    key, on = str(body.get("key", "")), bool(body.get("done", True))
+    if body.get("list") == "moved":
+        try:
+            with open(MOVED_FILE) as f:
+                m = json.load(f)
+        except (OSError, ValueError):
+            return {"ok": False}
+        d = set(m.get("done", []))
+        d.add(key) if on else d.discard(key)
+        m["done"] = sorted(d)
+        if body.get("dismiss"):
+            os.replace(MOVED_FILE, MOVED_FILE + ".done")
+            return {"ok": True}
+        with open(MOVED_FILE, "w") as f:
+            json.dump(m, f)
+        return {"ok": True}
+    d = pcs_load()
+    t = set(d.get("ticks", []))
+    t.add(key) if on else t.discard(key)
+    d["ticks"] = sorted(t)
+    with _pcs_lock:
+        pcs_save(d)
+    return {"ok": True}
 
 
 # ---------- restore from backups (through the backup command's own browse/restore, never overwriting) ----------
@@ -2635,6 +2769,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(system())
         if self.path == "/api/pcs":
             return self._json(pcs_status())
+        if self.path == "/api/server":
+            return self._json({"ready": server_ready(), "moved": moved_status(), "host": socket.gethostname()})
         if self.path in ("/pc/install.sh", "/pc/pc-report.py"):
             # the helper for your other PC (no secrets in it: its key is given separately)
             fn = os.path.join(PC_TOOLS, "pc-report-install.sh" if self.path.endswith(".sh") else "pc-report.py")
@@ -2928,7 +3064,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json({"ok": True, **aegis_summary(fresh=True)})
             except Exception as e:
                 return self._json({"ok": False, "error": str(e)[:200]})
-        if self.path in ("/api/pcs/peers", "/api/pcs/add", "/api/pcs/update"):
+        if self.path in ("/api/pcs/peers", "/api/pcs/add", "/api/pcs/update", "/api/server/tick"):
             if not self._drop_allowed():
                 return
             try:
@@ -2940,6 +3076,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json({"ok": True, "peers": [p for p in tailnet_peers() if p["ip"] not in have], "server": server_name()})
             if self.path == "/api/pcs/add":
                 return self._json(pc_add(body))
+            if self.path == "/api/server/tick":
+                return self._json(server_tick(body))
             return self._json(pc_update(body))
         if self.path in ("/api/backup/places", "/api/backup/drives", "/api/backup/add", "/api/backup/remove", "/api/backup/run"):
             if not self._drop_allowed():
