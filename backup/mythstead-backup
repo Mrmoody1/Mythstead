@@ -233,7 +233,8 @@ for p in places:
     q = {k: p.get(k) for k in ("id", "kind", "name", "usb", "provider", "mount")}
     q.update({"here": l[1] == "1", "free": int(l[2] or 0), "last": last.get(p["id"]), "added": p.get("added")})
     out.append(q)
-print(json.dumps({"places": out, "running": sys.argv[4] == "true", "finished": st.get("finished"), "ok": st.get("ok")}))
+# "ok" means this answer worked; how the last backup went is "lastOk" (a failed or missing backup used to read as "couldn't read")
+print(json.dumps({"ok": True, "places": out, "running": sys.argv[4] == "true", "finished": st.get("finished"), "lastOk": st.get("ok")}))
 PY
   rm -f "$live"; }
 
@@ -395,7 +396,9 @@ add_cloud(){ # provider (koofr | webdav | rclone), then: koofr <email> | webdav 
   fi
   if ! rclone mkdir "$remote:$CLOUD_FOLDER" >/dev/null 2>/tmp/mythstead-cloud.log || ! rclone lsd "$remote:$CLOUD_FOLDER" >/dev/null 2>>/tmp/mythstead-cloud.log; then
     [ "$provider" = rclone ] || rclone config delete "$remote" >/dev/null 2>&1
-    if grep -qiE "401|403|unauthori[sz]ed|forbidden|password|credentials" /tmp/mythstead-cloud.log; then
+    if grep -qiE "Got 429|Too many login|too many requests" /tmp/mythstead-cloud.log; then
+      fail_json "The cloud has paused sign-ins after too many tries. Wait an hour, then try once more. (Koofr also needs an app password, not your account password, and a confirmed email.)"
+    elif grep -qiE "Got 40[13]\b|401|403|unauthori[sz]ed|forbidden|password|credentials" /tmp/mythstead-cloud.log; then
       fail_json "The cloud didn't accept that sign-in. Check the email or username and the password, then try again."
     elif grep -qiE "no such host|dial tcp|timeout|connection refused|certificate" /tmp/mythstead-cloud.log; then
       fail_json "Couldn't reach that cloud. Check the address and this PC's internet, then try again."

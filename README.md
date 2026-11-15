@@ -54,9 +54,13 @@ Mythstead runs in Windows' built-in Linux (WSL), hidden, whenever you're signed 
 
 ## Install on Linux
 
-1. Unzip the download, open a terminal in that folder, and run:
+1. Unzip the download, open a terminal in the `mythstead-x.y.z` folder it makes, and run:
    ```bash
    bash install.sh
+   ```
+   On a PC with no desktop (a server you reach over SSH), do it all in one go:
+   ```bash
+   unzip mythstead-x.y.z.zip && cd mythstead-x.y.z && bash install.sh
    ```
 2. Answer a few questions: which apps you want, where your media lives, and where backups go.
 3. When it's done, it shows your addresses and a QR code for your phone. They're saved in `~/mythstead/WELCOME.txt`.

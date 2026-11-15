@@ -2214,7 +2214,8 @@ def talos_report():
 
 TALOS_STATE = os.path.expanduser(os.environ.get("TALOS_STATE", "~/.mythstead/talos.json"))
 # what each port is, in plain words: Mythstead's apps by the ports they use here, then well-known ones
-PORT_NAMES = {11434: ("AI models (Ollama)", "ai"), 53: ("Aegis, blocking ads for your devices", "aegis"), 631: ("Printing", "print"),
+PORT_NAMES = {11434: ("AI models (Ollama)", "ai"), 68: ("Getting this PC's address from your router", "dhcp"),
+              7359: ("Jellyfin letting TVs and phone apps at home find it", "jfdiscovery"), 53: ("Aegis, blocking ads for your devices", "aegis"), 631: ("Printing", "print"),
               5353: ("Finding devices on your home network", "discovery"), 1900: ("Finding devices on your home network", "discovery"),
               18555: ("Hestia's camera streaming", "hestia"), 22: ("SSH: logging in from another computer", "ssh"), 4533: ("Navidrome, Apollo's music library", "apollo"),
               8096: ("Jellyfin, Phantasos's film library", "phantasos"), 13378: ("Audiobookshelf, Clio's books", "clio"), 8081: ("Nextcloud, Hermes's syncing", "hermes"),
@@ -2231,6 +2232,8 @@ APP_TITLES = {"olympus": "Olympus", "apollo": "Apollo, your music", "phantasos":
 HOME_ADVICE = {"ai": ("Only needed if another computer at home uses these AI models. If not, close it.", "sudo ufw delete allow 11434/tcp"),
                "aegis": ("Expected if you've set up ad blocking for every device at home (mythstead aegis-home).", ""),
                "discovery": ("Normal: it's how devices find each other at home (printers, speakers, phones).", ""),
+               "dhcp": ("Normal: every PC uses it to get its address from the router.", ""),
+               "jfdiscovery": ("Normal: it's how the Jellyfin and TV apps find your films at home.", ""),
                "print": ("Normal if this PC shares a printer.", ""),
                "ssh": ("Lets another computer log in to this PC. Close it if you don't use that.", "sudo ufw delete allow 22/tcp"),
                "hestia": ("Smart home devices on your network may need to reach Hestia.", "")}
@@ -2284,7 +2287,7 @@ def talos_reach(r):
                 it["advice"], it["fix"] = adv if adv else (("Part of Mythstead: other devices at home can open it." if it["key"] in APP_TITLES or it["key"] in ("mythstead", "olympus") else
                                                             "Not recognised. If you don't know what it is, close it."),
                                                            "" if it["key"] in APP_TITLES else "sudo ufw deny " + it["ports"][0].split()[1])
-                it["kept"] = it["id"] in ok or it["key"] in ("discovery",)
+                it["kept"] = it["id"] in ok or it["key"] in ("discovery", "dhcp", "jfdiscovery")
                 it["look"] = not it["kept"] and (not it["known"] or bool(it["fix"]))
             rows.append(it)
         rows.sort(key=lambda i: (not i.get("look"), i["name"].lower()))

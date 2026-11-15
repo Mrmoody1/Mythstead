@@ -80,13 +80,24 @@ from(){
   local CM; CM=$(mktemp -u /tmp/mythstead-move.XXXX)
   local SSH=(ssh -o ControlMaster=auto -o ControlPath="$CM" -o ControlPersist=15m -o ConnectTimeout=10)
   "${SSH[@]}" "$SRC" true || die "Couldn't connect to $SRC. On the old PC: sudo apt install openssh-server, and check both PCs are on Tailscale."
+  local HERE THERE; HERE=$(cat /etc/machine-id 2>/dev/null); THERE=$("${SSH[@]}" "$SRC" "cat /etc/machine-id" 2>/dev/null)
+  if [ -n "$HERE" ] && [ "$HERE" = "$THERE" ]; then
+    "${SSH[@]}" -O exit "$SRC" 2>/dev/null
+    die "That's this PC ($(hostname)). Run this on the NEW PC, the one you're moving to, not on the old one.
+  Your apps here weren't touched. If you packed them, start them again with:  mythstead move undo"
+  fi
   local OLD_MEDIA; OLD_MEDIA=$("${SSH[@]}" "$SRC" "grep -oP '^MEDIA_DIR=\K.*' ~/.mythstead/settings.env" | tr -d '"')
   [ -n "$OLD_MEDIA" ] || die "Mythstead isn't installed for that user on $SRC."
   [ "$OLD_MEDIA" = "$MEDIA" ] || die "The old PC keeps media in $OLD_MEDIA but this one uses $MEDIA. They need to match: install here again and choose $OLD_MEDIA as the media folder."
   "${SSH[@]}" "$SRC" "test -s ~/mythstead-move.tar" || die "No pack on $SRC yet. On the old PC, run:  mythstead move pack"
   local OLD_APPS; OLD_APPS=$("${SSH[@]}" "$SRC" "grep -oP '^MYTHSTEAD_APPS=\K.*' ~/.mythstead/settings.env")
   local missing=(); IFS=, read -ra oa <<<"$OLD_APPS"
-  for a in "${oa[@]}"; do [[ ",$MYTHSTEAD_APPS," == *",$a,"* ]] || missing+=("$a"); done
+  local WORKSPACE_ELSEWHERE=0 OLD_TS
+  OLD_TS=$("${SSH[@]}" "$SRC" "tailscale status --json 2>/dev/null" | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null)
+  for a in "${oa[@]}"; do
+    [ "$a" = odysseus ] && { WORKSPACE_ELSEWHERE=1; continue; }   # your own AI workspace: never moved, connected afterwards
+    [[ ",$MYTHSTEAD_APPS," == *",$a,"* ]] || missing+=("$a")
+  done
   if [ ${#missing[@]} -gt 0 ]; then
     warn "  These apps are on the old PC but not here: ${missing[*]}"
     echo "  Add them first (mythstead add <name>) or their data stays behind."
@@ -97,7 +108,14 @@ from(){
   sudo -v || exit 1
 
   echo "  ${B}Copying media${R} (this can take hours for a big library; if it stops, run the same command again to carry on)"
-  rsync -a --partial --info=progress2 --exclude=/drive/ -e "${SSH[*]}" "$SRC:$MEDIA/" "$MEDIA/" || die "The media copy stopped. Run the same command again to carry on."
+  # drive/ travels in the pack; photos/ is the photo app's own store (its index doesn't move: the phone app re-syncs)
+  rsync -a --partial --info=progress2 --exclude=/drive/ --exclude=/photos/ -e "${SSH[*]}" "$SRC:$MEDIA/" "$MEDIA/"
+  rc=$?
+  case $rc in
+    0) ;;
+    23|24) warn "  A few files couldn't be copied or had their dates set (listed above). Everything else is here." ;;
+    *) die "The media copy stopped. Run the same command again to carry on." ;;
+  esac
   W=$(mktemp -d); trap 'sudo rm -rf "$W"' EXIT
   say "Fetching the pack"; rsync -a -e "${SSH[*]}" "$SRC:mythstead-move.tar" "$W/" && tar -xf "$W/mythstead-move.tar" -C "$W" && ok || die "Couldn't fetch the pack."
 
@@ -130,7 +148,8 @@ from(){
   fi
   say "Starting the apps"; start_apps; ok
   if [ "${DRIVE_SCAN:-0}" = 1 ]; then
-    say "Letting your Drive find its files"; sleep 10
+    say "Letting your Drive find its files"
+    for _ in $(seq 1 30); do sudo docker exec -u www-data hermes php occ status >/dev/null 2>&1 && break; sleep 3; done
     sudo docker exec -u www-data hermes php occ files:scan --all >/dev/null 2>&1 && ok || warn "run later:  sudo docker exec -u www-data hermes php occ files:scan --all"
   fi
   "${SSH[@]}" -O exit "$SRC" 2>/dev/null
@@ -138,6 +157,7 @@ from(){
   echo
   echo "${G}${B}Moved.${R} Open ${HOME_NAME:-Olympus} on this PC and check your music, films and passwords are there."
   echo "  ${B}Still to do (a minute each):${R}"
+  [ "${WORKSPACE_ELSEWHERE:-0}" = 1 ] && echo "   - Odysseus stays on the old PC. Show it here:  mythstead add-workspace https://${OLD_TS:-OLD-PC-TAILSCALE-NAME}:10000"
   echo "   - Phones: the apps now live at this PC's addresses:  mythstead addresses"
   echo "     (Bitwarden, Jellyfin and the others: change the server address in each app)"
   [[ ",$MYTHSTEAD_APPS," == *",mnemosyne,"* ]] && echo "   - Photos: in the Immich app, sign in to the new address; it re-syncs your library"

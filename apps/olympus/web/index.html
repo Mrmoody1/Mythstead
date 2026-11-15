@@ -2382,9 +2382,10 @@ function bkAddCloud(which){
     return;
   }
   const forms = {
-    koofr: `<h5>Koofr</h5><ol><li>Make a free account at <a href="https://koofr.eu" target="_blank" rel="noopener">koofr.eu</a>.</li>
+    koofr: `<h5>Koofr</h5><ol><li>Make a free account at <a href="https://koofr.eu" target="_blank" rel="noopener">koofr.eu</a>, and click the link in the email Koofr sends you.</li>
         <li>In Koofr, open <b>Preferences › Password</b>, find <b>App passwords</b>, type <b>Mythstead</b> and press <b>Generate</b>.</li>
         <li>Fill in your Koofr email and that app password below. Write your Koofr login down with your backup password.</li></ol>
+      <div class="note">Koofr pauses sign-ins for about an hour after a few wrong tries, so check both before pressing Connect.</div>
       <label class="f">Koofr email<input name="email" type="email" autocomplete="off"></label>
       <label class="f">App password (not your Koofr password)<input name="password" type="password" autocomplete="new-password"></label>`,
     webdav: `<h5>Another cloud (WebDAV)</h5><div class="note">Your cloud's help pages give the WebDAV address, usually with your username. Some clouds want an app password here instead of your normal one.</div>

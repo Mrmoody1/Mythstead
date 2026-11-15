@@ -17,7 +17,8 @@ KNOWN_PORTS = {"jellyfin": "Jellyfin, the film library behind Phantasos", "navid
                "cupsd": "Printing", "AdGuardHome": "Aegis (ad blocking)", "tailscaled": "Tailscale", "dnsmasq": "Virtual machines' network (libvirt)",
                "docker-proxy": "An app running in Docker", "kdeconnectd": "KDE Connect (phone link)", "steam": "Steam", "spotify": "Spotify (finding speakers)",
                "rpcbind": "Network file sharing (NFS)", "smbd": "Windows file sharing (Samba)", "nmbd": "Windows file sharing (Samba)",
-               "systemd-resolve": "This PC's own name lookups", "chronyd": "Clock sync", "dhclient": "Getting an address from the router", "NetworkManager": "Networking",
+               "systemd-resolve": "This PC's own name lookups", "chronyd": "Clock sync", "dhclient": "Getting an address from the router", "systemd-network": "Getting an address from the router",
+               "systemd-networkd": "Getting an address from the router", "NetworkManager": "Networking",
                "python3": "An Olympus app", "ollama": "AI models (Ollama)", "go2rtc": "Hestia's camera streaming (part of Home Assistant)",
                "hass": "Hestia (Home Assistant)", "home-assistant": "Hestia (Home Assistant)", "nextcloud": "Hermes (Nextcloud)", "node": "A web app", "syncthing": "Syncthing", "minidlnad": "Media sharing to TVs (DLNA)"}
 
@@ -33,11 +34,39 @@ def check(key, level, title, detail, fix=""):
     return {"key": key, "level": level, "title": title, "detail": detail, "fix": fix}
 
 
+def home_subnet():
+    """The home network this PC is on (e.g. 192.168.0.0/24), from the interface the default route uses."""
+    import ipaddress
+    dev = (re.search(r"\bdev (\S+)", run(["ip", "-4", "route", "show", "default"])) or [None, ""])[1]
+    m = re.search(r"inet (\d+\.\d+\.\d+\.\d+/\d+)", run(["ip", "-4", "-o", "addr", "show", "dev", dev])) if dev else None
+    try:
+        return str(ipaddress.ip_interface(m.group(1)).network) if m else ""
+    except ValueError:
+        return ""
+
+
+def listening_tcp(port):
+    return bool(re.search(rf"[:\]]{port}\s", run(["ss", "-tlnH"])))
+
+
+def firewall_on_cmd(install=False):
+    """Turn the firewall on without cutting off what needs the home network: SSH (if it's on) and Hestia's smart home devices."""
+    net = home_subnet()
+    steps = ["sudo apt install -y ufw"] if install else []
+    if net:
+        if listening_tcp(22):
+            steps.append(f"sudo ufw allow from {net} to any port 22 proto tcp")
+        if listening_tcp(8123):
+            steps.append(f"sudo ufw allow from {net} to any port 8123 proto tcp")
+    steps += ["sudo ufw default deny incoming", "sudo ufw allow in on tailscale0", "sudo ufw enable"]
+    return " && ".join(steps)
+
+
 def firewall():
     out = run(["ufw", "status", "verbose"])
     if not out:
         return {"on": False, "installed": False, "allowed": []}, check("firewall", "warn", "No firewall is installed",
-               "Nothing filters connections from your home network to this PC.", "sudo apt install ufw && sudo ufw default deny incoming && sudo ufw enable")
+               "Nothing filters connections from your home network to this PC.", firewall_on_cmd(install=True))
     on = "Status: active" in out
     deny = bool(re.search(r"Default: deny \(incoming\)", out)) or bool(re.search(r"Default: reject \(incoming\)", out))
     allowed = []
@@ -48,7 +77,7 @@ def firewall():
     fw = {"on": on, "installed": True, "denyIn": deny, "allowed": allowed}
     if not on:
         return fw, check("firewall", "warn", "The firewall is off", "Any device on your home network can connect to anything this PC offers.",
-                         "sudo ufw default deny incoming && sudo ufw allow in on tailscale0 && sudo ufw enable")
+                         firewall_on_cmd())
     if not deny:
         return fw, check("firewall", "warn", "The firewall lets connections in by default", "It's on, but it only blocks what's listed.", "sudo ufw default deny incoming")
     return fw, check("firewall", "ok", "The firewall is on", f"It blocks connections from your home network unless allowed ({len(allowed)} rule{'s' if len(allowed) != 1 else ''}).")
