@@ -40,7 +40,9 @@ def wait_for(url, seconds=120):
     while time.time() < end:
         try:
             urllib.request.urlopen(url, timeout=5).read(); return True
-        except urllib.error.HTTPError:
+        except urllib.error.HTTPError as e:
+            if e.code in (502, 503, 504):    # "still starting up" (Jellyfin says 503 for its first minutes): keep waiting
+                time.sleep(3); continue
             return True                      # it answered, even if with an error page
         except Exception:
             time.sleep(2)

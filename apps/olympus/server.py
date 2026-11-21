@@ -1193,6 +1193,15 @@ def _backup_ok():
         return False
 
 
+def is_server():
+    """Always on with no screen (a mini PC, say). Not Windows' own Linux: it has no desktop either, but it's a desktop PC."""
+    try:
+        wsl = "microsoft" in open("/proc/version").read().lower()
+    except OSError:
+        wsl = False
+    return not wsl and _sh_ok(["systemctl", "get-default"]) == "multi-user.target"
+
+
 def server_ready():
     """The checks for a PC that's on all day: each one, whether it's done, and how to do it."""
     ticks = set(pcs_load().get("ticks", []))
@@ -1559,7 +1568,7 @@ def setup_status():
     inbox = any(os.path.exists(x) and os.path.getsize(x) > 0 for x in logs)
     out = {"phone": bool(seen.get("phone")), "alerts": bool(_alerts.get("last") or seen.get("alerts")),
            "backups": backups, "inbox": inbox, "kit": bool(seen.get("kit"))}
-    if _sh_ok(["systemctl", "get-default"]) == "multi-user.target":   # a server with no screen: show your main PC here too
+    if is_server():                                                   # a server with no screen: show your main PC here too
         out["otherpc"] = bool(pcs_load().get("pcs")) or bool(seen.get("otherpc"))
     if "cerberus" in APPS:   # done once the account is made and sign-ups are closed (mythstead cerberus-lock)
         try:
@@ -2793,7 +2802,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if m:
             return self._json(pc_call(m.group(1), "/perf"))
         if self.path == "/api/server":
-            return self._json({"ready": server_ready(), "moved": moved_status(), "host": socket.gethostname()})
+            return self._json({"ready": server_ready() if is_server() else [], "server": is_server(), "moved": moved_status(), "host": socket.gethostname()})
         if self.path in ("/pc/install.sh", "/pc/pc-report.py", "/pc/argus-health.sh", "/pc/mythstead-perf.sh"):
             # the helper for your other PC (no secrets in it: its key is given separately)
             fn = os.path.join(PC_TOOLS, {"/pc/install.sh": "pc-report-install.sh", "/pc/pc-report.py": "pc-report.py",

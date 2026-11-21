@@ -1970,6 +1970,7 @@ async function loadServer(paint){
       + m.items.map(it => chkRow('moved', it)).join('')
       + (m.left ? '' : '<div class="bkbar"><button type="button" class="primary" id="movedDone">All done, hide this</button></div>') + '</div>' : '';
   const r = serverInfo.ready || [], left = r.filter(x => !x.done).length;
+  $('#readyH').classList.toggle('hidden', !serverInfo.server); $('#readySet').classList.toggle('hidden', !serverInfo.server);
   $('#readyH').textContent = left ? `This server, ready to run all day? ${left} to do` : 'This server is ready to run all day';
   $('#readySet').innerHTML = r.map(it => chkRow('ready', it)).join('');
   document.querySelectorAll('#addrSheet [data-tick]').forEach(b => b.onclick = async () => {

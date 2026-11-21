@@ -121,8 +121,10 @@ if ! sudo apt-get update -qq >>"$LOG" 2>&1; then
   sudo apt-get update -qq >>"$LOG" 2>&1 || echo "  Still busy, so using the package list this PC already has."
 fi
 sudo apt-get install -y -qq curl ca-certificates python3 rsync qrencode iproute2 unzip >>"$LOG" 2>&1 || die "apt couldn't install the basics. See $LOG"
+# a server: always on, no screen (not Windows' own Linux, which has no desktop either but runs on a desktop PC)
+is_server(){ [ "$(systemctl get-default 2>/dev/null)" = multi-user.target ] && ! grep -qi microsoft /proc/version 2>/dev/null; }
 # a server with no desktop (a mini PC, say) is meant to be on all the time: it must never go to sleep
-if [ "$(systemctl get-default 2>/dev/null)" = multi-user.target ] && [ "$(systemctl is-enabled suspend.target 2>/dev/null)" != masked ]; then
+if is_server && [ "$(systemctl is-enabled suspend.target 2>/dev/null)" != masked ]; then
   sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target >>"$LOG" 2>&1 || true
 fi
 ok "Done"
@@ -682,7 +684,7 @@ U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
   [[ " ${WANT[*]} " =~ " apollo " ]]    && echo "  - Music: drop songs or albums in $MEDIA_DIR/inbox, or on the drop box in ${HOME_NAME}."
   [[ " ${WANT[*]} " =~ " phantasos " ]] && echo "  - Films and shows: the same inbox. They're renamed and filed for you."
   [[ " ${WANT[*]} " =~ " cerberus " ]]  && echo "  - Passwords: open ${PASSWORDS_NAME}, create your account with its own master password, then run:  mythstead cerberus-lock"
-  [ "$(systemctl get-default 2>/dev/null)" = multi-user.target ] && \
+  is_server && \
     echo "  - On a server? Show your main PC in ${HOME_NAME} too: Settings › PCs › + Add a PC  (or: mythstead add-pc)"
   echo "  - Fill in your emergency kit (docs/emergency-kit.md) and keep it somewhere safe. Never only on this PC."
   echo "  - Add more any time:  mythstead add"
@@ -706,7 +708,7 @@ fi
 echo; echo "  (Saved in $DEST/WELCOME.txt)"
 
 # ---------- a server: show the PC you sit at in Olympus too (one line to paste on it) ----------
-if [ "$(systemctl get-default 2>/dev/null)" = multi-user.target ] && [ -t 0 ] && [ -x "$DEST/tools/mythstead" ]; then
+if is_server && [ -t 0 ] && [ -x "$DEST/tools/mythstead" ]; then
   mapfile -t PEERS < <(tailscale status --json 2>/dev/null | python3 -c '
 import json, sys
 for p in (json.load(sys.stdin).get("Peer") or {}).values():
