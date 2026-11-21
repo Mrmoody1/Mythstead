@@ -2772,9 +2772,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(pcs_status())
         if self.path == "/api/server":
             return self._json({"ready": server_ready(), "moved": moved_status(), "host": socket.gethostname()})
-        if self.path in ("/pc/install.sh", "/pc/pc-report.py"):
+        if self.path in ("/pc/install.sh", "/pc/pc-report.py", "/pc/argus-health.sh"):
             # the helper for your other PC (no secrets in it: its key is given separately)
-            fn = os.path.join(PC_TOOLS, "pc-report-install.sh" if self.path.endswith(".sh") else "pc-report.py")
+            fn = os.path.join(PC_TOOLS, {"/pc/install.sh": "pc-report-install.sh", "/pc/pc-report.py": "pc-report.py",
+                                         "/pc/argus-health.sh": "argus-health.sh"}[self.path])
             try:
                 body = open(fn, "rb").read()
             except OSError:

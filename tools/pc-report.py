@@ -117,6 +117,15 @@ def disks():
     return out[:4]
 
 
+def drive_health():
+    """Each drive's own health report (SMART), read every 30 minutes by the argus-health timer."""
+    try:
+        with open(os.environ.get("PC_REPORT_DRIVES", "/var/lib/argus/drives.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
 def stats():
     try:
         uptime = float(open("/proc/uptime").read().split()[0])
@@ -127,7 +136,7 @@ def stats():
     except OSError:
         load = (0, 0, 0)
     return {"ok": True, "host": socket.gethostname(), "cpu": cpu_percent(), "cpus": os.cpu_count(), "load": load,
-            "cpuTemp": cpu_temp(), "mem": meminfo(), "gpu": gpu(), "disks": disks(), "uptime": uptime, "at": time.time()}
+            "cpuTemp": cpu_temp(), "mem": meminfo(), "gpu": gpu(), "disks": disks(), "drives": drive_health(), "uptime": uptime, "at": time.time()}
 
 
 class H(BaseHTTPRequestHandler):

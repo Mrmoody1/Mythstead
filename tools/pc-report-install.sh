@@ -33,8 +33,9 @@ sudo install -m 755 /tmp/pc-report.py "$DIR/pc-report.py"; rm -f /tmp/pc-report.
 # so it can be taken off later without the server:  sudo bash /opt/mythstead-pc-report/remove.sh
 sudo tee "$DIR/remove.sh" >/dev/null <<'RM'
 #!/usr/bin/env bash
-systemctl disable --now mythstead-pc-report >/dev/null 2>&1
-rm -rf /opt/mythstead-pc-report /etc/mythstead-pc-report /etc/systemd/system/mythstead-pc-report.service
+systemctl disable --now mythstead-pc-report mythstead-pc-drives.timer >/dev/null 2>&1
+rm -rf /opt/mythstead-pc-report /etc/mythstead-pc-report /etc/systemd/system/mythstead-pc-report.service \
+       /etc/systemd/system/mythstead-pc-drives.service /etc/systemd/system/mythstead-pc-drives.timer
 systemctl daemon-reload; userdel mythstead-pc >/dev/null 2>&1
 echo "✓ Removed. Olympus shows this PC as off; remove it there in Settings › PCs."
 RM
@@ -61,7 +62,30 @@ PrivateTmp=yes
 [Install]
 WantedBy=multi-user.target
 UNIT
+# drives' health (SMART): reading it needs root, so a small timer does it every 30 minutes and leaves a file pc-report reads
+command -v smartctl >/dev/null || sudo apt-get install -y -qq smartmontools >/dev/null 2>&1 || true
+if curl -fsSL "$BASE/pc/argus-health.sh" -o /tmp/argus-health.sh; then
+  sudo install -m 755 /tmp/argus-health.sh "$DIR/argus-health.sh"; rm -f /tmp/argus-health.sh
+  sudo tee /etc/systemd/system/mythstead-pc-drives.service >/dev/null <<UNIT
+[Unit]
+Description=Mythstead: read this PC's drives' health for Olympus
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $DIR/argus-health.sh
+UNIT
+  sudo tee /etc/systemd/system/mythstead-pc-drives.timer >/dev/null <<'UNIT'
+[Unit]
+Description=Mythstead: read this PC's drives' health every 30 minutes
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=30min
+[Install]
+WantedBy=timers.target
+UNIT
+fi
 sudo systemctl daemon-reload
+sudo systemctl enable --now mythstead-pc-drives.timer >/dev/null 2>&1 || true
+sudo systemctl start mythstead-pc-drives.service >/dev/null 2>&1 || true
 sudo systemctl enable "$SVC" >/dev/null 2>&1
 sudo systemctl restart "$SVC"
 # a firewall that blocks Tailscale would hide it from Olympus

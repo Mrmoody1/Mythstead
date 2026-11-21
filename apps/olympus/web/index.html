@@ -1930,9 +1930,17 @@ function pcCard(pc){
   const note = pc.online ? '' : pc.neverSeen
     ? `<p class="offnote">Waiting for it to answer. Run the line from <b>Settings › PCs</b> on ${esc(pc.name)}, with Tailscale on.</p>`
     : `<p class="offnote">Its numbers show again when it's switched on.</p>`;
+  const dv = pc.online && st.drives && st.drives.drives || [];
+  const when = st.drives && st.drives.checked ? new Date(st.drives.checked * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+  const drives = dv.length ? `<div class="drives"><div class="h"><span>Drives</span><span>health checked ${esc(when)}</span></div>` + dv.map(x => {
+      const dot = x.health === 'failing' ? 'down' : x.health === 'warning' ? 'warn' : 'up';
+      const bits = [x.temp != null ? `${x.temp}°C` : '', x.worn != null ? `${x.worn}% worn` : '', x.size ? fmtBytes(x.size) : ''].filter(Boolean).join(' · ');
+      const word = x.health === 'failing' ? 'Failing' : x.health === 'warning' ? 'Watch' : 'Healthy';
+      return `<div class="drive" title="${esc((x.problems || []).join('; ') || 'No problems reported')}"><span class="dot ${dot}"></span><span class="n">${esc(x.model)}</span><span class="m">${esc(bits)} · ${word}</span></div>`;
+    }).join('') + '</div>' : '';
   const three = !(pc.online && g && disk);
   return `<aside class="panel otherpc${pc.online ? '' : ' off'}" aria-label="${esc(pc.name)}"><h3><span>${esc(pc.name)}<span class="pctag">your PC</span></span> <small>${esc(right)}</small></h3>
-    <div class="ptiles${three ? ' three' : ''}">${tiles}</div>${note}</aside>`;
+    <div class="ptiles${three ? ' three' : ''}">${tiles}</div>${drives}${note}</aside>`;
 }
 async function loadPcs(){
   try { pcsData = await (await fetch('/api/pcs')).json(); } catch { return; }
