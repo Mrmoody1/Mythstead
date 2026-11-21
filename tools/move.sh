@@ -169,6 +169,18 @@ from(){
     (cd /opt/chrysos && sudo docker compose up -d postgres >/dev/null 2>&1); sleep 8
     sudo docker exec -i chrysos-postgres sh -c 'psql -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$W/ghostfolio.sql" >/dev/null 2>&1 && ok || warn "didn't load (see support)"
   fi
+  # Jellyfin's "convert with the graphics card" setting came from the old PC: if this PC hasn't got that card, films
+  # won't play on phones (every conversion fails). Switch it off here; it can be turned on again for this PC's card.
+  local EX=/etc/jellyfin/encoding.xml HW
+  HW=$(sudo grep -oP '<HardwareAccelerationType>\K[^<]*' "$EX" 2>/dev/null)
+  case "$HW" in
+    nvenc) command -v nvidia-smi >/dev/null && nvidia-smi -L >/dev/null 2>&1 || HW_OFF=1 ;;
+    amf|qsv|vaapi) ls /dev/dri/renderD* >/dev/null 2>&1 || HW_OFF=1 ;;
+  esac
+  if [ "${HW_OFF:-0}" = 1 ]; then
+    sudo sed -i 's#<HardwareAccelerationType>[^<]*</HardwareAccelerationType>#<HardwareAccelerationType>none</HardwareAccelerationType>#' "$EX"
+    warn "  Films: the old PC converted them with its $HW graphics card, which this PC hasn't got, so that's off here (phones play them again)."
+  fi
   say "Starting the apps"; start_apps; ok
   if [ "${DRIVE_SCAN:-0}" = 1 ]; then
     say "Letting your Drive find its files"

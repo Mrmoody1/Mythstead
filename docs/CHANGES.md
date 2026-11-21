@@ -25,3 +25,4 @@
 - **Spare copies:** when several songs in the inbox are copies of ones you already have, one button clears them all out.
 - **Backups:** on a PC where backups aren't set up yet, Settings › Backups now says so and gives the one command (`mythstead backup-setup`), instead of a Koofr form that couldn't work.
 - **Help:** troubleshooting covers Koofr sign-ins, songs with no artist, after moving to a new PC, and address clashes with Wi-Fi extenders.
+- **Moving to another PC:** if the old PC converted films with a graphics card the new PC hasn't got (an NVIDIA card, say), the move switches that off, so films play on phones straight away instead of "source not found".
