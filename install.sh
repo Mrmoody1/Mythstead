@@ -135,8 +135,14 @@ if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; t
     || { echo "  Using Docker's own installer instead (Debian and Raspberry Pi OS)…"; curl -fsSL https://get.docker.com | sudo sh >>"$LOG" 2>&1; } \
     || die "Couldn't install Docker. See $LOG"
   sudo systemctl enable --now docker >>"$LOG" 2>&1
-  sudo usermod -aG docker "$USER"
 fi
+# the apps that run in Docker are started with "sg docker" (this terminal doesn't have the docker group yet): make sure
+# this user is in it. $USER isn't always set (Windows starts setup without it), and without the group sg asks for a
+# password nobody will type, so the install would wait for ever
+ME=$(id -un)
+id -nG "$ME" | grep -qw docker || getent group docker | grep -qE "[:,]$ME(,|$)" || sudo usermod -aG docker "$ME"
+getent group docker | grep -qE "[:,]$ME(,|$)" || die "Couldn't give $ME the docker group. See $LOG"
+dockersh(){ sg docker -c "$1"; }                                  # the line above makes sure it never asks for a password
 ok "Docker $(docker --version 2>/dev/null | grep -oP '[0-9.]+' | head -1)"
 
 if ! command -v tailscale >/dev/null; then
@@ -433,13 +439,13 @@ if [[ " ${WANT[*]} " =~ " phantasos " ]]; then
 fi
 if [[ " ${WANT[*]} " =~ " cerberus " ]]; then
   say "Setting up $PASSWORDS_NAME (passwords)"
-  sg docker -c "bash '$DEST/apps/cerberus/setup.sh'" 2>&1 | tee -a "$LOG" || warn "$PASSWORDS_NAME didn't finish. See $LOG"
+  dockersh "bash '$DEST/apps/cerberus/setup.sh'" 2>&1 | tee -a "$LOG" || warn "$PASSWORDS_NAME didn't finish. See $LOG"
 fi
 if [[ " ${WANT[*]} " =~ " chrysos " ]]; then
   NEW_CHRYSOS=1; sudo test -d /opt/chrysos && NEW_CHRYSOS=0
   say "Setting up $MONEY_NAME (money)"
   AUTO=""; [ $NEW_CHRYSOS = 1 ] && [ -n "${MYTHSTEAD_PASS:-}" ] && AUTO=1
-  MYTHSTEAD_AUTO=$AUTO CHRYSOS_INVESTMENTS=$DO_INVEST sg docker -c "bash '$DEST/apps/chrysos/setup.sh'" 2>&1 | tee -a "$LOG" || warn "$MONEY_NAME didn't finish. See $LOG"
+  MYTHSTEAD_AUTO=$AUTO CHRYSOS_INVESTMENTS=$DO_INVEST dockersh "bash '$DEST/apps/chrysos/setup.sh'" 2>&1 | tee -a "$LOG" || warn "$MONEY_NAME didn't finish. See $LOG"
   set -a; . "$SETTINGS"; set +a
   if [ $NEW_CHRYSOS = 1 ] && [ "$DO_INVEST" = 1 ]; then
     # Investments (Ghostfolio) logs in with a security token instead of a password: make it and show it once
@@ -484,7 +490,7 @@ serve(){ timeout 30 sudo tailscale serve --bg --https="$1" "$2" >>"$LOG" 2>&1 &&
 export MYTHSTEAD_GUIDED="$GUIDED" MYTHSTEAD_KIT="$KIT" MS_KOOFR_EMAIL="${MS_KOOFR_EMAIL:-}" MS_KOOFR_PASS="${MS_KOOFR_PASS:-}" MS_DRIVE_PASS="${MS_DRIVE_PASS:-}"
 if [ $DO_BACKUP = 1 ]; then
   say "Setting up nightly backups"
-  sg docker -c "bash '$DEST/backup/setup.sh'" 2>&1 | tee -a "$LOG" || warn "Backups didn't finish. Run again later:  bash $DEST/backup/setup.sh"
+  dockersh "bash '$DEST/backup/setup.sh'" 2>&1 | tee -a "$LOG" || warn "Backups didn't finish. Run again later:  bash $DEST/backup/setup.sh"
 fi
 
 # ---------- 8. the mythstead command ----------
