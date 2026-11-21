@@ -27,14 +27,35 @@ $keep = [System.Windows.Forms.MessageBox]::Show(
 # hand phones their normal internet back (Aegis) and remove this PC from your Tailscale devices
 & wsl.exe -d Mythstead -u root -- sh -c "[ -x /usr/local/bin/aegis-switch ] && /usr/local/bin/aegis-switch off; tailscale logout" 2>$null | Out-Null
 if ($keep) {
+    # saving the copy takes a while (several GB): a small window says so, so it doesn't look stuck
     $file = Join-Path ([Environment]::GetFolderPath('MyDocuments')) ("Mythstead data {0:yyyy-MM-dd}.tar" -f (Get-Date))
-    & wsl.exe --export Mythstead "$file" | Out-Null
+    Add-Type -AssemblyName System.Drawing
+    $f = New-Object System.Windows.Forms.Form
+    $f.Text = 'Uninstall Mythstead'; $f.Size = New-Object System.Drawing.Size(460, 150); $f.StartPosition = 'CenterScreen'
+    $f.FormBorderStyle = 'FixedDialog'; $f.ControlBox = $false
+    $l = New-Object System.Windows.Forms.Label; $l.Location = New-Object System.Drawing.Point(20, 20); $l.Size = New-Object System.Drawing.Size(410, 40)
+    $l.Text = "Saving a copy of the apps' data to your Documents folder…`nThis can take 5 to 20 minutes. Please leave the PC on."
+    $pb = New-Object System.Windows.Forms.ProgressBar; $pb.Style = 'Marquee'; $pb.Location = New-Object System.Drawing.Point(20, 70); $pb.Size = New-Object System.Drawing.Size(410, 12)
+    $f.Controls.AddRange(@($l, $pb)); $f.Show()
+    & wsl.exe --terminate Mythstead | Out-Null
+    $p = Start-Process -FilePath 'wsl.exe' -ArgumentList "--export Mythstead `"$file`"" -NoNewWindow -PassThru
+    while (-not $p.HasExited) {
+        [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300
+        if (Test-Path $file) { $l.Text = "Saving a copy of the apps' data to your Documents folder…`n{0:N1} GB so far. Please leave the PC on." -f ((Get-Item $file).Length / 1GB) }
+    }
+    $f.Close()
 }
 & wsl.exe --unregister Mythstead | Out-Null
 Remove-Item -Force (Join-Path ([Environment]::GetFolderPath('Startup')) 'Mythstead.vbs')
 Remove-Item -Recurse -Force (Join-Path ([Environment]::GetFolderPath('Programs')) 'Mythstead')
 Remove-Item -Force (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Olympus.url')
 Remove-Item -Recurse -Force 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Mythstead'
+# the memory and network settings for WSL, if Mythstead made them and nobody has changed them since
+$cfg = Join-Path $env:USERPROFILE '.wslconfig'
+if ((Test-Path $cfg) -and ((Get-Content $cfg -TotalCount 1) -like '# Made by Mythstead Setup*')) { Remove-Item -Force $cfg }
+# the sleep setting, as it was before Mythstead
+$sw = Join-Path $Local 'sleep-was.txt'
+if (Test-Path $sw) { $m = [int](Get-Content $sw -TotalCount 1); & powercfg.exe /change standby-timeout-ac $m | Out-Null }
 # the SYSTEM health checks need administrator permission to remove
 try {
     Start-Process conhost.exe -Verb RunAs -Wait -ArgumentList "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$($MyInvocation.MyCommand.Path)`" -AdminStep"

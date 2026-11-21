@@ -24,8 +24,10 @@ CONF
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq >/dev/null 2>&1 || true
 apt-get install -y -qq python3 rsync unzip curl ca-certificates >/dev/null 2>&1 || true
+command -v python3 >/dev/null || { echo "BOOTSTRAP_FAILED python3 couldn't be installed (is the internet on?)"; exit 1; }
 install -d -o "$U" -g "$U" /home/$U/mythstead-src
-rsync -a --delete "$SRC/" /home/$U/mythstead-src/
+if command -v rsync >/dev/null; then rsync -a --delete "$SRC/" /home/$U/mythstead-src/
+else rm -rf /home/$U/mythstead-src/* && cp -a "$SRC/." /home/$U/mythstead-src/; fi
 chown -R "$U:$U" /home/$U/mythstead-src
 find /home/$U/mythstead-src -name '*.sh' -exec chmod +x {} +
 echo BOOTSTRAP_OK

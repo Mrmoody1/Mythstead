@@ -191,6 +191,22 @@ if (-not $wslOk -or -not $healthOk) {
 }
 Run 'wsl.exe' '--update' 10 | Out-Null
 
+# WSL gives Linux only half the PC's memory unless told otherwise, which is tight for films, photos and the Drive.
+# If there's no .wslconfig yet, Mythstead writes one (marked as its own, so the uninstaller can take it away again).
+$WslCfg = Join-Path $env:USERPROFILE '.wslconfig'
+$CfgMark = '# Made by Mythstead Setup. Safe to edit; the uninstaller removes it only if this line is still here.'
+function Write-WslConfig([string]$extra = '') {
+    if ((Test-Path $WslCfg) -and -not ((Get-Content $WslCfg -TotalCount 1) -eq $CfgMark)) { return $false }
+    $memGB = [math]::Max(4, [math]::Min($ramGB - 3, [math]::Floor($ramGB * 0.75)))
+    $lines = @($CfgMark, '[wsl2]', "memory=${memGB}GB")
+    if ((Test-Path $WslCfg) -and (Select-String -Path $WslCfg -Pattern '^networkingMode=mirrored' -Quiet)) { $extra = 'networkingMode=mirrored' }
+    if ($extra) { $lines += $extra }
+    Set-Content -Path $WslCfg -Value ($lines -join "`r`n") -Encoding ASCII
+    Log "Wrote .wslconfig: memory=${memGB}GB $extra"
+    return $true
+}
+if (-not (Test-Path $WslCfg) -and $ramGB -ge 8) { if (Write-WslConfig) { Run 'wsl.exe' '--shutdown' 2 | Out-Null } }
+
 # ======================================================================= 3. the Mythstead system (Ubuntu 24.04 in WSL)
 if (-not (Distro-Exists)) {
     Say 'Downloading Mythstead''s system (Ubuntu)…' 'About 400 MB. Usually 2–10 minutes, depending on your internet.'
@@ -278,12 +294,11 @@ if (-not $pageHost) {
     Log "Setup page from inside: $($inside.text)  server exited: $($server.HasExited)"
     Log ("Setup page output: " + (Get-Content $srvLog, "$srvLog.err" -Raw -ErrorAction SilentlyContinue))
     Run 'wsl.exe' '--version' 1 | Out-Null
-    $wslcfg = Join-Path $env:USERPROFILE '.wslconfig'
-    if ($inside.text -match '200' -and -not (Test-Path $wslcfg) -and $build -ge 22621) {
+    $mine = -not (Test-Path $WslCfg) -or ((Get-Content $WslCfg -TotalCount 1) -eq $CfgMark)
+    if ($inside.text -match '200' -and $mine -and $build -ge 22621) {
         # Windows can't reach it through the usual NAT relay: share Windows' own network instead (WSL's "mirrored" mode)
         Say 'Fixing the connection to Mythstead''s system…' 'Less than a minute.'
-        Set-Content -Path $wslcfg -Value "[wsl2]`r`nnetworkingMode=mirrored`r`n" -Encoding ASCII
-        Log 'Wrote .wslconfig with networkingMode=mirrored'
+        Write-WslConfig 'networkingMode=mirrored' | Out-Null
         Run 'wsl.exe' '--shutdown' 2 | Out-Null
         Start-Process -FilePath 'wscript.exe' -ArgumentList "`"$vbs`"" -WindowStyle Hidden
         Pump 3000
@@ -325,6 +340,9 @@ if (-not (Test-Path (Join-Path $Local 'asked-sleep'))) {
     New-Item -ItemType File -Force -Path (Join-Path $Local 'asked-sleep') | Out-Null
     if (Ask ("Keep this PC from going to sleep while it's plugged in?`n`nYour phone can only reach Mythstead while this PC is awake. " +
             "The screen still turns off as usual. (Recommended for a PC that's always plugged in.)")) {
+        $was = (& powercfg.exe /query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE | Select-String 'Current AC Power Setting Index: 0x([0-9a-f]+)').Matches |
+            Select-Object -First 1 | ForEach-Object { [Convert]::ToInt32($_.Groups[1].Value, 16) }
+        if ($null -ne $was) { Set-Content -Path (Join-Path $Local 'sleep-was.txt') -Value ([int]($was / 60)) }
         & powercfg.exe /change standby-timeout-ac 0 | Out-Null
         Log 'Sleep on mains power: off'
     }

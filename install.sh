@@ -129,6 +129,11 @@ if is_server && [ "$(systemctl is-enabled suspend.target 2>/dev/null)" != masked
 fi
 ok "Done"
 
+# Docker Desktop for Windows can share itself into WSL systems; Mythstead needs its own Docker, inside its own system
+if [ "$IS_WSL" = 1 ] && docker version --format '{{.Server.Platform.Name}}' 2>/dev/null | grep -qi 'docker desktop'; then
+  die "Docker Desktop is sharing itself with Mythstead's system, and Mythstead needs its own.
+    In Docker Desktop: Settings › Resources › WSL integration, switch off Mythstead, click Apply, then run Mythstead Setup again."
+fi
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
   say "Installing Docker (runs the password and money apps)"
   sudo apt-get install -y -qq docker.io docker-compose-v2 >>"$LOG" 2>&1 \
@@ -694,6 +699,8 @@ U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
   [ -n "${SUPPORT_EMAIL:-}${SUPPORT_URL:-}" ] && echo "Still stuck? ${SUPPORT_EMAIL:+Email $SUPPORT_EMAIL}${SUPPORT_EMAIL:+${SUPPORT_URL:+, or }}${SUPPORT_URL:+message us on $SUPPORT_URL}"
 } > "$DEST/WELCOME.txt"
 
+# a self-test a minute after setup (in the background), so support has ~/.mythstead/selftest-latest.txt straight away
+nohup bash -c "sleep 60; python3 '$DEST/tools/selftest.py' >/dev/null 2>&1" >/dev/null 2>&1 &
 if [ -n "$GUIDED" ]; then
   [ -n "$ACCOUNT_USER" ] && kit_add "Your ${PRODUCT_NAME} account" "username $ACCOUNT_USER (and the password you chose)"
   event "DONE $(U "$TS_OLYMPUS") http://localhost:$P_OLY"
