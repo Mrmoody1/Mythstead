@@ -129,6 +129,22 @@ SetEnvIfNoCase Host "\.ts\.net(:[0-9]+)?$" HTTPS=on
 CONF
 write_compose $FIRST
 
+if [ $FIRST = 1 ]; then
+  # Nextcloud never finished installing here, so nothing in its database is yours: a half-made one (a run that
+  # stopped part way) makes the next try fail ("permission denied for table oc_migrations"), so start it afresh
+  if sudo test -n "$(sudo ls -A "$DIR/pgdata" 2>/dev/null)"; then
+    (cd "$DIR" && sudo docker compose down >/dev/null 2>&1) || true
+    sudo rm -rf "$DIR/pgdata" "$DIR/html/config/config.php"; sudo mkdir -p "$DIR/pgdata"
+  fi
+  # The Drive folder still holds an earlier install's Drive (Mythstead removed, its media folder kept): Nextcloud
+  # refuses to start over it ("files already exist for this user"). Keep it, renamed, and start with an empty one.
+  if sudo test -e "$DATA/.ocdata" || sudo test -n "$(sudo find "$DATA" -maxdepth 1 -name 'appdata_*' -print -quit 2>/dev/null)"; then
+    OLD="$DATA.before-$(date +%Y-%m-%d-%H%M)"
+    sudo mv "$DATA" "$OLD"; sudo mkdir -p "$DATA"; sudo chown 33:33 "$DATA"; sudo chmod 770 "$DATA"
+    echo "  Your Drive folder had an earlier install's Drive in it. It's kept as $OLD; copy anything you need from it into Hermes."
+  fi
+fi
+
 say "Downloading and starting (the first time takes a few minutes)"
 bash "$(dirname "${BASH_SOURCE[0]}")/../../tools/compose-pull.sh" "$DIR" && (cd "$DIR" && sudo docker compose up -d 2>&1 | tail -n 4)
 printf 'Waiting for Hermes to finish setting itself up'
