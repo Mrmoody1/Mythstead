@@ -237,6 +237,14 @@ PY
         echo "  Run the update first, or in Chrysos: Settings → From Actual Budget. Then run this again."
       fi
     fi
+    # 3b. what a move kept "in case" (each app's data from before the move), once the move is a week old
+    mapfile -t BM < <(sudo find /var/lib /etc /opt "$HOME/.mythstead" -maxdepth 3 -name '*.before-move' -mtime +7 2>/dev/null)
+    if [ ${#BM[@]} -gt 0 ]; then
+      found=1; echo
+      echo "▸ What the apps here had before you moved Mythstead to this PC (kept in case): $(sudo du -sch "${BM[@]}" 2>/dev/null | tail -1 | cut -f1)"
+      echo "  Your moved data is what the apps use now; these are the old, mostly empty copies."
+      if yes "  Remove them?"; then sudo rm -rf "${BM[@]}"; echo "  ✓ Gone"; fi
+    fi
     # 4. old downloaded versions of apps that nothing uses now
     if command -v docker >/dev/null; then
       reclaim=$(sudo docker system df --format '{{.Type}} {{.Reclaimable}}' 2>/dev/null | awk '$1=="Images"{print $2}')
@@ -322,7 +330,7 @@ ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
   mythstead books           file what's in the books inbox now (after: mythstead add clio)
   mythstead add             add photos, books, ad blocking, documents, your own Drive, smart home,
                             voice control (echo) or investments
-  mythstead cleanup         remove what's not needed any more (the old Paperless, Nextcloud's sample files, old app downloads); asks first
+  mythstead cleanup         remove what's not needed any more (Nextcloud's sample files, old app downloads, copies kept after a move); asks first
   mythstead drive-password  forgot your Drive (Hermes) password? See the account name and set a new one
   mythstead hestia-connect  show your lights and plugs in ${HOME_NAME} (after: mythstead add hestia)
   mythstead aegis-switch    let Aegis switch itself on and off for your phone (after: mythstead add aegis)
