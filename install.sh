@@ -136,13 +136,10 @@ if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; t
     || die "Couldn't install Docker. See $LOG"
   sudo systemctl enable --now docker >>"$LOG" 2>&1
 fi
-# the apps that run in Docker are started with "sg docker" (this terminal doesn't have the docker group yet): make sure
-# this user is in it. $USER isn't always set (Windows starts setup without it), and without the group sg asks for a
-# password nobody will type, so the install would wait for ever
+# Docker for you without sudo (from your next login); the setups themselves use sudo for Docker, so they don't wait for it
 ME=$(id -un)
-id -nG "$ME" | grep -qw docker || getent group docker | grep -qE "[:,]$ME(,|$)" || sudo usermod -aG docker "$ME"
-getent group docker | grep -qE "[:,]$ME(,|$)" || die "Couldn't give $ME the docker group. See $LOG"
-dockersh(){ sg docker -c "$1"; }                                  # the line above makes sure it never asks for a password
+getent group docker | grep -qE "[:,]$ME(,|$)" || sudo usermod -aG docker "$ME"
+dockersh(){ bash -c "$1"; }                                       # (was "sg docker", which could wait on a hidden password)
 ok "Docker $(docker --version 2>/dev/null | grep -oP '[0-9.]+' | head -1)"
 
 if ! command -v tailscale >/dev/null; then

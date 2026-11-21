@@ -149,7 +149,7 @@ PY
     a="${2:-}"
     if [ "$a" = investments ]; then            # Chrysos's investments (Ghostfolio, with the Trading 212 sync)
       has chrysos || { echo "Investments are part of ${MONEY_NAME}. Add it with the installer first."; exit 1; }
-      CHRYSOS_INVESTMENTS=1 sg docker -c "bash '$DEST/apps/chrysos/setup.sh'" || exit 1
+      CHRYSOS_INVESTMENTS=1 bash "$DEST/apps/chrysos/setup.sh" || exit 1
       sudo systemctl restart olympus
       echo "✓ Investments are in ${MONEY_NAME} now. To connect Trading 212 and hand-kept balances:  mythstead balances"; exit 0
     fi

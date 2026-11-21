@@ -35,7 +35,7 @@ sudo -v
 
 # Ports must be free (or already ours).
 for p in $PI; do
-  if ss -ltn | awk '{print $4}' | grep -qE "[:.]$p\$" && ! docker ps --format '{{.Names}}' | grep -q '^chrysos-'; then
+  if ss -ltn | awk '{print $4}' | grep -qE "[:.]$p\$" && ! sudo docker ps --format '{{.Names}}' | grep -q '^chrysos-'; then
     echo "✗ Port $p is already used by something else:"; sudo ss -ltnp | grep ":$p " ; exit 1
   fi
 done
