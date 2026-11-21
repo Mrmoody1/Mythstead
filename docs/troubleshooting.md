@@ -5,9 +5,13 @@ The quick checks first, then the common problems. Each one says what you'll see,
 ## Quick checks
 
 ```bash
+mythstead selftest        # checks everything (apps, accounts, filing, backups, phone addresses) and says what to do
 mythstead status          # what's running (● running  ○ stopped), with addresses
 mythstead logs olympus    # the last 40 lines from one app: olympus, apollo, phantasos, navidrome, jellyfin…
 ```
+
+On Windows, open **Mythstead** from the Start menu's Terminal list, or run `wsl -d Mythstead` in a terminal, then type `mythstead selftest`.
+Need help? Send support the file `~/.mythstead/selftest-latest.txt` (a self-test also runs by itself a minute after setup).
 
 In Olympus, a red dot in the sidebar means that app isn't answering. Argus, Iris and Talos explain their own problems in plain words, with the fix.
 
