@@ -1587,6 +1587,12 @@ async function navApi(method, params={}){
   const q = new URLSearchParams({ u: nav.u, t: nav.t, s: nav.s, v: '1.16.1', c: 'olympus', f: 'json', ...params });
   const r = await fetch(`/nav/rest/${method}?${q}`);
   const j = (await r.json())['subsonic-response'];
+  if (j && j.error && j.error.code === 40) {
+    // the saved sign-in doesn't work here any more (a reinstall, or a changed password): sign in again instead of
+    // carrying on half signed in, where music, uploads and settings all quietly fail
+    store.del('nav'); store.del('jf'); nav = jfa = null;
+    if (!window.__signinReload) { window.__signinReload = 1; toast('Please sign in again.'); setTimeout(() => location.reload(), 1200); }
+  }
   if (!j || j.status !== 'ok') throw new Error((j && j.error && j.error.message) || 'Navidrome error');
   return j;
 }
@@ -1595,6 +1601,7 @@ async function jf(path, { method='GET', params, body } = {}){
   if (!jfa) throw new Error('not signed in');
   const q = params ? '?' + new URLSearchParams(Object.entries(params).filter(([, v]) => v != null)) : '';
   const r = await fetch('/jf' + path + q, { method, headers: { Authorization: jfAuth(), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 401) { store.del('jf'); jfa = null; }                 // films sign-in no longer valid: ask for it again
   if (!r.ok) { const e = new Error('Jellyfin said ' + r.status); e.status = r.status; throw e; }
   const t = await r.text(); return t ? JSON.parse(t) : null;
 }
