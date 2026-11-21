@@ -139,12 +139,127 @@ def stats():
             "cpuTemp": cpu_temp(), "mem": meminfo(), "gpu": gpu(), "disks": disks(), "drives": drive_health(), "uptime": uptime, "at": time.time()}
 
 
+# ---------- Performance (what Olympus's Performance page shows for this PC) ----------
+PERF_TOOL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mythstead-perf.sh")
+FRIENDLY = {"firefox": "Firefox", "Isolated Web Co": "Firefox", "chrome": "Chrome", "steam": "Steam", "steamwebhelper": "Steam",
+            "cs2": "Counter-Strike 2", "Xorg": "Screen (Xorg)", "cinnamon": "Desktop", "gnome-shell": "Desktop", "pipewire": "Sound",
+            "pulseaudio": "Sound", "discord": "Discord", "Discord": "Discord", "spotify": "Spotify", "code": "VS Code", "ollama": "Ollama",
+            "dockerd": "Docker", "containerd": "Docker", "tailscaled": "Tailscale", "claude": "Claude", "electron": "Claude"}
+
+
+def _ticks():
+    out = {}
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            with open(f"/proc/{d}/stat") as f:
+                st = f.read()
+            comm = st[st.index("(") + 1:st.rindex(")")]
+            rest = st[st.rindex(")") + 2:].split()
+            out[int(d)] = (comm, int(rest[11]) + int(rest[12]), int(rest[21]))
+        except (OSError, ValueError, IndexError):
+            continue
+    return out
+
+
+def _cores():
+    out = []
+    try:
+        for line in open("/proc/stat"):
+            if line.startswith("cpu") and line[3:4].isdigit():
+                f = [int(x) for x in line.split()[1:]]
+                out.append((f[3] + (f[4] if len(f) > 4 else 0), sum(f)))
+    except (OSError, ValueError):
+        pass
+    return out
+
+
+def perf():
+    """What's using this PC (a 1-second sample), each core, the clock speed, and the power mode."""
+    hz, page, cpus = os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE"), os.cpu_count() or 1
+    a, ca = _ticks(), _cores(); t0 = time.time(); time.sleep(1); b, cb = _ticks(), _cores(); dt = time.time() - t0
+    groups = {}
+    for pid, (comm, ticks, rss) in b.items():
+        try:
+            cmd = open(f"/proc/{pid}/cmdline").read().split("\0")
+        except OSError:
+            continue
+        if not cmd or not cmd[0]:
+            continue
+        name = next((v for k, v in FRIENDLY.items() if comm.startswith(k)), None)
+        if not name and comm.startswith(("python", "node")):
+            name = next((os.path.basename(os.path.dirname(x)).title() for x in cmd if x.endswith((".py", ".js"))), comm)
+        name = name or comm
+        g = groups.setdefault(name, {"name": name, "cpu": 0.0, "mem": 0, "gpu": 0, "n": 0})
+        g["cpu"] += max(0, ticks - a.get(pid, (comm, ticks, rss))[1]) / hz / dt / cpus * 100
+        g["mem"] += rss * page; g["n"] += 1
+    apps = sorted((g for g in groups.values() if g["cpu"] >= 0.2 or g["mem"] >= 50e6), key=lambda g: (g["cpu"], g["mem"]), reverse=True)[:12]
+    for g in apps:
+        g["cpu"] = round(g["cpu"], 1)
+    cores = [round(100 * (1 - (i2 - i1) / (t2 - t1))) if t2 > t1 else 0 for (i1, t1), (i2, t2) in zip(ca, cb)]
+    mhz = []
+    for c in range(cpus):
+        try:
+            mhz.append(int(open(f"/sys/devices/system/cpu/cpu{c}/cpufreq/scaling_cur_freq").read()) // 1000)
+        except (OSError, ValueError):
+            pass
+    try:
+        mx = int(open("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq").read()) // 1000
+    except (OSError, ValueError):
+        mx = None
+    power = {"via": None}
+    try:
+        r = subprocess.run([PERF_TOOL, "power-get"], capture_output=True, text=True, timeout=10)
+        power = json.loads(r.stdout.strip().splitlines()[-1])
+    except Exception:
+        pass
+    return {"apps": apps, "cpus": cpus, "power": power, "live": {"all": round(sum(cores) / len(cores)) if cores else None, "cores": cores},
+            "clocks": {"mhz": round(sum(mhz) / len(mhz)) if mhz else None, "mhzMax": mx}, "cpuT": cpu_temp(), "gpu": gpu()}
+
+
+def perf_action(what, body):
+    """Power mode and clean-up need root: run only through the one Mythstead tool, which sudo allows nothing else for."""
+    args = {"power": ["power-set", str(body.get("mode", ""))], "cleanup-preview": ["cleanup-preview"], "cleanup": ["cleanup"]}.get(what)
+    if not args or (what == "power" and args[1] not in ("power-saver", "balanced", "performance")):
+        return {"error": "not something this can do"}
+    r = subprocess.run(["sudo", "-n", PERF_TOOL] + args, capture_output=True, text=True, timeout=600)
+    try:
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"error": (r.stderr or r.stdout).strip()[:200] or "no answer"}
+
+
 class H(BaseHTTPRequestHandler):
-    def do_GET(self):
+    def _allowed(self):
         want = key()
         got = (self.headers.get("Authorization") or "").replace("Bearer ", "", 1).strip()
-        if self.path.split("?")[0] != "/stats" or not want or not hmac.compare_digest(got, want):
+        return bool(want) and hmac.compare_digest(got, want)
+
+    def _send(self, d):
+        body = json.dumps(d).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        what = self.path.split("?")[0].removeprefix("/perf/")
+        if not self._allowed() or not self.path.startswith("/perf/"):
             self.send_error(404); return
+        try:
+            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 4096)) or b"{}")
+        except ValueError:
+            body = {}
+        self._send(perf_action(what, body))
+
+    def do_GET(self):
+        path = self.path.split("?")[0]
+        if path not in ("/stats", "/perf") or not self._allowed():
+            self.send_error(404); return
+        if path == "/perf":
+            return self._send(perf())
         body = json.dumps(stats()).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")

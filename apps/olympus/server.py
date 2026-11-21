@@ -1123,6 +1123,23 @@ def _pc_stats(pc):
         return json.load(r)
 
 
+def pc_call(pc_id, path, body=None, timeout=15):
+    """Ask another PC's helper (Performance): GET without body, POST with one."""
+    pc = next((p for p in pcs_load().get("pcs", []) if p.get("id") == pc_id), None)
+    if not pc:
+        return {"error": "No such PC"}
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(f"http://{pc['ip']}:{PC_REPORT_PORT}{path}", data=data,
+                                 headers={"Authorization": "Bearer " + pc.get("key", ""), "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        return {"error": "That PC's helper is older: run the line from Settings › PCs on it again." if e.code == 404 else f"That PC answered {e.code}"}
+    except Exception:
+        return {"error": f"{pc.get('name') or 'That PC'} isn't answering. Is it on, with Tailscale on?"}
+
+
 def pcs_status():
     """Every other PC, with how it's doing now, or since when it's been off."""
     d = pcs_load()
@@ -2770,12 +2787,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(system())
         if self.path == "/api/pcs":
             return self._json(pcs_status())
+        m = re.fullmatch(r"/api/pcs/([a-z0-9-]{1,30})/perf", self.path)
+        if m:
+            return self._json(pc_call(m.group(1), "/perf"))
         if self.path == "/api/server":
             return self._json({"ready": server_ready(), "moved": moved_status(), "host": socket.gethostname()})
-        if self.path in ("/pc/install.sh", "/pc/pc-report.py", "/pc/argus-health.sh"):
+        if self.path in ("/pc/install.sh", "/pc/pc-report.py", "/pc/argus-health.sh", "/pc/mythstead-perf.sh"):
             # the helper for your other PC (no secrets in it: its key is given separately)
             fn = os.path.join(PC_TOOLS, {"/pc/install.sh": "pc-report-install.sh", "/pc/pc-report.py": "pc-report.py",
-                                         "/pc/argus-health.sh": "argus-health.sh"}[self.path])
+                                         "/pc/argus-health.sh": "argus-health.sh", "/pc/mythstead-perf.sh": "mythstead-perf.sh"}[self.path])
             try:
                 body = open(fn, "rb").read()
             except OSError:
@@ -3066,6 +3086,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json({"ok": True, **aegis_summary(fresh=True)})
             except Exception as e:
                 return self._json({"ok": False, "error": str(e)[:200]})
+        m = re.fullmatch(r"/api/pcs/([a-z0-9-]{1,30})/perf/(power|cleanup-preview|cleanup)", self.path)
+        if m:
+            if not self._drop_allowed():
+                return
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            except ValueError:
+                body = {}
+            r = pc_call(m.group(1), f"/perf/{m.group(2)}", {"mode": str(body.get("mode", ""))}, timeout=620)
+            return self._json({"ok": not r.get("error"), **r})
         if self.path in ("/api/pcs/peers", "/api/pcs/add", "/api/pcs/update", "/api/server/tick"):
             if not self._drop_allowed():
                 return

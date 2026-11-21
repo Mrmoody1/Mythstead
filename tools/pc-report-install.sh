@@ -30,11 +30,19 @@ sudo -v || die "Your password is needed to set it up."
 sudo mkdir -p "$DIR" "$CONF"
 curl -fsSL "$BASE/pc/pc-report.py" -o /tmp/pc-report.py || die "Couldn't reach Olympus at $BASE. Check Tailscale is on on both PCs."
 sudo install -m 755 /tmp/pc-report.py "$DIR/pc-report.py"; rm -f /tmp/pc-report.py
+# Performance (power mode and clean-up) from Olympus: the same tool the server uses, and sudo allows this helper nothing else
+if curl -fsSL "$BASE/pc/mythstead-perf.sh" -o /tmp/mythstead-perf.sh; then
+  sudo install -m 755 -o root -g root /tmp/mythstead-perf.sh "$DIR/mythstead-perf.sh"; rm -f /tmp/mythstead-perf.sh
+  printf 'mythstead-pc ALL=(root) NOPASSWD: %s/mythstead-perf.sh power-set *, %s/mythstead-perf.sh cleanup-preview, %s/mythstead-perf.sh cleanup\n' "$DIR" "$DIR" "$DIR" \
+    | sudo tee /etc/sudoers.d/91-mythstead-pc >/dev/null
+  sudo chmod 440 /etc/sudoers.d/91-mythstead-pc
+  sudo visudo -cf /etc/sudoers.d/91-mythstead-pc >/dev/null || sudo rm -f /etc/sudoers.d/91-mythstead-pc
+fi
 # so it can be taken off later without the server:  sudo bash /opt/mythstead-pc-report/remove.sh
 sudo tee "$DIR/remove.sh" >/dev/null <<'RM'
 #!/usr/bin/env bash
 systemctl disable --now mythstead-pc-report mythstead-pc-drives.timer >/dev/null 2>&1
-rm -rf /opt/mythstead-pc-report /etc/mythstead-pc-report /etc/systemd/system/mythstead-pc-report.service \
+rm -rf /opt/mythstead-pc-report /etc/mythstead-pc-report /etc/sudoers.d/91-mythstead-pc /etc/systemd/system/mythstead-pc-report.service \
        /etc/systemd/system/mythstead-pc-drives.service /etc/systemd/system/mythstead-pc-drives.timer
 systemctl daemon-reload; userdel mythstead-pc >/dev/null 2>&1
 echo "✓ Removed. Olympus shows this PC as off; remove it there in Settings › PCs."
@@ -54,9 +62,7 @@ User=mythstead-pc
 ExecStart=/usr/bin/python3 $DIR/pc-report.py
 Restart=always
 RestartSec=10
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
+ProtectHome=read-only
 PrivateTmp=yes
 
 [Install]

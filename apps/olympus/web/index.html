@@ -1940,7 +1940,8 @@ function pcCard(pc){
     }).join('') + '</div>' : '';
   const three = !(pc.online && g && disk);
   return `<aside class="panel otherpc${pc.online ? '' : ' off'}" aria-label="${esc(pc.name)}"><h3><span>${esc(pc.name)}<span class="pctag">your PC</span></span> <small>${esc(right)}</small></h3>
-    <div class="ptiles${three ? ' three' : ''}">${tiles}</div>${drives}${note}</aside>`;
+    <div class="ptiles${three ? ' three' : ''}">${tiles}</div>${drives}${note}
+    ${pc.online ? `<div class="alerts perfrow"><span class="ic">${icon('gauge')}</span><span class="t">Performance<small>Power mode, what's using it, clean-up</small></span><button class="mini" type="button" data-pcperf="${esc(pc.id)}" data-pcname="${esc(pc.name)}">Open</button></div>` : ''}</aside>`;
 }
 async function loadPcs(){
   try { pcsData = await (await fetch('/api/pcs')).json(); } catch { return; }
@@ -1950,6 +1951,7 @@ async function loadPcs(){
   $('#pcRole').classList.toggle('hidden', !pcs.length);
   $('#pcsBefore').innerHTML = pcs.filter(p => p.first).map(pcCard).join('');
   $('#pcsAfter').innerHTML = pcs.filter(p => !p.first).map(pcCard).join('');
+  document.querySelectorAll('[data-pcperf]').forEach(b => b.onclick = () => openPerf(b.dataset.pcperf, b.dataset.pcname));
 }
 loadPcs();
 setInterval(() => { if (!document.hidden && pcsData && (pcsData.pcs || []).length) loadPcs(); }, 10000);
@@ -3533,18 +3535,21 @@ loadIris(); setInterval(() => { if (!document.hidden) loadIris(); }, 60000);
 const PMODES = [['power-saver', 'Power saver', 'Quieter and cooler, uses less electricity. Fine for music, films and the apps.'],
                 ['balanced', 'Balanced', 'The usual: fast when needed, eases off when idle.'],
                 ['performance', 'Performance', 'Full speed all the time. For gaming, video conversion or AI. Warmer and louder.']];
-let perfTimer;
+let perfTimer, perfPc = null;                                  // perfPc: another of your PCs (its id), or null for this server
+const perfUrl = (tail) => perfPc ? `/api/pcs/${encodeURIComponent(perfPc)}/perf${tail}` : `/api/perf${tail}`;
 async function loadPerf(){
-  let d; try { d = await (await fetch('/api/perf')).json(); } catch { return; }
+  let d; try { d = await (await fetch(perfUrl(''))).json(); } catch { return; }
+  if (perfPc && d.error) { $('#perfApps').innerHTML = `<div class="note">${esc(d.error)}</div>`; return; }
   const pw = d.power || {}, avail = (pw.modes || '').split(',').filter(Boolean);
   const cur = PMODES.find(m => m[0] === pw.mode);
-  $('#perfMode').textContent = cur ? `${cur[1]} mode · what's using the PC · clean-up` : "What's using the PC · clean-up";
+  if (!perfPc) $('#perfMode').textContent = cur ? `${cur[1]} mode · what's using the PC · clean-up` : "What's using the PC · clean-up";
+  if (perfPc && !$('#perfScrim').classList.contains('hidden')) paintPerfLive(d);
   if ($('#perfScrim').classList.contains('hidden')) return;
   $('#perfModes').innerHTML = PMODES.map(([k, n, t]) => `<button type="button" data-m="${k}" aria-pressed="${pw.mode === k}" ${pw.via && avail.includes(k) ? '' : 'disabled'}><b>${n}</b><small>${t}</small></button>`).join('');
   $('#perfModeNote').textContent = !pw.via ? "This PC doesn't offer power modes to Linux." : pw.via === 'governor' ? 'Set with the CPU speed setting (this PC has no power-profiles service).' : '';
   $('#perfModes').querySelectorAll('[data-m]').forEach(b => b.onclick = async () => {
     b.disabled = true;
-    try { await adminPost('/api/perf/power', { mode: b.dataset.m }); toast(`${PMODES.find(m => m[0] === b.dataset.m)[1]} mode on`); } catch (e) { toast(e.message); }
+    try { await adminPost(perfUrl('/power'), { mode: b.dataset.m }); toast(`${PMODES.find(m => m[0] === b.dataset.m)[1]} mode on`); } catch (e) { toast(e.message); }
     loadPerf();
   });
   const apps = d.apps || [], top = Math.max(5, ...apps.map(a => a.cpu));
@@ -3556,7 +3561,7 @@ async function loadPerf(){
 }
 async function perfPreview(){
   const box = $('#perfClean'); box.innerHTML = '<div class="note">Looking…</div>';
-  let r; try { r = await adminPost('/api/perf/cleanup-preview', {}); } catch (e) { box.innerHTML = `<div class="note">${esc(e.message)}</div>`; return; }
+  let r; try { r = await adminPost(perfUrl('/cleanup-preview'), {}); } catch (e) { box.innerHTML = `<div class="note">${esc(e.message)}</div>`; return; }
   const rows = [['Old app versions left by updates', fmtBytes(r.docker || 0)], ['Saved installer files', fmtBytes(r.aptCache || 0)],
     ['Packages nothing uses any more', r.unusedPackages ? `${r.unusedPackages} (${esc((r.packageNames || '').split(' ').slice(0, 3).join(', '))}${r.unusedPackages > 3 ? '…' : ''})` : 'none'],
     ['System logs (keeps the last 2 weeks)', `${fmtBytes(r.logsTotal || 0)} now`]];
@@ -3565,18 +3570,23 @@ async function perfPreview(){
     <button type="button" class="primary" id="perfGo" style="margin-top:10px">Clean up${sum ? ' about ' + fmtBytes(sum) + ' (plus old logs)' : ''}</button>`;
   $('#perfGo').onclick = async () => {
     const b = $('#perfGo'); b.disabled = true; b.textContent = 'Cleaning up… (can take a minute)';
-    try { const x = await adminPost('/api/perf/cleanup', {}); box.innerHTML = `<div class="note">✓ Done. Freed ${fmtBytes(x.freed || 0)}.</div>`; loadSystem(); }
+    try { const x = await adminPost(perfUrl('/cleanup'), {}); box.innerHTML = `<div class="note">✓ Done. Freed ${fmtBytes(x.freed || 0)}.</div>`; loadSystem(); }
     catch (e) { b.disabled = false; b.textContent = 'Try again'; toast(e.message); }
   };
 }
-function openPerf(){
+function openPerf(pc, name){
+  perfPc = typeof pc === 'string' ? pc : null;
+  $('#perfTitle').textContent = perfPc ? `Performance · ${name || 'your PC'}` : `Performance · ${window.serverPcName && window.serverPcName !== 'The PC' ? window.serverPcName : 'this PC'}`;
+  // another PC keeps no history and runs no benchmark: just right now, power mode, what's using it, clean-up
+  ['#perfHist', '#perfBench', '#perfVerdict', '#perfThrottle'].forEach(q => { const el = $(q); (el.closest('section') || el).classList.toggle('hidden', !!perfPc); });
+  $('#perfLive').innerHTML = perfPc ? '<div class="note">Measuring…</div>' : $('#perfLive').innerHTML;
   $('#perfScrim').classList.remove('hidden'); $('#perfClose').focus();
   $('#perfClean').innerHTML = '<button type="button" class="mini" id="perfCheck">See what can be cleared</button>';
   $('#perfCheck').onclick = perfPreview;
   loadPerf(); clearInterval(perfTimer); perfTimer = setInterval(() => { if (!document.hidden) loadPerf(); }, 5000);
 }
 function closePerf(){ $('#perfScrim').classList.add('hidden'); clearInterval(perfTimer); }
-$('#perfOpen').addEventListener('click', openPerf);
+$('#perfOpen').addEventListener('click', () => openPerf());
 $('#perfClose').addEventListener('click', closePerf);
 $('#perfScrim').addEventListener('click', (e) => { if (e.target.id === 'perfScrim') closePerf(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#perfScrim').classList.contains('hidden')) closePerf(); });
@@ -3599,7 +3609,18 @@ function lineChart(points, series, unit, maxFixed){
     <text x="${P}" y="${H - 1}" class="ax">${lbl(t0)}</text><text x="${W - 60}" y="${H - 1}" class="ax">${lbl(t1)}</text></svg>
     <div class="ileg">${has.map(([, n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>`;
 }
+function paintPerfLive(d){
+  const L = d.live || {}, k = d.clocks || {}, g = d.gpu;
+  const ghz = (m) => m ? (m / 1000).toFixed(2) + ' GHz' : '—';
+  $('#perfLive').innerHTML = `<div class="pcard"><div class="top"><span><small>CPU</small><br><b>${Math.round(L.all || 0)}%</b></span><small style="text-align:right">${ghz(k.mhz)}${k.mhzMax ? ' of ' + ghz(k.mhzMax) : ''}${d.cpuT != null ? '<br>' + d.cpuT + '°C' : ''}</small></div>
+      <div class="pcores" title="Each bar is one CPU core">${(L.cores || []).map(c => `<span><i style="height:${Math.max(2, c)}%"></i></span>`).join('')}</div>
+      <small>${(L.cores || []).length} cores</small></div>
+    ${g ? `<div class="pcard"><div class="top"><span><small>Graphics</small><br><b>${Math.round(g.util || 0)}%</b></span><small style="text-align:right">${g.temp != null ? g.temp + '°C' : ''}${g.power != null ? ' · ' + Math.round(g.power) + ' W' : ''}</small></div>
+      <div class="pcores"><span><i style="height:${Math.max(2, g.util || 0)}%"></i></span></div>
+      <small>Video memory ${g.memUsed != null ? fmtBytes(g.memUsed) + ' of ' + fmtBytes(g.memTotal) : '—'}</small></div>` : ''}`;
+}
 async function loadPerfDetail(){
+  if (perfPc) return;                                          // another PC: loadPerf paints it
   let d; try { d = await (await fetch('/api/perf/detail' + (perfHours === 'week' ? '?week' : ''))).json(); } catch { return; }
   const b = d.bottleneck || {};
   $('#perfVerdict').className = 'iverdict ' + (b.level === 'warn' ? 'warn' : b.level === 'good' ? 'good' : '');
