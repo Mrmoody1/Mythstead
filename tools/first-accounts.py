@@ -27,8 +27,16 @@ def call(method, url, body=None, headers=None, form=False, timeout=30):
         else:
             data = json.dumps(body).encode(); h.setdefault("Content-Type", "application/json")
     req = urllib.request.Request(url, data=data, method=method, headers=h)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        t = r.read()
+    end = time.time() + 180
+    while True:                              # "still starting up" (502/503/504): Jellyfin says it for a while, ask again
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                t = r.read()
+            break
+        except urllib.error.HTTPError as e:
+            if e.code not in (502, 503, 504) or time.time() > end:
+                raise
+            time.sleep(4)
     try:
         return json.loads(t) if t else {}
     except ValueError:

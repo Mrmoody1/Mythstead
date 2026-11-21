@@ -291,6 +291,7 @@ acct(){
   [ -n "${MYTHSTEAD_PASS:-}" ] || return 0
   local out rc
   out=$(MYTHSTEAD_USER="$MYTHSTEAD_USER" MYTHSTEAD_PASS="$MYTHSTEAD_PASS" python3 "$DEST/tools/first-accounts.py" "$@" 2>&1) && rc=0 || rc=$?
+  echo "first-accounts $1: $out (rc $rc)" >>"$LOG"
   if [ $rc = 0 ] || [ $rc = 3 ]; then ok "$out"; else warn "$out"; fi
 }
 
