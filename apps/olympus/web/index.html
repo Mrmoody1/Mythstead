@@ -2796,7 +2796,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#res
 $('#setRestore').addEventListener('click', openRestore);
 
 /* ---------- welcome tour + getting started ---------- */
-const GS_ALL = [['phone', 'Apps on your phone'], ['alerts', 'Phone alerts'], ['passwords', 'Password vault'], ['adblock', 'Ad blocking'], ['backups', 'Backups'], ['inbox', 'Add something'], ['kit', 'Emergency kit']];
+const GS_ALL = [['phone', 'Apps on your phone'], ['alerts', 'Phone alerts'], ['passwords', 'Password vault'], ['adblock', 'Ad blocking'], ['backups', 'Backups'], ['inbox', 'Add something'], ['otherpc', 'Your main PC'], ['kit', 'Emergency kit']];
 let GS = GS_ALL.filter(([k]) => k !== 'passwords' && k !== 'adblock');
 let tourStep = 0, setupNow = {};
 // the tour: welcome, one page per checklist step, then done
@@ -2875,6 +2875,13 @@ const STEPS = {
       <button type="button" class="mini go" id="tourAeg">Set up ad blocking</button>
       ${check(setupNow.adblock, 'Done: your devices are using Aegis.', 'Waiting for a device to use Aegis…')}`;
   },
+  otherpc: async () => `<h3>Your main PC, here too</h3>
+      <p>Olympus is running on a server. Add the PC you sit at, and it shows here as well: how busy it is, its temperatures, drives, storage and power mode, and whether it's on.</p>
+      <ol><li>On your main PC, install <b>Tailscale</b> and sign in with the same account as this server.</li>
+      <li>Here: <b>Settings › PCs › + Add a PC</b>, and pick it.</li>
+      <li>Paste the one line it gives you into a terminal on your main PC.</li></ol>
+      <p>Odysseus or another AI workspace on that PC? The same page shows it as a tile too.</p>
+      ${setupNow.otherpc ? check(true, 'Done.', '') : `<div class="bkbar"><button type="button" class="primary" id="tourPcs">Open Settings › PCs</button><button type="button" class="mini" id="tourOnePc">I only have this PC</button></div>`}`,
   kit: async () => `<h3>Your emergency kit</h3>
       <p>Some passwords can't be reset, so they need to live on paper, not only on this PC. <b>No printer needed:</b> copy this list into a notebook or onto any sheet, in pen, and fill it in.</p>
       <ul class="wdlist">
@@ -2897,6 +2904,8 @@ async function paintTour(){
   const ta = $('#tourAeg'); if (ta) ta.onclick = () => { closeTour(); openAegis(); };
   const k = $('#tourKit');
   if (k) k.onclick = async () => { k.disabled = true; try { await fetch('/api/setup/kit', { method: 'POST' }); } catch {} paintTour(); };
+  const tp = $('#tourPcs'); if (tp) tp.onclick = () => { const x = document.querySelector('.ex.settings'); if (x) x.click(); setTimeout(() => { const t = document.querySelector('#addrSheet button[data-tab=pcs]'); if (t) t.click(); }, 50); };
+  const t1 = $('#tourOnePc'); if (t1) t1.onclick = async () => { t1.disabled = true; try { await fetch('/api/setup/onepc', { method: 'POST' }); } catch {} await getSetup(); paintTour(); paintGetStarted(); };
   const t = $('#tourTest');
   if (t) t.onclick = async () => {
     t.disabled = true;

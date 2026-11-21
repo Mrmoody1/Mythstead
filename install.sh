@@ -679,6 +679,8 @@ U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
   [[ " ${WANT[*]} " =~ " apollo " ]]    && echo "  - Music: drop songs or albums in $MEDIA_DIR/inbox, or on the drop box in ${HOME_NAME}."
   [[ " ${WANT[*]} " =~ " phantasos " ]] && echo "  - Films and shows: the same inbox. They're renamed and filed for you."
   [[ " ${WANT[*]} " =~ " cerberus " ]]  && echo "  - Passwords: open ${PASSWORDS_NAME}, create your account with its own master password, then run:  mythstead cerberus-lock"
+  [ "$(systemctl get-default 2>/dev/null)" = multi-user.target ] && \
+    echo "  - On a server? Show your main PC in ${HOME_NAME} too: Settings › PCs › + Add a PC  (or: mythstead add-pc)"
   echo "  - Fill in your emergency kit (docs/emergency-kit.md) and keep it somewhere safe. Never only on this PC."
   echo "  - Add more any time:  mythstead add"
   echo
@@ -699,6 +701,26 @@ if [[ " ${WANT[*]} " =~ (apollo|phantasos) ]]; then
   qrencode -t ANSIUTF8 -m 2 "$(U "$TS_OLYMPUS")" | sed 's/^/  /' || true
 fi
 echo; echo "  (Saved in $DEST/WELCOME.txt)"
+
+# ---------- a server: show the PC you sit at in Olympus too (one line to paste on it) ----------
+if [ "$(systemctl get-default 2>/dev/null)" = multi-user.target ] && [ -t 0 ] && [ -x "$DEST/tools/mythstead" ]; then
+  mapfile -t PEERS < <(tailscale status --json 2>/dev/null | python3 -c '
+import json, sys
+for p in (json.load(sys.stdin).get("Peer") or {}).values():
+    if (p.get("OS") or "").lower() not in ("ios", "android", "tvos") and p.get("HostName"):
+        print(p["HostName"] + "\t" + (p.get("OS") or "") + "\t" + ("on" if p.get("Online") else "off"))' 2>/dev/null)
+  echo
+  echo "  ${B}Your main PC in ${HOME_NAME}${R}: see how it's doing (CPU, temperatures, drives, power mode) next to this server."
+  if [ ${#PEERS[@]} -gt 0 ]; then
+    i=1; for p in "${PEERS[@]}"; do IFS=$'\t' read -r h o on <<<"$p"; printf '    %d. %s  (%s, %s)\n' "$i" "$h" "$o" "$on"; i=$((i+1)); done
+    read -rp "  Which one is your main PC? Its number, or Enter to skip (add it later in Settings › PCs): " n
+    if [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -ge 1 ] && [ "$n" -le ${#PEERS[@]} ]; then
+      bash "$DEST/tools/mythstead" add-pc "$(cut -f1 <<<"${PEERS[$((n-1))]}")" || true
+    fi
+  else
+    echo "    Install Tailscale on your main PC and sign in with the same account, then: Settings › PCs › + Add a PC."
+  fi
+fi
 
 # ---------- 10. the emergency kit: what to copy onto paper ----------
 CLOUD_ON=$(sudo python3 -c 'import json;print(1 if any(p.get("kind")=="cloud" for p in json.load(open("/etc/mythstead-backup/places.json"))) else 0)' 2>/dev/null || echo 0)

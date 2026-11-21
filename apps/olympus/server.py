@@ -1559,6 +1559,8 @@ def setup_status():
     inbox = any(os.path.exists(x) and os.path.getsize(x) > 0 for x in logs)
     out = {"phone": bool(seen.get("phone")), "alerts": bool(_alerts.get("last") or seen.get("alerts")),
            "backups": backups, "inbox": inbox, "kit": bool(seen.get("kit"))}
+    if _sh_ok(["systemctl", "get-default"]) == "multi-user.target":   # a server with no screen: show your main PC here too
+        out["otherpc"] = bool(pcs_load().get("pcs")) or bool(seen.get("otherpc"))
     if "cerberus" in APPS:   # done once the account is made and sign-ups are closed (mythstead cerberus-lock)
         try:
             with open(os.environ.get("CERBERUS_COMPOSE", "/opt/cerberus/docker-compose.yml")) as f:
@@ -2912,6 +2914,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json({"ok": False, "setup": True, "error": "Updating from Olympus isn't switched on yet"})
             except Exception as e:
                 return self._json({"ok": False, "error": str(e)[:200]})
+        if self.path == "/api/setup/onepc":        # "I only have this PC"
+            setup_seen("otherpc")
+            return self._json({"ok": True, **setup_status()})
         if self.path == "/api/setup/kit":          # "I've filled in my emergency kit"
             setup_seen("kit")
             return self._json({"ok": True, **setup_status()})
