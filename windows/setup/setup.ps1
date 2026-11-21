@@ -311,10 +311,9 @@ $lnk.IconLocation = $icoDest; $lnk.Description = 'Update or repair Mythstead'; $
 $un = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Mythstead'
 New-Item -Path $un -Force | Out-Null
 $ver = (Select-String -Path (Join-Path $Product 'mythstead.conf') -Pattern '^MYTHSTEAD_VERSION="([^"]+)"').Matches[0].Groups[1].Value
-$seller = (Select-String -Path (Join-Path $Product 'mythstead.conf') -Pattern '^SELLER_NAME="([^"]*)"').Matches[0].Groups[1].Value
 Set-ItemProperty -Path $un -Name DisplayName -Value 'Mythstead'
 Set-ItemProperty -Path $un -Name DisplayVersion -Value $ver
-Set-ItemProperty -Path $un -Name Publisher -Value $seller
+Set-ItemProperty -Path $un -Name Publisher -Value 'Mythstead'          # the product's name in Installed apps, not a person's
 Set-ItemProperty -Path $un -Name DisplayIcon -Value $icoDest
 Set-ItemProperty -Path $un -Name UninstallString -Value ("$Hidden " + (HiddenArgs (Join-Path $Here 'uninstall.ps1')))
 Set-ItemProperty -Path $un -Name NoModify -Value 1 -Type DWord
