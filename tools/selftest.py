@@ -117,6 +117,8 @@ def check_system(S):
     st = run(["systemctl", "is-system-running"], 5)[1].strip()
     rc, failed = run(["systemctl", "list-units", "--failed", "--no-legend", "--plain"], 10)
     bad = [l.split()[0] for l in failed.splitlines() if rc == 0 and re.match(r"\S+\.(service|timer|mount|socket)\b", l.strip())]
+    if is_wsl():
+        bad = [b for b in bad if b not in ("systemd-resolved.service", "systemd-networkd-wait-online.service", "systemd-binfmt.service")]
     if not bad and st in ("running", "degraded", ""):
         ok("System services are running")
     elif not bad:
@@ -240,7 +242,7 @@ def check_accounts(S, password):
         if not key:
             warn("Films has no key for the inbox (new films won't appear by themselves)", "Run the setup again")
         else:
-            code, users = http(jf + "/Users", headers={"X-Emby-Token": key})
+            code, users = http(jf + "/Users", headers={"Authorization": f'MediaBrowser Client="Mythstead", Device="selftest", DeviceId="mythstead-selftest", Version="1", Token="{key}"'})
             if code == 200 and isinstance(users, list):
                 names = [u.get("Name", "") for u in users]
                 (ok if not user or user in names else warn)(
@@ -250,7 +252,7 @@ def check_accounts(S, password):
         if password:
             auth = 'MediaBrowser Client="Mythstead", Device="selftest", DeviceId="mythstead-selftest", Version="1"'
             code, _ = http(jf + "/Users/AuthenticateByName", "POST", {"Username": user, "Pw": password},
-                           headers={"X-Emby-Authorization": auth})
+                           headers={"Authorization": auth})
             (ok if code == 200 else fail)(f"Signing in to films as {user}" + ("" if code == 200 else f" (said {code or 'nothing'})"),
                                           "Reset it in Jellyfin's dashboard: " + jf)
     if "clio" in apps:
@@ -447,7 +449,7 @@ def check_background(S):
             ok("Olympus sees no problems with this PC")
 
 
-KNOWN = {22, 53, 68, 80, 443, 631, 5353, 7359, 1900, 41641, 2283, 2586, 8091, 3000, 3080, 3333, 4533, 5006, 5432, 6379, 7011, 7798,
+KNOWN = {18554, 18555, 22, 53, 68, 80, 443, 631, 5353, 7359, 1900, 41641, 2283, 2586, 8091, 3000, 3080, 3333, 4533, 5006, 5432, 6379, 7011, 7798,
          8010, 8079, 8081, 8090, 8092, 8093, 8094, 8095, 8096, 8097, 8098, 8099, 8123, 8222, 10000, 13378}
 
 
