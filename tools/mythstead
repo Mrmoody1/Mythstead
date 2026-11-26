@@ -316,7 +316,11 @@ elif d.get("missing"): print("⚠ Still not ready:", ", ".join(m["name"] for m i
 else: print("✓ Every app opens on your phone now.")' "$r" ;;
   selftest|self-test|check) exec python3 "$DEST/tools/selftest.py" "${@:2}" ;;
   uninstall) exec bash "$DEST/tools/uninstall.sh" "${@:2}" ;;
-  logs) journalctl -u "${2:-olympus}" -n 40 --no-pager 2>/dev/null || sudo docker logs --tail 40 "${2:-}" ;;
+  logs)   # an app's service log (needs admin rights to read), or its container's log
+    U="${2:-olympus}"
+    if systemctl cat "$U" >/dev/null 2>&1; then sudo journalctl -u "$U" -n 40 --no-pager
+    elif sudo docker inspect "$U" >/dev/null 2>&1; then sudo docker logs --tail 40 "$U"
+    else echo "No app or container called '$U'. Try: olympus, apollo, phantasos, navidrome, jellyfin, echo, hermes, cerberus…"; fi ;;
   help|*)
     cat <<EOF
 ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
