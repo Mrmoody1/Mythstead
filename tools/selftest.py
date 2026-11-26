@@ -195,7 +195,8 @@ def check_apps(S):
             st = docker_state(unit[7:])
             why = f" (its container is {st.split()[0] if st else 'missing'})"
         elif unit:
-            why = f" (its service is {systemd(unit) or 'missing'})"
+            st = systemd(unit)
+            why = " (it's running but not answering yet; if it restarted in the last few minutes, try again soon)" if st == "active" else f" (its service is {st or 'missing'})"
         fix = (f"Start it with:  sudo docker start {unit[7:]}" if unit.startswith("docker:") else
                f"Start it with:  sudo systemctl restart {unit}   then see:  mythstead logs {unit}" if unit else "mythstead status")
         if code >= 500:
@@ -247,8 +248,10 @@ def check_accounts(S, password):
                 names = [u.get("Name", "") for u in users]
                 (ok if not user or user in names else warn)(
                     "Films' key works" + ("" if not user or user in names else f", but there's no user called {user} (there's {', '.join(names)})"))
+            elif code in (401, 403):
+                fail(f"Films' key doesn't work any more (said {code})", "Run the setup again to make a new one")
             else:
-                fail(f"Films' key doesn't work any more (said {code or 'nothing'})", "Run the setup again to make a new one")
+                warn(f"Couldn't check films' key: Jellyfin said {code or 'nothing'} (still starting?)", "Try again in a couple of minutes")
         if password:
             auth = 'MediaBrowser Client="Mythstead", Device="selftest", DeviceId="mythstead-selftest", Version="1"'
             code, _ = http(jf + "/Users/AuthenticateByName", "POST", {"Username": user, "Pw": password},
@@ -337,7 +340,7 @@ def check_backups(S):
         warn("No backup has run yet", "Run one now:  mythstead backup")
         return
     if d.get("nowhere"):
-        fail("Backups have nowhere to go", "Add a drive or a cloud: Olympus › Settings › Backups (or: mythstead backup-setup)")
+        warn("Backups are on, but have nowhere to go yet", "Add a drive or a cloud: Olympus › Settings › Backups (or: mythstead backup-setup)")
         return
     fin = d.get("finished", "")
     age = None
