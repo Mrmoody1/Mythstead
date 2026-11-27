@@ -208,13 +208,39 @@ function Write-WslConfig([string]$extra = '') {
 if (-not (Test-Path $WslCfg) -and $ramGB -ge 8) { if (Write-WslConfig) { Run 'wsl.exe' '--shutdown' 2 | Out-Null } }
 
 # ======================================================================= 3. the Mythstead system (Ubuntu 24.04 in WSL)
+# Leftovers from an install that stopped half-way block a new one ("already exists"), while Windows' list doesn't show them.
+# A half-made registration (state not 1 = installed) is removed; a leftover disk file is kept, renamed, never deleted.
+function Clear-Leftovers([string]$loc) {
+    $lx = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss'
+    Get-ChildItem $lx -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty $_.PSPath } |
+        Where-Object { $_.DistributionName -eq $Distro } | ForEach-Object {
+            Log "Leftover registration for $Distro (state $($_.State), $($_.BasePath))"
+            if ($_.State -ne 1) { Run 'wsl.exe' "--unregister $Distro" 5 | Out-Null }
+            if (Get-ItemProperty "$lx\$($_.PSChildName)" -ErrorAction SilentlyContinue) {
+                Stop-Setup 'Windows has a Mythstead system that it won''t show or start.' `
+                    "In PowerShell run:  wsl --unregister $Distro   then run Mythstead Setup again. (This removes that broken copy.)"
+            }
+        }
+    $vhd = Join-Path $loc 'ext4.vhdx'
+    if (Test-Path $vhd) {
+        $keep = Join-Path $loc ("ext4.vhdx.old-{0:yyyyMMdd-HHmm}" -f (Get-Date))
+        Rename-Item -Path $vhd -NewName (Split-Path $keep -Leaf)
+        Log "Leftover disk from an earlier install kept as $keep"
+    }
+}
 if (-not (Distro-Exists)) {
     Say 'Downloading Mythstead''s system (Ubuntu)…' 'About 400 MB. Usually 2–10 minutes, depending on your internet.'
     $loc = Join-Path $Local 'wsl'
     New-Item -ItemType Directory -Force -Path $loc | Out-Null
+    Clear-Leftovers $loc
     $r = Run 'wsl.exe' "--install Ubuntu-24.04 --name $Distro --location `"$loc`" --no-launch --web-download" 40
     if (-not (Distro-Exists) -and (Says-Reboot $r)) { Restart-Needed }
-    if (-not (Distro-Exists)) {
+    if (-not (Distro-Exists) -and $r.text -match 'ALREADY_EXISTS|already exists') {
+        Stop-Setup 'Windows says a Mythstead system already exists, but won''t show it.' `
+            "Is Mythstead installed for another Windows account on this PC? Each account needs its own. Otherwise, in PowerShell run:  wsl --unregister $Distro   then run Mythstead Setup again."
+    }
+    $lastErr = ($r.text -split "`n" | Where-Object { $_ -match 'Error code|error' } | Select-Object -First 1)
+    if (-not (Distro-Exists) -and $r.text -match 'name|location' -and $r.text -match 'Invalid|unrecognized|Unknown') {
         # older WSL without --name: install the usual Ubuntu, copy it under Mythstead's own name, remove the original
         $had = (Run 'wsl.exe' '--list --quiet' 2).text -match 'Ubuntu-24\.04'
         if ($had) { Stop-Setup 'Please update WSL, then run Mythstead Setup again.' 'Open the Microsoft Store › Library › Get updates, or run: wsl --update' }
@@ -226,7 +252,9 @@ if (-not (Distro-Exists)) {
         Run 'wsl.exe' "--import $Distro `"$loc`" `"$tar`" --version 2" 20 | Out-Null
         Remove-Item -Force $tar -ErrorAction SilentlyContinue
     }
-    if (-not (Distro-Exists)) { Stop-Setup 'Couldn''t download Mythstead''s system.' 'Check the internet connection, then run Mythstead Setup again.' }
+    if (-not (Distro-Exists)) {
+        Stop-Setup 'Couldn''t install Mythstead''s system.' ("Check the internet connection, then run Mythstead Setup again." + $(if ($lastErr) { " Windows said: $($lastErr.Trim())" } else { '' }))
+    }
 }
 
 Say 'Preparing Mythstead''s system…' 'A minute or two.'
