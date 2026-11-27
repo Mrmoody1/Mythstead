@@ -22,7 +22,7 @@ Built into Olympus, nothing extra to install:
 
 ## What you need
 
-- **Windows:** Windows 11 or Windows 10 22H2 (64-bit), 8 GB of memory (4 GB minimum), 20 GB free on C:, virtualisation on (it is on most PCs from the last few years).
+- **Windows:** Windows 11 or Windows 10 22H2 (64-bit), 8 GB of memory or more (4 GB runs, but slowly), 20 GB free on C:, virtualisation on (it is on most PCs from the last few years).
 - **Linux:** a 64-bit PC or Raspberry Pi 4/5 running **Linux Mint 21+**, **Ubuntu 22.04+**, **Debian 12+** or **Raspberry Pi OS (64-bit)**, with at least 10 GB free. (Fedora, Arch and other families aren't supported yet.)
 - A free **Tailscale** account. The installer sets it up; it's how your phone reaches the PC securely.
 - Your own music and films.
@@ -36,6 +36,8 @@ Built into Olympus, nothing extra to install:
 | Everything, including photos (Mnemosyne) and your Drive (Hermes) | **16 GB** | A desktop, or a mini PC with 16 GB |
 
 Roughly what each part uses while it's running: Olympus and its checks 0.4 GB · Apollo 0.2 · Phantasos 0.6 (more while it converts a film for a phone) · Cerberus 0.1 · Chrysos budget 0.1 · Chrysos investments 0.7 · Echo voice control 1 · Mnemosyne 2.5 · Hermes 0.9 · Hestia 0.5 · Clio 0.25 · Athena 0.15 · Aegis 0.1. Add about 1.5 GB for Linux itself, or 3.5 GB on Windows. The installer adds up what you choose and tells you if it's too much for the PC.
+
+**On Windows, add about 4 GB to each row**, because Windows itself needs its share: 8 GB for the main four apps, 12 GB with the extras, 16 GB or more for everything. With 4 GB, Windows and Mythstead run together, but slowly; Mythstead's setup warns you and suggests leaving the heavy apps (photos, Drive, voice control, investments) out.
 
 **Disk:** about 10 GB for the apps themselves (20 GB on Windows), plus room for your music, films and photos. A second drive (or a USB drive) for the nightly backup is strongly recommended.
 

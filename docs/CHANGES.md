@@ -2,6 +2,9 @@
 
 ## 1.0.0 (the first release, 21 Nov 2026)
 Everything below is in the first download.
+- **Windows is a beta for now.** It installs and passes every check on Windows 11, but has been tried on fewer PCs than Linux. If anything goes wrong, run `mythstead selftest` (see docs/troubleshooting.md) and send the report it saves. Windows needs 8 GB of memory or more; with 4 GB it runs, but slowly.
+- **`mythstead selftest`** checks everything in about a minute (apps, accounts, music filing, backups, phone addresses) and says what to do about anything wrong. One runs by itself a minute after setup.
+- **After a restart**, apps that are still starting show amber "starting…" in Olympus for the first few minutes, and send no "is down" alerts to your phone.
 - **Talos:** no longer flags Jellyfin's "find my films" signal (udp 7359) or the PC getting its address from the router (udp 68) as unknown programs.
 - **Talos:** the "turn the firewall on" command now keeps SSH and Hestia's smart home devices working from your home network, so turning it on can't lock you out.
 - **Moving to another PC:** the photo app's own store is no longer copied (your phone re-uploads your photos to the new PC), and a few files that can't be written no longer stop the move before your data loads.

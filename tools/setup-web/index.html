@@ -262,7 +262,7 @@ function paintOpts(){
   $('#optApps').innerHTML = shown.map(([k, name, what]) => {
     const inst = k === 'echo' ? INFO.hasEcho : INFO.hasInvest;
     return `<button type="button" class="app" data-set="opts" data-k="${k}" aria-pressed="${A.opts.has(k) || inst}" ${inst ? 'disabled' : ''}>
-      <span class="tick">✓</span><span><b>${name}</b><small>${esc(what)}</small>${inst ? '<small>Already installed</small>' : ''}</span></button>`;
+      <span class="tick">✓</span><span><b>${name}</b><small>${esc(what)}</small>${inst ? '<small>Already installed</small>' : INFO.ramGB && INFO.ramGB < 8 ? `<small class="heavy">Needs 8 GB of memory; this PC has ${INFO.ramGB} GB</small>` : ''}</span></button>`;
   }).join('');
   // the memory these use, next to what this PC has
   const keys = [...A.apps, ...A.extras, ...INFO.installed.filter(k => MEM[k]), ...OPTS.filter(o => o[3](A) && (A.opts.has(o[0]) || (o[0] === 'echo' ? INFO.hasEcho : INFO.hasInvest))).map(o => o[0])];
@@ -432,7 +432,11 @@ $('#kitNext').onclick = async () => {
   $('#title').textContent = INFO.product; $('#sub').textContent = `Setup · version ${INFO.version}`;
   document.title = `${INFO.product} Setup`;
   const c = [];
-  c.push(INFO.ramGB >= 8 ? ['ok', `${INFO.ramGB} GB of memory: plenty`] : INFO.ramGB >= 4 ? ['warn', `${INFO.ramGB} GB of memory: fine for the main apps; skip Photos and Drive`] : ['bad', `${INFO.ramGB} GB of memory: Mythstead needs at least 4 GB`]);
+  const win = INFO.platform === 'windows';
+  c.push(INFO.ramGB >= (win ? 12 : 8) ? ['ok', `${INFO.ramGB} GB of memory: plenty`]
+    : INFO.ramGB >= 8 ? ['warn', `${INFO.ramGB} GB of memory: fine for the main apps. Photos, Drive and voice control are heavy: add them one at a time and see how the PC feels`]
+    : INFO.ramGB >= 4 ? ['warn', `${INFO.ramGB} GB of memory: the main four apps will run, but ${win ? 'Windows and Mythstead together will feel slow' : 'slowly'}. Leave out Photos, Drive, voice control and investments (they need 8 GB or more)`]
+    : ['bad', `${INFO.ramGB} GB of memory: Mythstead needs at least 4 GB`]);
   c.push(INFO.freeGB >= 20 ? ['ok', `${INFO.freeGB} GB free for the apps`] : ['warn', `Only ${INFO.freeGB} GB free for the apps; 20 GB is better`]);
   if (INFO.installed.length) c.push(['ok', `Already installed: ${INFO.installed.length} app${INFO.installed.length > 1 ? 's' : ''}. Your settings and data are kept.`]);
   c.push(['ok', 'Uses free, open-source apps from their official sources']);
