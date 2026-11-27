@@ -39,11 +39,21 @@ if ($keep) {
     $f.Controls.AddRange(@($l, $pb)); $f.Show()
     & wsl.exe --terminate Mythstead | Out-Null
     $p = Start-Process -FilePath 'wsl.exe' -ArgumentList "--export Mythstead `"$file`"" -NoNewWindow -PassThru
+    $limit = (Get-Date).AddMinutes(60)
     while (-not $p.HasExited) {
+        if ((Get-Date) -gt $limit) { try { $p.Kill() } catch {}; & wsl.exe --shutdown | Out-Null; break }   # never leave it stuck "Exporting"
         [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300
         if (Test-Path $file) { $l.Text = "Saving a copy of the apps' data to your Documents folder…`n{0:N1} GB so far. Please leave the PC on." -f ((Get-Item $file).Length / 1GB) }
     }
     $f.Close()
+    $saved = $p.HasExited -and $p.ExitCode -eq 0 -and (Test-Path $file) -and (Get-Item $file).Length -gt 100MB
+    if (-not $saved) {
+        # never delete the apps' data when the copy the person asked for didn't save
+        $go = [System.Windows.Forms.MessageBox]::Show("The copy of the apps' data couldn't be saved.`n`nUninstall anyway? Choose No to keep Mythstead as it is.",
+            'Uninstall Mythstead', 'YesNo', 'Warning') -eq 'Yes'
+        if (-not $go) { exit 1 }
+        Remove-Item -Force $file -ErrorAction SilentlyContinue
+    }
 }
 & wsl.exe --unregister Mythstead | Out-Null
 Remove-Item -Force (Join-Path ([Environment]::GetFolderPath('Startup')) 'Mythstead.vbs')

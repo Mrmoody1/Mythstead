@@ -211,6 +211,13 @@ if (-not (Test-Path $WslCfg) -and $ramGB -ge 8) { if (Write-WslConfig) { Run 'ws
 # Leftovers from an install that stopped half-way block a new one ("already exists"), while Windows' list doesn't show them.
 # A half-made registration (state not 1 = installed) is removed; a leftover disk file is kept, renamed, never deleted.
 function Clear-Leftovers([string]$loc) {
+    # stuck mid-operation (e.g. "Exporting" after an uninstall's copy was interrupted): stopping WSL ends it
+    $v = (Run 'wsl.exe' '--list --verbose' 2).text
+    if ($v -match "(?m)^\*?\s*$Distro\s+(Exporting|Installing|Uninstalling|Converting)") {
+        Log "$Distro is stuck ($($Matches[1])): stopping WSL"
+        Run 'wsl.exe' '--shutdown' 2 | Out-Null
+        if (Distro-Exists) { return }
+    }
     $lx = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss'
     Get-ChildItem $lx -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty $_.PSPath } |
         Where-Object { $_.DistributionName -eq $Distro } | ForEach-Object {
@@ -228,11 +235,11 @@ function Clear-Leftovers([string]$loc) {
         Log "Leftover disk from an earlier install kept as $keep"
     }
 }
+if (-not (Distro-Exists)) { Clear-Leftovers (Join-Path $Local 'wsl') }
 if (-not (Distro-Exists)) {
     Say 'Downloading Mythstead''s system (Ubuntu)…' 'About 400 MB. Usually 2–10 minutes, depending on your internet.'
     $loc = Join-Path $Local 'wsl'
     New-Item -ItemType Directory -Force -Path $loc | Out-Null
-    Clear-Leftovers $loc
     $r = Run 'wsl.exe' "--install Ubuntu-24.04 --name $Distro --location `"$loc`" --no-launch --web-download" 40
     if (-not (Distro-Exists) -and (Says-Reboot $r)) { Restart-Needed }
     if (-not (Distro-Exists) -and $r.text -match 'ALREADY_EXISTS|already exists') {
