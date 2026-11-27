@@ -1676,43 +1676,47 @@ function filmsSignIn(){
 async function loadStatus(){
   let s;
   try { s = await (await fetch('/api/status')).json(); } catch { return; }
+  // in the first 15 minutes after the PC (or Windows' Mythstead system) starts, an app that isn't answering yet is starting, not broken
+  const booting = typeof s._boot === 'number' && s._boot < 900;
+  const dotFor = up => 'dot ' + (up ? 'up' : booting ? 'warn' : 'down');
   if (has('chrysos')) {
     const b = s.budget && s.budget.up, i = CFG.investments === false ? b : s.investments && s.investments.up;
     $('#x-chrysos .dot').className = 'dot ' + (b && i ? 'up' : b || i ? 'warn' : 'down');
-    $('#t-budget .dot').className = 'dot ' + (b ? 'up' : 'down');
-    $('#t-investments .dot').className = 'dot ' + (i ? 'up' : 'down');
+    $('#t-budget .dot').className = dotFor(b);
+    $('#t-investments .dot').className = dotFor(i);
   }
   if (window.olympusDropModes) window.olympusDropModes(!!s.athena);
   for (const [k, what] of [['cerberus', 'Passwords'], ['mnemosyne', 'Photos'], ['clio', 'Books'], ['athena', 'Documents'], ['hermes', 'Drive'], ['hestia', 'Smart home'], ['aegis', 'Ad blocking']]) {
     const t = $('#t-' + k); const up = s[k] && s[k].up;
     if (k !== 'cerberus' && !s[k]) { t.classList.add('hidden'); continue; }   // not installed (yet)
     t.classList.remove('hidden');
-    t.querySelector('.dot').className = 'dot ' + (up ? 'up' : 'down');
-    t.querySelector('.st').textContent = `${what} · ` + (up ? 'running' : 'not running');
+    t.querySelector('.dot').className = dotFor(up);
+    t.querySelector('.st').textContent = `${what} · ` + (up ? 'running' : booting ? 'starting…' : 'not running');
   }
   {
     const c = $('#t-calliope'), clio = s.clio;
     c.classList.toggle('hidden', !clio);
     if (clio) { c.querySelector('.dot').className = 'dot ' + (clio.up ? 'up' : 'down'); c.querySelector('.st').textContent = 'Podcasts · in Clio · ' + (clio.up ? 'running' : 'not running'); }
     const bad = Object.entries(s).filter(([k, v]) => v && v.up === false && SVC_NAMES[k]).length;
-    $('#x-argus .dot').className = 'dot ' + (bad ? 'down' : window.argusHealth ? 'warn' : 'up');
-    $('#x-argus .st').textContent = bad ? `${bad} app${bad === 1 ? '' : 's'} down · see ${window.serverPcName || 'The PC'}` : window.argusHealth ? `${window.argusHealth} thing${window.argusHealth === 1 ? '' : 's'} to check · see ${window.serverPcName || 'The PC'}` : 'Watching the PC · all running';
+    $('#x-argus .dot').className = 'dot ' + (bad ? (booting ? 'warn' : 'down') : window.argusHealth ? 'warn' : 'up');
+    $('#x-argus .st').textContent = bad && booting ? 'Starting up after a restart…' : bad ? `${bad} app${bad === 1 ? '' : 's'} down · see ${window.serverPcName || 'The PC'}` : window.argusHealth ? `${window.argusHealth} thing${window.argusHealth === 1 ? '' : 's'} to check · see ${window.serverPcName || 'The PC'}` : 'Watching the PC · all running';
     document.querySelectorAll('.extras .fam').forEach(f => f.classList.toggle('empty', !f.querySelector('.ex:not(.hidden)')));
   }
   for (const k of ['odysseus', 'apollo', 'phantasos'].filter(has)) {
     const t = $('#t-' + k); const engine = k === 'apollo' ? s.navidrome : k === 'phantasos' ? s.jellyfin : null;
     const up = s[k] && s[k].up && (!engine || engine.up);
-    t.querySelector('.dot').className = 'dot ' + (up ? 'up' : 'down');
-    t.querySelector('.st').textContent = up ? 'Running' : (s[k] && s[k].up ? `${k === 'apollo' ? 'Navidrome' : 'Jellyfin'} is down` : 'Not running');
+    t.querySelector('.dot').className = dotFor(up);
+    t.querySelector('.st').textContent = up ? 'Running' : booting ? 'Starting…' : (s[k] && s[k].up ? `${k === 'apollo' ? 'Navidrome' : 'Jellyfin'} is down` : 'Not running');
   }
   { const rows = Object.entries(SVC_NAMES).filter(([k]) => k in s);
     const down = rows.filter(([k]) => !(s[k] && s[k].up));
     rows.sort((a, b) => (down.includes(b) - down.includes(a)));
-    $('#svc').innerHTML = rows.map(([k, n]) => `<div><span class="dot ${s[k] && s[k].up ? 'up' : 'down'}"></span><span class="n">${esc(n)}</span><span class="ms">${s[k] && s[k].up ? s[k].ms + ' ms' : 'down'}</span></div>`).join('');
+    $('#svc').innerHTML = rows.map(([k, n]) => `<div><span class="${dotFor(s[k] && s[k].up)}"></span><span class="n">${esc(n)}</span><span class="ms">${s[k] && s[k].up ? s[k].ms + ' ms' : booting ? 'starting…' : 'down'}</span></div>`).join('');
     const t = $('#appsToggle');
-    t.querySelector('.dot').className = 'dot ' + (down.length ? 'down' : 'up');
-    t.querySelector('.t').textContent = down.length ? `${down.length} of ${rows.length} apps not running` : `All ${rows.length} apps running`;
-    if (down.length && !t.dataset.user) { $('#svc').classList.remove('hidden'); t.setAttribute('aria-expanded', 'true'); }
+    t.querySelector('.dot').className = down.length ? dotFor(false) : 'dot up';
+    t.querySelector('.t').textContent = down.length && booting ? `Starting up after a restart: ${rows.length - down.length} of ${rows.length} apps ready. The rest follow in a few minutes.`
+      : down.length ? `${down.length} of ${rows.length} apps not running` : `All ${rows.length} apps running`;
+    if (down.length && !booting && !t.dataset.user) { $('#svc').classList.remove('hidden'); t.setAttribute('aria-expanded', 'true'); }
   }
 }
 

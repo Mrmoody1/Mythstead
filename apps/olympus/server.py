@@ -2793,6 +2793,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             threads = [threading.Thread(target=lambda k=k, u=u: results.__setitem__(k, check(u))) for k, u in installed_services().items()]
             [t.start() for t in threads]
             [t.join() for t in threads]
+            try:            # seconds since this system started: apps still coming up after a restart aren't "down"
+                results["_boot"] = int(float(open("/proc/uptime").read().split()[0]))
+            except (OSError, ValueError):
+                pass
             return self._json(results)
         if self.path == "/api/system":
             return self._json(system())

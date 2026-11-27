@@ -201,7 +201,10 @@ def check_apps(S):
                f"Start it with:  sudo systemctl restart {unit}   then see:  mythstead logs {unit}" if unit else "mythstead status")
         if code >= 500:
             why = f" (it answers with error {code}{', still starting?' if code in (502, 503) else ''})"
-        fail(f"{name} isn't answering{why}", fix)
+        if BOOT_S < 900:
+            warn(f"{name} isn't answering yet: this system started {BOOT_S // 60} min ago, so it's probably still starting", "Run the self-test again in a few minutes")
+        else:
+            fail(f"{name} isn't answering{why}", fix)
     # containers stuck restarting
     rc, out = run(["sudo", "-n", "docker", "ps", "-a", "--format", "{{.Names}}\t{{.Status}}"], 15)
     if rc == 0:
@@ -532,6 +535,10 @@ def main():
     return 1 if fails else (2 if warns else 0)
 
 
+try:
+    BOOT_S = int(float(open("/proc/uptime").read().split()[0]))
+except (OSError, ValueError):
+    BOOT_S = 10 ** 6
 JSON = False
 if __name__ == "__main__":
     sys.exit(main())
