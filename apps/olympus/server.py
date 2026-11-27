@@ -478,6 +478,7 @@ def watcher():
     disk_warned = 0
     reminded = {}
     health_state = {"seen": {}, "sent": {}}
+    started_ok = set()          # apps that have answered at least once since Olympus started
     iris_watch = {}
     talos_watch = {}
     while True:
@@ -494,7 +495,15 @@ def watcher():
                 continue                                  # on another PC that's often off on purpose: no alerts
             up = check(url)["up"]
             fails[k] = 0 if up else fails[k] + 1
-            if fails[k] == 2 and k not in down:          # two misses in a row = really down
+            if up:
+                started_ok.add(k)
+            try:
+                booting = float(open("/proc/uptime").read().split()[0]) < 900
+            except (OSError, ValueError):
+                booting = False
+            if booting and k not in started_ok:
+                continue                                  # still starting after a restart: not "down", no phone alert
+            if fails[k] >= 2 and k not in down:          # two misses in a row = really down (or still not up 15 min after a restart)
                 down.add(k)
                 notify(f"{NICE[k]} is down", f"{NICE[k]} stopped answering. " + ("Ads aren't being blocked. Try: sudo systemctl restart AdGuardHome" if k == "aegis" else "Try: sudo systemctl restart chrysos" if k == "budget" else f"Try: sudo systemctl restart {k}" if k not in ("odysseus", "cerberus", "investments", "mnemosyne", "audiobookshelf", "nextcloud", "hestia") else "Try: docker ps"), "warning", "high")
             elif up and k in down:
