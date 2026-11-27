@@ -72,6 +72,8 @@ try {
 } catch {}
 $done = "Mythstead is removed. Your media folder and backups are still there."
 if ($keep) { $done += "`n`nA copy of the apps' data is in your Documents folder." }
+$done += "`n`nOne last tidy-up: this PC is still listed in your Tailscale account. Remove it at login.tailscale.com › Machines (⋯ › Remove), so a reinstall gets the same phone addresses again instead of a new name like $($env:COMPUTERNAME.ToLower())-2."
+
 [System.Windows.Forms.MessageBox]::Show($done, 'Uninstall Mythstead', 'OK', 'Information') | Out-Null
 # this script's own folder last
 Start-Process conhost.exe -ArgumentList "--headless cmd.exe /c timeout /t 3 >nul & rmdir /s /q `"$Local`""
