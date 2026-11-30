@@ -1126,7 +1126,7 @@ def pc_add(body):
     pcs = [p for p in d.get("pcs", []) if p.get("ip") != peer["ip"]]
     key = secrets.token_urlsafe(24)
     pc = {"id": re.sub(r"[^a-z0-9-]", "", peer["host"].lower())[:30] or "pc", "name": name, "host": peer["host"], "ip": peer["ip"],
-          "key": key, "first": True, "added": time.time()}
+          "key": key, "first": True, "added": time.time(), "os": peer.get("os", "")}
     pcs.append(pc)
     d["pcs"] = pcs
     with _pcs_lock:
@@ -1204,7 +1204,7 @@ def pcs_status():
             if time.time() - pc.get("seen", 0) > 300:              # remember now and then, so "off since" survives a restart
                 pc["seen"], changed = time.time(), True
         seen = _pcs_seen.get(pc["id"]) or pc.get("seen")
-        out.append({"id": pc["id"], "name": pc.get("name") or pc.get("host"), "host": pc.get("host"), "first": pc.get("first", True),
+        out.append({"id": pc["id"], "name": pc.get("name") or pc.get("host"), "host": pc.get("host"), "first": pc.get("first", True), "os": pc.get("os", ""),
                     "online": bool(st), "stats": st, "lastSeen": seen, "neverSeen": not seen})
     if changed:
         with _pcs_lock:

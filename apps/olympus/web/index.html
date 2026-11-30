@@ -901,18 +901,46 @@ footer button{color:var(--muted);text-decoration:underline}
 .otherpc.off .ptiles{opacity:.45}
 .otherpc .offnote{font-size:12px;color:var(--muted);margin:-4px 0 0}
 .pctag{font-size:11px;font-weight:400;color:var(--muted);margin-left:6px}
-.pcflow{display:flex;flex-direction:column;gap:12px;margin:12px 0 6px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
-.pcstep{display:flex;gap:12px;align-items:flex-start} .pcstep>div{flex:1;min-width:0} .pcstep .sub{color:var(--muted);font-size:13px;margin-top:3px}
-.pcstep .num{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:var(--accent);color:var(--bg)}
-.pcstep.done .num{background:var(--line);color:var(--muted)} .pcstep.done b{color:var(--muted);font-weight:600}
-.pcol{margin:6px 0 0;padding-left:18px;color:var(--text)} .pcol li{margin:4px 0}
-.pccopy{margin-top:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
-.pccopy details{font-size:12px;color:var(--muted);max-width:100%} .pccopy code{display:block;margin-top:6px;padding:8px 10px;border-radius:9px;background:var(--bg);border:1px solid var(--line);font-size:11px;word-break:break-all}
-.pcwait{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--bg);color:var(--muted);font-size:13px}
-.pcwait.ok{color:var(--text);border:1px solid var(--accent)}
-.pcwait .spin{flex:none;width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:pcspin 1s linear infinite}
+.pcgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin:12px 0}
+.pccard{position:relative;display:flex;gap:12px;align-items:center;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);text-align:left}
+.pccard .ic{flex:none;width:40px;height:40px;border-radius:11px;background:var(--raised);display:grid;place-items:center;color:var(--accent)}
+.pccard .t{flex:1;min-width:0} .pccard b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pccard small{display:flex;gap:6px;align-items:center;margin-top:3px;color:var(--muted);font-size:11px}
+.pdot{flex:none;width:8px;height:8px;border-radius:50%;background:#5a5650} .pdot.on{background:var(--ok)}
+.pccard .more{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--muted);border:1px solid transparent;font-size:16px}
+.pccard .more:hover{border-color:var(--line);color:var(--text)}
+.pccard.add{justify-content:center;min-height:70px;border:1.5px dashed var(--line);background:none;color:var(--accent);font-weight:600}
+.pccard.add:hover{border-color:var(--accent)}
+.pcmenu{position:absolute;right:10px;top:48px;z-index:20;min-width:200px;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--raised);box-shadow:0 10px 30px #0008;display:flex;flex-direction:column}
+.pcmenu button{text-align:left;padding:9px 12px;border-radius:8px;color:var(--soft)} .pcmenu button:hover{background:var(--hover);color:var(--text)}
+.pcmenu button.danger{color:#f0a08a}
+.pcsheet{margin:6px 0 18px;border:1px solid var(--line);border-radius:16px;background:var(--panel);overflow:hidden}
+.pcsheet .prog{display:flex;border-bottom:1px solid var(--line-soft)}
+.pcsheet .prog span{flex:1;padding:11px 14px;font-size:11px;color:var(--muted);border-bottom:2px solid transparent}
+.pcsheet .prog span.on{color:var(--text);border-bottom-color:var(--accent)} .pcsheet .prog span.done{color:var(--soft)}
+.pcsheet .body{padding:22px 22px 20px} .pcsheet .body h3{margin:0 0 8px;font-size:16px;line-height:1.3}
+.pcsheet .body .sub{margin:0 0 18px;color:var(--muted);line-height:1.6} .pcdone .sub{margin-bottom:0}
+.pcsheet .sub a{color:var(--accent);text-decoration:underline}
+.pctiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.pctile{border:1px solid var(--line);border-radius:12px;padding:14px 12px;display:flex;flex-direction:column;gap:8px;color:var(--soft);text-align:left}
+.pctile:hover:not(:disabled){border-color:var(--soft)} .pctile.sel{border-color:var(--accent);background:#33292499;color:var(--text)}
+.pctile b{color:var(--text);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .pctile small{color:var(--muted);font-size:11px}
+.pctile:disabled{opacity:.45;cursor:not-allowed}
+.pcsteps{list-style:none;margin:0 0 16px;padding:0;display:flex;flex-direction:column;gap:10px}
+.pcsteps li{display:flex;gap:12px;align-items:flex-start;line-height:1.65}
+.pcsteps .n{flex:none;width:22px;height:22px;border-radius:50%;background:var(--raised);border:1px solid var(--line);display:grid;place-items:center;font-size:11px;color:var(--accent)}
+.pcsheet kbd{display:inline-block;padding:0 7px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:var(--raised);font:inherit;font-size:12px}
+.pcline{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border-radius:12px;background:var(--bg);border:1px solid var(--line)}
+.pcline code{flex:1;min-width:0;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcsheet .foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 20px;border-top:1px solid var(--line-soft);color:var(--muted);font-size:12px}
+.pcsheet .acts{display:flex;gap:8px}
+.pcsheet .go{height:34px;padding:0 18px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:12px}
+.pcsheet .go:disabled{opacity:.4;cursor:default}
+.pcsheet .ghost{height:34px;padding:0 16px;border-radius:999px;border:1px solid var(--line);color:var(--soft);font-size:12px} .pcsheet .ghost:hover{border-color:var(--accent);color:var(--text)}
+.pcwaiting{display:flex;gap:8px;align-items:center}
+.pcwaiting .spin{flex:none;width:12px;height:12px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:pcspin 1s linear infinite}
 @keyframes pcspin{to{transform:rotate(360deg)}}
-.pccopy .primary{padding:9px 18px} .pcpeers button:disabled{opacity:.5;cursor:not-allowed}
+.pcdone{display:flex;gap:16px;align-items:flex-start} .pcdone .big{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--ok);color:var(--bg);font-weight:700;font-size:18px}
 .linkbtn{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit}
 .pccmd{display:flex;gap:8px;align-items:stretch;margin:8px 0}
 .pccmd code{flex:1;min-width:0;padding:9px 10px;border-radius:9px;background:var(--bg);border:1px solid var(--line);font-size:11px;word-break:break-all}
@@ -1296,9 +1324,8 @@ body.on-windows .linux-only{display:none !important}
     <div class="spane hidden" data-pane="pcs" role="tabpanel">
       <div id="movedSet"></div>
       <h4>Your PCs</h4>
-      <p class="note">Mythstead runs on this PC, the server. Add your other PCs (your main PC, say) to see them on the home screen too: CPU, temperature, memory, storage, drives and whether they're on. Windows or Linux. It takes about two minutes, and nothing else changes on them.</p>
-      <div id="pcsSet"><p class="note">Checking…</p></div>
-      <div class="bkbar"><button type="button" class="primary" id="pcAddBtn">+ Add a PC</button></div>
+      <p class="note">See your other PCs on the home screen too: CPU, memory, storage, drives and whether they're on. Windows or Linux; nothing else changes on them.</p>
+      <div id="pcsSet" class="pcgrid"><p class="note">Checking…</p></div>
       <div id="pcAddBox"></div>
       <h4 id="readyH">This server, ready to run all day?</h4>
       <div id="readySet"><p class="note">Checking…</p></div>
@@ -1950,7 +1977,7 @@ function pcCard(pc){
       + (g ? tile('Graphics', `${g.util}%`, `${g.temp}°C${g.power != null ? ' · ' + Math.round(g.power) + ' W' : ''}`, g.util, g.temp >= 85) : '')
       + (disk ? tile('Storage', fmtBytes(disk.free), `free of ${fmtBytes(disk.total)}`, disk.used / disk.total * 100, disk.used / disk.total > .93) : '')
     : tile('CPU', '—', 'off', 0) + tile('Memory', '—', 'off', 0);
-  const right = pc.online ? (st.uptime ? upFor(st.uptime) : 'on') : pc.neverSeen ? 'not set up yet' : `off since ${sinceWhen(pc.lastSeen)}`;
+  const right = pc.online ? (st.uptime ? upFor(st.uptime) : 'on') : pc.neverSeen ? 'not connected yet' : `off since ${sinceWhen(pc.lastSeen)}`;
   const note = pc.online ? '' : pc.neverSeen
     ? `<p class="offnote">Waiting for it to answer. Run the line from <b>Settings › PCs</b> on ${esc(pc.name)}, with Tailscale on.</p>`
     : `<p class="offnote">Its numbers show again when it's switched on.</p>`;
@@ -2024,90 +2051,141 @@ $('#wsGuide').addEventListener('toggle', async (e) => {
   });
 });
 
+const PC_ICONS = {
+  server: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="3" width="16" height="7" rx="2"/><rect x="4" y="14" width="16" height="7" rx="2"/><path d="M8 6.5h.01M8 17.5h.01"/></svg>',
+  desktop: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+  laptop: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 19h18"/></svg>',
+};
+const OSNAME = { windows: 'Windows', linux: 'Linux', macos: 'Mac', darwin: 'Mac' };
+const osName = (os) => OSNAME[(os || '').toLowerCase()] || '';
+
+// ---------------------------------------------------------------- the PCs, as cards
 async function paintPcsSettings(){
   loadServer(true);
   const box = $('#pcsSet');
   let j; try { j = await (await fetch('/api/pcs')).json(); } catch { box.innerHTML = '<p class="note">Couldn\'t reach the PC just now.</p>'; return; }
-  const row = (id, name, sub, extra) => `<div class="srow" data-pc="${esc(id)}"><span class="t"><b>${esc(name)}</b><small>${sub}</small></span>${extra}</div>`;
-  box.innerHTML = row('', j.server, 'The server: Mythstead and your apps run here', '<button type="button" class="mini" data-rename="">Rename</button>')
-    + (j.pcs || []).map(p => row(p.id, p.name, `${esc(p.host)} · ${p.online ? 'on' : p.neverSeen ? 'not set up yet' : 'off'} · shown ${p.first ? 'above' : 'below'} the server`,
-        (p.neverSeen ? `<button type="button" class="mini" data-pcsetup="${esc(p.host)}" data-pcname="${esc(p.name)}">Set up</button>` : '')
-        + `<button type="button" class="mini" data-order="${esc(p.id)}" data-first="${p.first ? '0' : '1'}">${p.first ? 'Show below' : 'Show above'}</button>`
-        + `<button type="button" class="mini" data-rename="${esc(p.id)}">Rename</button><button type="button" class="mini" data-pcrm="${esc(p.id)}">Remove</button>`)).join('');
   const save = async (body) => { try { const r = await (await pcPost('/api/pcs/update', body)).json(); if (!r.ok) throw 0; } catch { toast('Sign in with the music admin account to change this.'); return; } paintPcsSettings(); loadPcs(); };
-  box.querySelectorAll('[data-rename]').forEach(b => b.onclick = () => {
-    const id = b.dataset.rename, cur = b.closest('.srow').querySelector('b').textContent;
-    const n = prompt('Name it', cur); if (n == null || !n.trim()) return;
-    save(id ? { id, name: n.trim() } : { serverName: n.trim() });
+  const card = (id, name, icon, dot, sub, menu) => `<div class="pccard" data-pc="${esc(id)}"><div class="ic">${icon}</div>
+    <div class="t"><b>${esc(name)}</b><small><span class="pdot ${dot}"></span>${sub}</small></div>
+    <button type="button" class="more" aria-label="More for ${esc(name)}" data-menu='${esc(JSON.stringify(menu))}'>⋯</button></div>`;
+  let html = card('', j.server, PC_ICONS.server, 'on', 'Server · runs Mythstead', [['rename', 'Rename']]);
+  for (const p of j.pcs || []) {
+    const os = osName(p.os || (p.stats && p.stats.os));
+    const state = p.online ? 'on' : p.neverSeen ? 'not connected yet' : `off${p.lastSeen ? ' since ' + sinceWhen(p.lastSeen) : ''}`;
+    const sub = [os, state, p.first ? 'shown first' : ''].filter(Boolean).join(' · ');
+    const menu = [['rename', 'Rename'], ['order', p.first ? 'Show after the server' : 'Show before the server'],
+                  ['connect', p.neverSeen ? 'Connect it' : 'Connect again'], ['remove', 'Remove']];
+    html += card(p.id, p.name, PC_ICONS.desktop, p.online ? 'on' : 'off', esc(sub), menu).replace('data-pc=', `data-host="${esc(p.host)}" data-first="${p.first ? 1 : 0}" data-pc=`);
+  }
+  html += '<button type="button" class="pccard add" id="pcAddCard">+ Add a PC</button>';
+  box.innerHTML = html;
+  $('#pcAddCard').onclick = () => pcFlow.start();
+  box.querySelectorAll('.more').forEach(b => b.onclick = (e) => {
+    e.stopPropagation();
+    const c = b.closest('.pccard'), id = c.dataset.pc, name = c.querySelector('b').textContent;
+    pcMenu(b, JSON.parse(b.dataset.menu), (act) => {
+      if (act === 'rename') { const n = prompt('Name it', name); if (n != null && n.trim()) save(id ? { id, name: n.trim() } : { serverName: n.trim() }); }
+      if (act === 'order') save({ id, first: c.dataset.first !== '1' });
+      if (act === 'connect') pcFlow.start(c.dataset.host, name);
+      if (act === 'remove' && confirm(`Remove ${name} from Olympus? (To take the helper off that PC too: Installed apps › Mythstead PC report on Windows, or the remove line it showed on Linux.)`)) save({ remove: id });
+    });
   });
-  box.querySelectorAll('[data-order]').forEach(b => b.onclick = () => save({ id: b.dataset.order, first: b.dataset.first === '1' }));
-  box.querySelectorAll('[data-pcrm]').forEach(b => b.onclick = () => save({ remove: b.dataset.pcrm }));
-  box.querySelectorAll('[data-pcsetup]').forEach(b => b.onclick = () => { pcSetup(b.dataset.pcsetup, b.dataset.pcname); $('#pcAddBox').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 }
-// ---- Add a PC: 1 Tailscale on it · 2 pick it · 3 one line on it · then this page says when it's connected
-const OSNAME = { windows: 'Windows', linux: 'Linux', macos: 'Mac', darwin: 'Mac' };
-let pcWait = null;
-function pcStep(n, title, body, state = ''){
-  return `<div class="pcstep ${state}"><span class="num">${state === 'done' ? '✓' : n}</span><div><b>${title}</b>${body ? `<div class="sub">${body}</div>` : ''}</div></div>`;
+function pcMenu(anchor, items, act){
+  document.querySelectorAll('.pcmenu').forEach(m => m.remove());
+  const m = document.createElement('div'); m.className = 'pcmenu'; m.setAttribute('role', 'menu');
+  m.innerHTML = items.map(([k, t]) => `<button type="button" role="menuitem" data-a="${k}" class="${k === 'remove' ? 'danger' : ''}">${esc(t)}</button>`).join('');
+  anchor.closest('.pccard').appendChild(m);
+  m.querySelectorAll('button').forEach(b => b.onclick = (e) => { e.stopPropagation(); m.remove(); act(b.dataset.a); });
+  setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true }));
 }
-async function pcPick(){
-  const box = $('#pcAddBox');
-  clearInterval(pcWait);
-  box.innerHTML = `<div class="pcflow">${pcStep(1, 'Put Tailscale on that PC', 'Install it from <a href="https://tailscale.com/download" target="_blank" rel="noopener">tailscale.com/download</a> and sign in with <b>the same account</b> as this server. Already done? Go to step 2.')}
-    ${pcStep(2, 'Pick it', '<span class="note">Looking for your devices on Tailscale…</span>')}</div>`;
-  let j; try { j = await (await pcPost('/api/pcs/peers', {})).json(); } catch { j = null; }
-  const step2 = box.querySelectorAll('.pcstep')[1].querySelector('.sub');
-  if (!j || !j.ok) { step2.innerHTML = 'Sign in with the music admin account first, then click Add a PC again.'; return; }
-  const peers = (j.peers || []);
-  const list = peers.map(p => {
-    const os = OSNAME[(p.os || '').toLowerCase()] || p.os || 'Unknown';
-    const mac = os === 'Mac';
-    return `<button type="button" data-host="${esc(p.host)}" ${mac ? 'disabled' : ''}><span><b>${esc(p.host)}</b></span>
-      <small>${esc(os)}${mac ? ' · not supported yet' : ''} · ${p.online ? 'on' : 'off'}</small></button>`;
-  }).join('');
-  step2.innerHTML = (peers.length ? `<div class="pcpeers">${list}</div>` : '<span class="note">None yet.</span>')
-    + `<div class="note">Not in the list? Check Tailscale is on there and signed in to the same account, then <button type="button" class="linkbtn" id="pcRefresh">look again</button>.</div>`;
-  $('#pcRefresh').onclick = pcPick;
-  step2.querySelectorAll('[data-host]').forEach(b => b.onclick = () => pcSetup(b.dataset.host));
-}
-async function pcSetup(host, name){
-  const box = $('#pcAddBox');
-  clearInterval(pcWait);
-  let r; try { r = await (await pcPost('/api/pcs/add', { host, name: name || '' })).json(); } catch { r = { ok: false, error: "Couldn't reach Olympus just now." }; }
-  if (!r.ok) { box.innerHTML = `<p class="note">${esc(r.error || "Couldn't add it.")}</p>`; return; }
-  paintPcsSettings();
-  const n = esc(r.name);
-  const steps = r.windows
-    ? [`On <b>${n}</b>, right-click the <b>Start</b> button and choose <b>Terminal (Admin)</b>. Click <b>Yes</b> when Windows asks.`,
-       `Click <b>Copy</b> below, then right-click inside that window to paste, and press <b>Enter</b>.`]
-    : [`On <b>${n}</b>, open a terminal: press <b>Ctrl+Alt+T</b>.`,
-       `Click <b>Copy</b> below, then paste with <b>Ctrl+Shift+V</b> and press <b>Enter</b>. Type that PC's password when it asks (nothing shows as you type).`];
-  box.innerHTML = `<div class="pcflow">
-    ${pcStep(1, 'Tailscale is on it', '', 'done')}
-    ${pcStep(2, `Picked: ${n}`, `${r.windows ? 'Windows' : 'Linux'}`, 'done')}
-    ${pcStep(3, `Run one line on ${n}`, `<ol class="pcol">${steps.map(t => `<li>${t}</li>`).join('')}</ol>
-      <div class="pccopy"><button type="button" class="primary" id="pcCopy">Copy the line</button>
-      <details><summary>Show the line</summary><code>${esc(r.command)}</code></details></div>`)}
-    <div class="pcwait" id="pcWait"><span class="spin"></span>Waiting for ${n}… This page shows it as soon as it's connected.</div></div>`;
-  $('#pcCopy').onclick = (e) => copyText(r.command, e.target);
-  const started = Date.now();
-  pcWait = setInterval(async () => {
-    let j; try { j = await (await fetch('/api/pcs')).json(); } catch { return; }
-    const pc = (j.pcs || []).find(p => p.id === r.id);
-    const w = $('#pcWait'); if (!w) { clearInterval(pcWait); return; }
-    if (pc && pc.online) {
-      clearInterval(pcWait);
-      w.className = 'pcwait ok';
-      w.innerHTML = `✓ <b>${n} is connected.</b> It's on the home screen now${r.windows ? '. To take it off that PC later: Settings › Apps › Installed apps › Mythstead PC report' : ''}.`;
-      paintPcsSettings(); loadPcs();
-    } else if (Date.now() - started > 15 * 60e3) {
-      clearInterval(pcWait);
-      w.className = 'pcwait';
-      w.innerHTML = `Still not hearing from ${n}. Did the line finish with <b>✓ Done</b>? If it showed a red ✗, it says what to do. You can come back to this any time: <b>Set up</b> next to ${n} above.`;
-    }
-  }, 3000);
-}
-$('#pcAddBtn').addEventListener('click', pcPick);
+
+// ---------------------------------------------------------------- Add a PC: one step at a time (Choose › Connect › Done)
+const pcFlow = {
+  pick: null, peers: [], r: null, timer: null,
+  start(host, name){
+    clearInterval(this.timer); this.r = null;
+    this.pick = host ? { host, name } : null;
+    if (host) return this.connect();
+    this.choose();
+  },
+  close(){ clearInterval(this.timer); $('#pcAddBox').innerHTML = ''; },
+  frame(step, body, foot){
+    const tabs = ['Choose the PC', 'Connect it', 'Done'].map((t, i) =>
+      `<span class="${i + 1 === step ? 'on' : i + 1 < step ? 'done' : ''}">${i + 1 < step ? '✓ ' : `${i + 1} · `}${t}</span>`).join('');
+    $('#pcAddBox').innerHTML = `<div class="pcsheet"><div class="prog">${tabs}</div><div class="body">${body}</div><div class="foot">${foot}</div></div>`;
+    $('#pcAddBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  },
+  async choose(){
+    this.frame(1, '<h3>Which PC?</h3><p class="sub">Looking for your devices on Tailscale…</p>', '<span></span><span></span>');
+    let j; try { j = await (await pcPost('/api/pcs/peers', {})).json(); } catch { j = null; }
+    if (!j || !j.ok) { this.frame(1, '<h3>Which PC?</h3><p class="sub">Sign in with the music admin account first, then try again.</p>', '<span></span><button type="button" class="ghost" data-f="cancel">Close</button>'); this.wire(); return; }
+    this.peers = j.peers || [];
+    const tiles = this.peers.map(p => {
+      const os = osName(p.os) || p.os || 'Unknown', mac = os === 'Mac';
+      const sel = this.pick && this.pick.host === p.host;
+      return `<button type="button" class="pctile${sel ? ' sel' : ''}" data-host="${esc(p.host)}" ${mac ? 'disabled' : ''} aria-pressed="${sel}">
+        ${/book|laptop/i.test(p.host) ? PC_ICONS.laptop : PC_ICONS.desktop}<b>${esc(p.host)}</b><small>${esc(os)} · ${mac ? 'not yet' : p.online ? 'on' : 'off'}</small></button>`;
+    }).join('');
+    this.frame(1, `<h3>Which PC?</h3>
+      <p class="sub">Your devices on Tailscale. Not here? <a href="https://tailscale.com/download" target="_blank" rel="noopener">Install Tailscale</a> on it and sign in with the same account, then <button type="button" class="linkbtn" data-f="refresh">look again</button>.</p>
+      ${tiles ? `<div class="pctiles">${tiles}</div>` : '<p class="sub">No other devices yet.</p>'}`,
+      `<span>Takes about two minutes</span><span class="acts"><button type="button" class="ghost" data-f="cancel">Cancel</button>
+       <button type="button" class="go" data-f="next" ${this.pick ? '' : 'disabled'}>Next</button></span>`);
+    $('#pcAddBox').querySelectorAll('.pctile').forEach(b => b.onclick = () => {
+      this.pick = { host: b.dataset.host };
+      $('#pcAddBox').querySelectorAll('.pctile').forEach(x => { x.classList.toggle('sel', x === b); x.setAttribute('aria-pressed', x === b); });
+      $('#pcAddBox').querySelector('[data-f="next"]').disabled = false;
+    });
+    this.wire();
+  },
+  async connect(){
+    this.frame(2, '<h3>Getting it ready…</h3>', '<span></span><span></span>');
+    let r; try { r = await (await pcPost('/api/pcs/add', { host: this.pick.host, name: this.pick.name || '' })).json(); } catch { r = { ok: false, error: "Couldn't reach Olympus just now." }; }
+    if (!r.ok) { this.frame(2, `<h3>That didn't work</h3><p class="sub">${esc(r.error || "Couldn't add it.")}</p>`, '<span></span><button type="button" class="ghost" data-f="back">Back</button>'); this.wire(); return; }
+    this.r = r; paintPcsSettings();
+    const n = esc(r.name);
+    const steps = r.windows
+      ? ['Right-click the <b>Start</b> button and choose <b>Terminal (Admin)</b>. Click <b>Yes</b>.',
+         'Copy the line below, right-click in that window to paste, and press <kbd>Enter</kbd>.']
+      : ['Open a terminal: press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>T</kbd>.',
+         'Copy the line below, paste it with <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>V</kbd>, and press <kbd>Enter</kbd>. Type that PC\'s password when it asks (nothing shows as you type).'];
+    this.frame(2, `<h3>On ${n}, do this</h3><p class="sub">${r.windows ? 'Windows' : 'Linux'} · about a minute</p>
+      <ol class="pcsteps">${steps.map((t, i) => `<li><span class="n">${i + 1}</span><span>${t}</span></li>`).join('')}</ol>
+      <div class="pcline"><code>${esc(r.command)}</code><button type="button" class="go" data-f="copy">Copy</button></div>`,
+      `<span class="pcwaiting"><span class="spin"></span>Waiting for ${n}…</span><button type="button" class="ghost" data-f="back">Back</button>`);
+    this.wire();
+    const started = Date.now();
+    this.timer = setInterval(async () => {
+      let j; try { j = await (await fetch('/api/pcs')).json(); } catch { return; }
+      const pc = (j.pcs || []).find(p => p.id === r.id);
+      if (pc && pc.online) { clearInterval(this.timer); this.done(); }
+      else if (Date.now() - started > 15 * 60e3) {
+        clearInterval(this.timer);
+        const w = $('#pcAddBox .pcwaiting');
+        if (w) w.innerHTML = `Not hearing from ${n} yet. Did the line end with ✓ Done? If it showed a red ✗, it says what to do.`;
+      }
+    }, 3000);
+  },
+  done(){
+    const r = this.r, n = esc(r.name);
+    this.frame(3, `<div class="pcdone"><span class="big">✓</span><div><h3>${n} is connected</h3>
+      <p class="sub">It's on the home screen now, with its Performance page. Rename it or change the order with ⋯ on its card.${r.windows ? '<br>To take it off that PC later: Settings › Apps › Installed apps › Mythstead PC report.' : ''}</p></div></div>`,
+      '<span></span><button type="button" class="go" data-f="cancel">Done</button>');
+    this.wire(); paintPcsSettings(); loadPcs();
+  },
+  wire(){
+    const box = $('#pcAddBox');
+    box.querySelectorAll('[data-f]').forEach(b => b.onclick = (e) => {
+      const f = b.dataset.f;
+      if (f === 'cancel') this.close();
+      if (f === 'refresh') this.choose();
+      if (f === 'next') this.connect();
+      if (f === 'back') { clearInterval(this.timer); this.choose(); }
+      if (f === 'copy') copyText(this.r.command, e.target);
+    });
+  },
+};
 
 async function loadBackup(){
   let b;
