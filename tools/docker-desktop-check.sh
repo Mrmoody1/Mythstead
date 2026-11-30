@@ -9,6 +9,6 @@ for p in "$(command -v docker 2>/dev/null)" /usr/bin/docker /usr/local/bin/docke
   case "$t" in *docker-desktop*) echo "$p -> $t"; exit 0 ;; esac
 done
 for d in docker "sudo -n docker"; do
-  n=$($d version --format '{{.Server.Platform.Name}}' 2>/dev/null) && case "$n" in *[Dd]ocker\ [Dd]esktop*) echo "server: $n"; exit 0 ;; esac
+  n=$(timeout 15 $d version --format '{{.Server.Platform.Name}}' 2>/dev/null) && case "$n" in *[Dd]ocker\ [Dd]esktop*) echo "server: $n"; exit 0 ;; esac
 done
 exit 1

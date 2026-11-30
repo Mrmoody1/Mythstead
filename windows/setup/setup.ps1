@@ -95,7 +95,22 @@ $btn.FlatStyle = 'Flat'; $btn.BackColor = $Accent; $btn.ForeColor = $Bg
 $script:BtnMode = 'close'; $script:SetupUrl = ''
 $btn.Add_Click({ if ($script:BtnMode -eq 'reopen') { Start-Process $script:SetupUrl } else { $form.Close() } })
 $form.Controls.AddRange(@($title, $status, $bar, $hint, $btn))
+# closing the window while setup is still working asks first (closing it part-way through an update leaves it half done)
+$script:Finished = $false
+$form.Add_FormClosing({
+    param($sender, $e)
+    if ($script:Finished -or $btn.Visible) { return }
+    $go = [System.Windows.Forms.MessageBox]::Show($form, "Mythstead Setup is still working.`n`nStop it now? It's best to let it finish.", 'Mythstead Setup', 'YesNo', 'Warning') -eq 'Yes'
+    if ($go) { Log 'Closed by the person while still working' } else { $e.Cancel = $true }
+})
 $form.Show(); [System.Windows.Forms.Application]::DoEvents()
+# anything unexpected: log it and say so in the window, rather than the window vanishing with no word
+trap {
+    $err = "$($_.Exception.Message) ($($_.InvocationInfo.ScriptLineNumber))"
+    Log "CRASHED: $err"
+    try { Stop-Setup 'Setup stopped unexpectedly.' "Run Mythstead Setup again. If it stops here again, send the details file to support. ($err)" } catch {}
+    exit 1
+}
 
 function Say([string]$text, [string]$small = '') { $status.Text = $text; $hint.Text = $small; Log $text; [System.Windows.Forms.Application]::DoEvents() }
 function Pump([int]$ms = 200) { $end = (Get-Date).AddMilliseconds($ms); while ((Get-Date) -lt $end) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 } }
@@ -119,6 +134,7 @@ function Read-Output([string]$f) {
 function Run([string]$exe, [string]$argline, [int]$timeoutMin = 60) {
     $out = Join-Path $env:TEMP ("ms-" + [guid]::NewGuid().ToString('N') + '.txt')
     Set-Content -Path "$out.in" -Value '' -NoNewline                 # empty input, so nothing can sit waiting for a key press
+    Log "  starting: $exe $argline"
     $p = Start-Process -FilePath $exe -ArgumentList $argline -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err" -RedirectStandardInput "$out.in"
     $null = $p.Handle                                        # so the exit code can be read afterwards
     $limit = (Get-Date).AddMinutes($timeoutMin)
@@ -153,7 +169,7 @@ if ($build -lt 19045) { Stop-Setup 'Mythstead needs Windows 11, or Windows 10 ve
 if ($build -lt 22000 -and -not $Resume) {
     # Windows 10 22H2 has everything Mythstead uses, but Microsoft no longer fixes its security holes
     if (-not (Ask ("This PC has Windows 10. Mythstead works on it, but Windows 10 no longer gets security updates from Microsoft, " +
-            "and Mythstead is tested mainly on Windows 11.`n`nCarry on with Windows 10?"))) { $form.Close(); exit 0 }
+            "and Mythstead is tested mainly on Windows 11.`n`nCarry on with Windows 10?"))) { $script:Finished = $true; $form.Close(); exit 0 }
 }
 if (-not [Environment]::Is64BitOperatingSystem) { Stop-Setup 'Mythstead needs 64-bit Windows.' }
 $cs = Get-CimInstance Win32_ComputerSystem
@@ -404,7 +420,7 @@ if ($updated) {
     Say 'Mythstead is up to date.' 'Opening Olympus. Press Ctrl+Shift+R there if it still looks the same.'
     Start-Process 'http://localhost:8097/'
     Pump 5000
-    $form.Close()
+    $script:Finished = $true; $form.Close()
     return
 }
 Say 'The setup page is open in your browser.' "Finish there. If you closed it by mistake, click Open it again.`nThis window closes by itself when setup is done."
@@ -413,4 +429,4 @@ $script:BtnMode = 'reopen'; $script:SetupUrl = $url
 $bar.Style = 'Marquee'
 while (-not $server.HasExited -and $form.Visible) { Pump 500 }
 Log 'Setup page finished'
-$form.Close()
+$script:Finished = $true; $form.Close()
