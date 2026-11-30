@@ -129,14 +129,8 @@ if is_server && [ "$(systemctl is-enabled suspend.target 2>/dev/null)" != masked
 fi
 ok "Done"
 
-# Docker Desktop for Windows can share itself into WSL systems; Mythstead needs its own Docker, inside its own system
-if [ "$IS_WSL" = 1 ] && DD=$(bash "$SRC/tools/docker-desktop-check.sh"); then
-  echo "Docker Desktop found: $DD" >>"$LOG"
-  die "Docker Desktop has taken over Mythstead's Docker (its WSL integration is on for Mythstead), and Mythstead needs its own.
-    In Docker Desktop: Settings › Resources › WSL integration, switch off Mythstead (and ‘Enable integration with my default WSL distro’ if it's on), click Apply, then run Mythstead Setup again.
-    (If Docker Desktop says the integration with 'Mythstead' unexpectedly stopped, choose Skip WSL distro integration.)"
-fi
-if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
+# (dockerd, not just docker: Docker Desktop can put its own docker command here, without the Docker that runs the apps)
+if ! command -v dockerd >/dev/null || ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
   say "Installing Docker (runs the password and money apps)"
   sudo apt-get install -y -qq docker.io docker-compose-v2 >>"$LOG" 2>&1 \
     || sudo apt-get install -y -qq docker.io docker-compose-plugin >>"$LOG" 2>&1 \
@@ -149,6 +143,17 @@ fi
 ME=$(id -un)
 getent group docker | grep -qE "[:,]$ME(,|$)" || sudo usermod -aG docker "$ME"
 dockersh(){ bash -c "$1"; }                                       # (was "sg docker", which could wait on a hidden password)
+# Windows: Mythstead's Docker gets its own private connection, so Docker Desktop (if it's ever installed) can't take it over
+if [ "$IS_WSL" = 1 ]; then
+  sudo bash "$SRC/tools/docker-own-socket.sh" "$ME" >>"$LOG" 2>&1 || die "Couldn't give Docker its own connection. See $LOG"
+fi
+# if the docker command still reaches Docker Desktop, say so rather than set the apps up in the wrong Docker
+if [ "$IS_WSL" = 1 ] && DD=$(bash "$SRC/tools/docker-desktop-check.sh"); then
+  echo "Docker Desktop found: $DD" >>"$LOG"
+  die "Docker Desktop has taken over Mythstead's Docker (its WSL integration is on for Mythstead), and Mythstead needs its own.
+    In Docker Desktop: Settings › Resources › WSL integration, switch off Mythstead (and ‘Enable integration with my default WSL distro’ if it's on), click Apply, then run Mythstead Setup again.
+    (If Docker Desktop says the integration with 'Mythstead' unexpectedly stopped, choose Skip WSL distro integration.)"
+fi
 ok "Docker $(docker --version 2>/dev/null | grep -oP '[0-9.]+' | head -1)"
 
 if ! command -v tailscale >/dev/null; then

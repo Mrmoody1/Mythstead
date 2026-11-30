@@ -154,3 +154,9 @@ bash install.sh            # from the unzipped download: a fresh install picks y
 ## Still stuck?
 
 Run `mythstead status` and `mythstead logs <the app>`, and send both to support. The address is in the README and in **Olympus › Settings › Account › Help and support**. Never send passwords, keys or your emergency kit: support will never ask for them.
+
+## Windows: Docker Desktop
+
+Mythstead runs its own Docker inside its own system, with a private connection, so Docker Desktop can be installed alongside it, with or without its WSL integration for Mythstead.
+Inside Mythstead's system, `docker ps` shows Mythstead's apps (its docker command uses the `mythstead` context). To use Docker Desktop's from there instead: `docker --context default ps`.
+If Olympus or `mythstead selftest` ever says Docker Desktop has taken over Mythstead's Docker, run Mythstead Setup again: it puts Mythstead's own connection back.

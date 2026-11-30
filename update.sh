@@ -30,7 +30,12 @@ else echo "  From version $OLD to $MYTHSTEAD_VERSION."; fi
 echo "  Your settings, accounts, music, films and passwords stay as they are."
 mkdir -p "$SDIR"; echo "=== update $OLD -> $MYTHSTEAD_VERSION $(date)" >> "$LOG"
 
-# Docker Desktop sharing itself into Mythstead's system (Windows) would leave the password and money apps unreachable
+# Windows: Mythstead's Docker gets its own private connection (installs from before it get it here), so Docker Desktop
+# can't take it over; then, if the docker command still reaches Docker Desktop, stop before changing anything
+if grep -qi microsoft /proc/version 2>/dev/null && command -v dockerd >/dev/null; then
+  sudo -n true 2>/dev/null || sudo -v || die "No password, so nothing was changed."
+  sudo bash "$SRC/tools/docker-own-socket.sh" "$(id -un)" >> "$LOG" 2>&1 || die "Couldn't give Docker its own connection, so nothing was changed."
+fi
 if DD=$(bash "$SRC/tools/docker-desktop-check.sh"); then
   echo "Docker Desktop found: $DD" >> "$LOG"
   die "Docker Desktop has taken over Mythstead's Docker (its WSL integration is on for Mythstead), and Mythstead needs its own. Nothing was changed.
