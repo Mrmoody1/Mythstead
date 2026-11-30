@@ -121,6 +121,8 @@ def check_system(S):
         bad = [b for b in bad if b not in ("systemd-resolved.service", "systemd-networkd-wait-online.service", "systemd-binfmt.service")]
     if not bad and st in ("running", "degraded", ""):
         ok("System services are running")
+    elif not bad and st == "starting" and BOOT_S < 900:
+        info(f"Still starting up (this system started {BOOT_S // 60} min ago): for a full check, run the self-test again in about 5 minutes")
     elif not bad:
         warn(f"The system says it's {st}", "Restart the PC if this doesn't clear in a few minutes")
     else:
@@ -281,7 +283,9 @@ def check_accounts(S, password):
                 fail("Your Drive isn't finished setting up" + (" (in maintenance mode)" if st.get("maintenance") else ""),
                      "Run the setup again and tick Hermes, or:  bash ~/mythstead/apps/hermes/setup.sh")
         except ValueError:
-            if rc != 99:
+            if rc != 99 and BOOT_S < 900:
+                warn("Couldn't ask your Drive how it is yet (still starting?)", "Run the self-test again in a few minutes")
+            elif rc != 99:
                 fail("Couldn't ask your Drive how it is", "See:  sudo docker logs --tail 40 hermes")
         if password:
             code, _ = http("http://127.0.0.1:8081/ocs/v1.php/cloud/user?format=json",
@@ -416,7 +420,9 @@ def check_phone(S):
             bad.append(f"{port} (certificate: {getattr(e, 'reason', e)})")
         except OSError as e:
             bad.append(f"{port} ({e.__class__.__name__})")
-    if bad:
+    if bad and BOOT_S < 900:
+        warn(f"{len(bad)} of {len(served)} phone addresses don't open yet: {', '.join(bad)}", "Their apps are probably still starting. Run the self-test again in a few minutes")
+    elif bad:
         fail(f"{len(bad)} of {len(served)} phone addresses don't open: {', '.join(bad)}", "Run:  mythstead fix   (Tailscale can take a few minutes after setup)")
     else:
         ok(f"All {len(served)} phone addresses open with a valid certificate")
