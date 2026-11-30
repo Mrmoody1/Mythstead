@@ -34,7 +34,7 @@ mkdir -p "$SDIR"; echo "=== update $OLD -> $MYTHSTEAD_VERSION $(date)" >> "$LOG"
 if DD=$(bash "$SRC/tools/docker-desktop-check.sh"); then
   echo "Docker Desktop found: $DD" >> "$LOG"
   die "Docker Desktop has taken over Mythstead's Docker (its WSL integration is on for Mythstead), and Mythstead needs its own. Nothing was changed.
-    In Docker Desktop: Settings › Resources › WSL integration, switch off Mythstead, click Apply, then run Mythstead Setup again.
+    In Docker Desktop: Settings › Resources › WSL integration, switch off Mythstead (and ‘Enable integration with my default WSL distro’ if it's on), click Apply, then run Mythstead Setup again.
     (If Docker Desktop says the integration with 'Mythstead' unexpectedly stopped, choose Skip WSL distro integration.)"
 fi
 

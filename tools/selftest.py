@@ -134,7 +134,7 @@ def check_system(S):
         if rc == 0:
             fail("Docker Desktop has taken over Mythstead's Docker: the apps still run, but backups, app updates and checks "
                  "of passwords, money, photos and your Drive stop working",
-                 "In Docker Desktop: Settings › Resources › WSL integration, switch off Mythstead, click Apply, then in PowerShell: wsl --shutdown. "
+                 "In Docker Desktop: Settings › Resources › WSL integration, switch off Mythstead (and ‘Enable integration with my default WSL distro’ if it's on), click Apply, then in PowerShell: wsl --shutdown. "
                  "(If Docker Desktop says the integration with 'Mythstead' unexpectedly stopped, choose Skip WSL distro integration.)")
     rc, out = run(["timedatectl", "show", "-p", "NTPSynchronized", "--value"], 5)
     if out.strip() == "yes":

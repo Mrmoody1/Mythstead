@@ -417,6 +417,28 @@ def ts_key_expiry():
     return _tskey["v"]
 
 
+_dd = {"t": 0, "v": False}
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))      # ~/mythstead
+try:
+    IS_WSL_PC = "microsoft" in open("/proc/version").read().lower()
+except OSError:
+    IS_WSL_PC = False
+
+
+def docker_desktop_shared():
+    """Windows only: is Docker Desktop's WSL integration on for Mythstead's system? (checked at most every 10 minutes)"""
+    if not IS_WSL_PC:
+        return False
+    if time.time() - _dd["t"] > 600:
+        try:
+            r = subprocess.run(["bash", os.path.join(ROOT_DIR, "tools/docker-desktop-check.sh")], capture_output=True, timeout=40)
+            _dd["v"] = r.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            _dd["v"] = False
+        _dd["t"] = time.time()
+    return _dd["v"]
+
+
 def health_problems():
     """What's wrong with the PC right now: [(key, title, message)]."""
     out = []
@@ -440,6 +462,11 @@ def health_problems():
         out.append(("ts-key", "Tailscale will sign this PC out soon",
                     f"In {days} day{'s' if days != 1 else ''}, every address would stop working. Turn it off for good: login.tailscale.com/admin/machines, "
                     f"the … next to {socket.gethostname()}, Disable key expiry."))
+    if docker_desktop_shared():
+        out.append(("docker-desktop", "Docker Desktop has taken over Mythstead's Docker",
+                    "The apps still run, but backups, app updates and checks of passwords, money, photos and your Drive don't work. "
+                    "In Docker Desktop: Settings › Resources › WSL integration, switch off Mythstead (and ‘Enable integration with my default WSL distro’ "
+                    "if it's on), click Apply, then in PowerShell run: wsl --shutdown"))
     m = meminfo()
     if m and m["total"] and m["used"] / m["total"] >= HEALTH_LIMITS["mem"]:
         out.append(("mem", "Memory nearly full", f"{m['used'] / m['total']:.0%} of the memory is in use. Something may be using too much: Olympus › The PC shows what."))
