@@ -15,25 +15,25 @@ command -v dockerd >/dev/null || exit 0
 [ "$(id -u)" = 0 ] || { echo "run with sudo"; exit 1; }
 
 SOCK=/run/mythstead-docker/docker.sock
-DIR=/etc/systemd/system/docker.service.d
+# Mythstead's Docker listens only on its private socket (systemd's docker.socket hands it over), and leaves the usual
+# /run/docker.sock free: Docker Desktop's helper needs that one, and fails ("integration unexpectedly stopped") if taken.
+DIR=/etc/systemd/system/docker.socket.d
 DROP=$DIR/mythstead-socket.conf
-UNIT=$(systemctl show -p FragmentPath --value docker.service 2>/dev/null)
-ORIG=$(sed -n 's/^ExecStart=//p' "${UNIT:-/lib/systemd/system/docker.service}" 2>/dev/null | head -1)
-[ -n "$ORIG" ] || ORIG="/usr/bin/dockerd -H fd:// --containerd=/run/containerd/containerd.sock"
-WANT="# Made by Mythstead: its Docker also listens on a private socket, so Docker Desktop can't take it over
-[Service]
-RuntimeDirectory=mythstead-docker
-RuntimeDirectoryPreserve=yes
-ExecStart=
-ExecStart=$ORIG -H unix://$SOCK"
-
-if [ "$(cat "$DROP" 2>/dev/null)" != "$WANT" ]; then
+WANT="# Made by Mythstead: its Docker uses a private socket, leaving /run/docker.sock to Docker Desktop if it's installed
+[Socket]
+ListenStream=
+ListenStream=$SOCK"
+OLD=/etc/systemd/system/docker.service.d/mythstead-socket.conf          # the first way of doing it (30 Nov builds)
+if [ "$(cat "$DROP" 2>/dev/null)" != "$WANT" ] || [ -e "$OLD" ]; then
+  rm -f "$OLD"; rmdir /etc/systemd/system/docker.service.d 2>/dev/null
   mkdir -p "$DIR" && printf '%s\n' "$WANT" > "$DROP"
   systemctl daemon-reload
-  systemctl restart docker
-  echo "Mythstead's Docker now has its own connection ($SOCK)"
+  systemctl stop docker.service docker.socket
+  systemctl start docker.socket docker.service
+  echo "Mythstead's Docker now uses only its own connection ($SOCK)"
 fi
-for _ in $(seq 1 60); do [ -S "$SOCK" ] && break; sleep 1; done
+systemctl is-active -q docker.service || systemctl start docker.service
+for _ in $(seq 1 60); do [ -S "$SOCK" ] && sudo -u root -H docker -H "unix://$SOCK" info >/dev/null 2>&1 && break; sleep 1; done
 [ -S "$SOCK" ] || { echo "Docker didn't start with its own connection"; exit 1; }
 
 # point the docker command at it, for root (backups, timers) and for the person's user (Olympus, the apps)

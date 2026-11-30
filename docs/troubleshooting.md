@@ -158,5 +158,5 @@ Run `mythstead status` and `mythstead logs <the app>`, and send both to support.
 ## Windows: Docker Desktop
 
 Mythstead runs its own Docker inside its own system, with a private connection, so Docker Desktop can be installed alongside it, with or without its WSL integration for Mythstead.
-Inside Mythstead's system, `docker ps` shows Mythstead's apps (its docker command uses the `mythstead` context). To use Docker Desktop's from there instead: `docker --context default ps`.
+Mythstead's Docker leaves the usual connection (`/run/docker.sock`) to Docker Desktop. Inside Mythstead's system, `docker ps` shows Mythstead's apps (its docker command uses the `mythstead` context). To use Docker Desktop's from there instead: `docker --context default ps`.
 If Olympus or `mythstead selftest` ever says Docker Desktop has taken over Mythstead's Docker, run Mythstead Setup again: it puts Mythstead's own connection back.
