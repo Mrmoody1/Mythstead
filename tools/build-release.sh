@@ -53,3 +53,11 @@ fi
 (cd "$STAGE" && rm -f "$OUT/$NAME.zip" && zip -qr "$OUT/$NAME.zip" "$NAME")
 rm -rf "$STAGE"
 echo "✓ $OUT/$NAME.zip ($(du -h "$OUT/$NAME.zip" | cut -f1))"
+echo "  sha256 $(sha256sum "$OUT/$NAME.zip" | cut -d' ' -f1)"
+cat <<'NOTE'
+  Releasing it? 1) test on the main PC, then the Beelink (mythstead selftest on both)
+                2) upload to Patreon with the checksums: Shop post (full zips) and members (update zip + what's new)
+                3) bump version in latest.json (github.com/Mrmoody1/mythstead-releases), or Olympus never says there's an update
+                4) keep a copy of every released zip off this PC (cloud or USB)
+                5) GitHub: merge dev into main and tag the version
+NOTE

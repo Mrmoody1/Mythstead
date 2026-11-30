@@ -22,9 +22,10 @@ Built into Olympus, nothing extra to install:
 
 ## What you need
 
-- **Windows:** Windows 11 or Windows 10 22H2 (64-bit), 8 GB of memory or more (4 GB runs, but slowly), 20 GB free on C:, virtualisation on (it is on most PCs from the last few years).
+- **Windows:** Windows 11 (64-bit; Windows 10 22H2 should work, see below), 8 GB of memory or more (4 GB runs, but slowly), 20 GB free on C:, virtualisation on (it is on most PCs from the last few years).
   Tested with Windows Defender. Other antivirus programs (Avast, AVG, Norton, McAfee and the like) may block setup: if it stops, pause the antivirus, run Mythstead Setup again, and turn it back on afterwards.
-- **Linux:** a 64-bit PC or Raspberry Pi 4/5 running **Linux Mint 21+**, **Ubuntu 22.04+**, **Debian 12+** or **Raspberry Pi OS (64-bit)**, with at least 10 GB free. (Fedora, Arch and other families aren't supported yet.)
+- **Linux:** a 64-bit PC running **Linux Mint** or **Ubuntu** (desktop or server), with at least 10 GB free.
+- **Tested on:** Windows 11, Ubuntu Server 24.04 and Linux Mint 22. **Should work, not tested yet:** Windows 10 22H2, Ubuntu 22.04, Linux Mint 21, Debian 12, and Raspberry Pi 4/5 with Raspberry Pi OS (64-bit). If you try one of these, run `mythstead selftest` and tell us how it went. (Fedora, Arch and other families aren't supported.)
 - A free **Tailscale** account. The installer sets it up; it's how your phone reaches the PC securely.
 - Your own music and films.
 
@@ -45,6 +46,15 @@ Roughly what each part uses while it's running: Olympus and its checks 0.4 GB ·
 **Films on phones:** a PC with an Intel processor from 2017 onwards (Quick Sync) converts films for phones far more easily. Playing on a TV or a computer usually needs no converting at all.
 
 **Left running all day:** a mini PC uses about as much electricity as a light bulb (6-15 W idle). Echo voice control and Chrysos investments are optional for this reason: leave them out on a small PC and add them later (`mythstead add echo`, `mythstead add investments`).
+
+## What leaves your PC
+
+Your music, films, photos, passwords, money and documents stay on your PC. Only these go online:
+
+- **Tailscale**, so your phone can reach the PC. It connects your devices directly; Tailscale's own service only helps them find each other.
+- **App downloads**, from each app's official source, when you install or update.
+- **A daily version check**: Olympus fetches one small file to see if a new Mythstead is out. Nothing about you or your PC is sent.
+- **Only if you turn them on** (all off at first): song lyrics, album covers and song naming (Olympus › Settings › Music), speed tests (Iris), and backups to a cloud you choose.
 
 ## Install on Windows 11
 
@@ -155,8 +165,9 @@ Add any of these whenever you like. Each shows up in Olympus, works on your phon
 ## Help
 
 1. **`docs/troubleshooting.md`** covers the common problems: phones not loading sites, Tailscale, the firewall, films not filed, forgotten passwords.
-2. **`mythstead status`** shows what's running, and **`mythstead logs <app>`** shows why something stopped.
-3. **Still stuck?** Email {{SUPPORT_EMAIL}} or message us on {{SUPPORT_URL}}.
+2. **`mythstead selftest`** checks everything in about a minute and says what to do about anything wrong (on Windows: `wsl -d Mythstead -- mythstead selftest` in PowerShell).
+3. **`mythstead status`** shows what's running, and **`mythstead logs <app>`** shows why something stopped.
+4. **Still stuck?** Email {{SUPPORT_EMAIL}} or message us on {{SUPPORT_URL}}, with the report the self-test saves (`~/.mythstead/selftest-latest.txt`).
 
 To remove Mythstead: `mythstead uninstall`. Your media, backups and app data are kept (add `--everything` to delete the app data too).
 

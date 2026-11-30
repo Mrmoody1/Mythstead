@@ -15,7 +15,7 @@ MYTHSTEAD FOR WINDOWS (11, OR 10 VERSION 22H2)
 
 Afterwards, open "Olympus" from the Start menu or your desktop.
 
-What it needs: Windows 11 or Windows 10 22H2 (64-bit), 8 GB of memory or more, 20 GB free on C:,
+What it needs: Windows 11 (64-bit; Windows 10 22H2 should work but isn't tested yet), 8 GB of memory or more, 20 GB free on C:,
 and virtualisation switched on (it is on most PCs from the last few years; setup tells you if not).
 With 4 GB it runs, but slowly. Photos, Drive, voice control and investments are the heavy apps:
 they need 8 GB or more on their own, and 16 GB for everything together.
