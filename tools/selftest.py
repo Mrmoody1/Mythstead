@@ -117,6 +117,7 @@ def check_system(S):
     st = run(["systemctl", "is-system-running"], 5)[1].strip()
     rc, failed = run(["systemctl", "list-units", "--failed", "--no-legend", "--plain"], 10)
     bad = [l.split()[0] for l in failed.splitlines() if rc == 0 and re.match(r"\S+\.(service|timer|mount|socket)\b", l.strip())]
+    bad = [b for b in bad if b not in ("casper-md5check.service",)]    # the install stick's own check, left over from installing Linux
     if is_wsl():
         bad = [b for b in bad if b not in ("systemd-resolved.service", "systemd-networkd-wait-online.service", "systemd-binfmt.service")]
     if not bad and st in ("running", "degraded", ""):
@@ -258,8 +259,8 @@ def check_accounts(S, password):
             code, users = http(jf + "/Users", headers={"Authorization": f'MediaBrowser Client="Mythstead", Device="selftest", DeviceId="mythstead-selftest", Version="1", Token="{key}"'})
             if code == 200 and isinstance(users, list):
                 names = [u.get("Name", "") for u in users]
-                (ok if not user or user in names else warn)(
-                    "Films' key works" + ("" if not user or user in names else f", but there's no user called {user} (there's {', '.join(names)})"))
+                found = not user or user.lower() in (n.lower() for n in names)      # Jellyfin names aren't case-sensitive
+                (ok if found else warn)("Films' key works" + ("" if found else f", but there's no user called {user} (there's {', '.join(names)})"))
             elif code in (401, 403):
                 fail(f"Films' key doesn't work any more (said {code})", "Run the setup again to make a new one")
             else:
@@ -489,8 +490,10 @@ def check_ports(S):
         if hostpart in ("0.0.0.0", "*", "[::]") and port.isdigit():
             wide.add(int(port))
     odd = sorted(p for p in wide if p not in known)
+    OTHERS = {11434: "Ollama, AI models", 57621: "Spotify", 1716: "KDE Connect", 27036: "Steam", 27040: "Steam",
+              32400: "Plex", 8384: "Syncthing", 22000: "Syncthing", 3389: "Remote Desktop", 5900: "screen sharing (VNC)"}
     if odd:
-        warn(f"Open to the home network, and not one of Mythstead's: {', '.join(map(str, odd))}",
+        warn(f"Open to the home network, and not one of Mythstead's: {', '.join(f'{p} ({OTHERS[p]})' if p in OTHERS else str(p) for p in odd)}",
              "Probably another program of yours. See which:  sudo ss -ltnp | grep -E ':(" + "|".join(map(str, odd)) + ") '")
     else:
         ok("Only Mythstead's own ports are open")

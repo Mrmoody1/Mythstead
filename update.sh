@@ -89,6 +89,23 @@ for pair in argus-health.sh:argus-health iris-scan.py:iris-scan mythstead-perf.s
   [ -f "/usr/local/bin/$to" ] && [ -f "$DEST/tools/$from" ] && sudo install -m 755 "$DEST/tools/$from" "/usr/local/bin/$to" >>"$LOG" 2>&1
 done
 
+# nightly app updates: always the newest helper; the timer itself is made if this PC never had it (older installs)
+UPD=/usr/local/bin/mythstead-update
+sed "s/^ME=@ME@;/ME=$USER;/" "$DEST/tools/mythstead-update.sh" | sudo tee "$UPD" >/dev/null && sudo chmod 755 "$UPD"
+if [ ! -f /etc/sudoers.d/mythstead-update ]; then
+  T=$(mktemp); echo "$USER ALL=(root) NOPASSWD: $UPD check, $UPD apply *" > "$T"
+  sudo visudo -cf "$T" >/dev/null 2>&1 && sudo install -m 440 "$T" /etc/sudoers.d/mythstead-update; rm -f "$T"
+fi
+if ! systemctl cat mythstead-update.timer >/dev/null 2>&1; then
+  printf '[Unit]\nDescription=Mythstead: download new versions of the apps, ready to update\nAfter=network-online.target\n[Service]\nType=oneshot\nExecStart=%s fetch\n' "$UPD" \
+    | sudo tee /etc/systemd/system/mythstead-update.service >/dev/null
+  printf '[Unit]\nDescription=Check for app updates at 4:30 every night (after the backup)\n[Timer]\nOnCalendar=*-*-* 04:30\nPersistent=true\n[Install]\nWantedBy=timers.target\n' \
+    | sudo tee /etc/systemd/system/mythstead-update.timer >/dev/null
+  sudo systemctl daemon-reload
+  echo "made the app-update timer" >> "$LOG"
+fi
+systemctl is-enabled -q mythstead-update.timer 2>/dev/null || sudo systemctl enable --now mythstead-update.timer >>"$LOG" 2>&1 || true
+
 # ---------- 4. restart the apps, so they run the new version ----------
 set -a; . "$SETTINGS"; set +a
 # two apps given the same port (an older installer could do that): say so plainly
