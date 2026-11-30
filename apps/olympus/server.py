@@ -1132,8 +1132,15 @@ def pc_add(body):
     with _pcs_lock:
         pcs_save(d)
     base = olympus_base()
-    return {"ok": True, "id": pc["id"], "name": name, "windows": peer["os"].lower() == "windows",
-            "command": f"curl -fsSL {base}/pc/install.sh | bash -s -- {key} {base}" if base else ""}
+    win = peer["os"].lower() == "windows"
+    if not base:
+        cmd = ""
+    elif win:       # pasted into PowerShell opened as administrator
+        cmd = (f"[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; "
+               f"& ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing {base}/pc/install.ps1))) {key} {base}")
+    else:
+        cmd = f"curl -fsSL {base}/pc/install.sh | bash -s -- {key} {base}"
+    return {"ok": True, "id": pc["id"], "name": name, "windows": win, "command": cmd}
 
 
 def pc_update(body):
@@ -2843,10 +2850,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(pc_call(m.group(1), "/perf"))
         if self.path == "/api/server":
             return self._json({"ready": server_ready() if is_server() else [], "server": is_server(), "moved": moved_status(), "host": socket.gethostname()})
-        if self.path in ("/pc/install.sh", "/pc/pc-report.py", "/pc/argus-health.sh", "/pc/mythstead-perf.sh"):
-            # the helper for your other PC (no secrets in it: its key is given separately)
-            fn = os.path.join(PC_TOOLS, {"/pc/install.sh": "pc-report-install.sh", "/pc/pc-report.py": "pc-report.py",
-                                         "/pc/argus-health.sh": "argus-health.sh", "/pc/mythstead-perf.sh": "mythstead-perf.sh"}[self.path])
+        PC_FILES = {"/pc/install.sh": "pc-report-install.sh", "/pc/pc-report.py": "pc-report.py", "/pc/argus-health.sh": "argus-health.sh",
+                    "/pc/mythstead-perf.sh": "mythstead-perf.sh", "/pc/install.ps1": "pc-report-install.ps1", "/pc/pc-report.ps1": "pc-report.ps1"}
+        if self.path in PC_FILES:
+            # the helper for your other PC, Linux or Windows (no secrets in it: its key is given separately)
+            fn = os.path.join(PC_TOOLS, PC_FILES[self.path])
             try:
                 body = open(fn, "rb").read()
             except OSError:

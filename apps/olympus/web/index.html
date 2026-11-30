@@ -2041,9 +2041,12 @@ $('#pcAddBtn').addEventListener('click', async () => {
     b.disabled = true;
     let r; try { r = await (await pcPost('/api/pcs/add', { host: b.dataset.host })).json(); } catch { r = { ok: false, error: "Couldn't reach the PC just now." }; }
     if (!r.ok) { box.innerHTML = `<p class="note">${esc(r.error || "Couldn't add it.")}</p>`; return; }
-    box.innerHTML = `<p class="note"><b>One step left, on ${esc(r.name)}.</b> Open a terminal there (Ctrl+Alt+T), paste this line and press Enter. It asks for that PC's password once.</p>
+    const how = r.windows
+      ? `On ${esc(r.name)}, right-click the Start button and choose <b>Terminal (Admin)</b> (or Windows PowerShell (Admin)), click Yes, then paste this line and press Enter.`
+      : `Open a terminal there (Ctrl+Alt+T), paste this line and press Enter. It asks for that PC's password once.`;
+    box.innerHTML = `<p class="note"><b>One step left, on ${esc(r.name)}.</b> ${how}</p>
       <div class="pccmd"><code>${esc(r.command)}</code><button type="button" class="mini" id="pcCopy">Copy</button></div>
-      <p class="note">${r.windows ? 'That PC runs Windows: this line is for Linux, and a Windows version is coming. ' : ''}${esc(r.name)} then shows on the home screen, above this server. Change the order or rename it here.</p>`;
+      <p class="note">${esc(r.name)} then shows on the home screen, above this server. Change the order or rename it here.${r.windows ? ' To take it off that PC later: Settings › Apps › Installed apps › Mythstead PC report.' : ''}</p>`;
     $('#pcCopy').onclick = (e) => copyText(r.command, e.target);
     paintPcsSettings(); loadPcs();
   });
@@ -3567,7 +3570,8 @@ async function loadPerf(){
   if (perfPc && !$('#perfScrim').classList.contains('hidden')) paintPerfLive(d);
   if ($('#perfScrim').classList.contains('hidden')) return;
   $('#perfModes').innerHTML = PMODES.map(([k, n, t]) => `<button type="button" data-m="${k}" aria-pressed="${pw.mode === k}" ${pw.via && avail.includes(k) ? '' : 'disabled'}><b>${n}</b><small>${t}</small></button>`).join('');
-  $('#perfModeNote').textContent = !pw.via ? "This PC doesn't offer power modes to Linux." : pw.via === 'governor' ? 'Set with the CPU speed setting (this PC has no power-profiles service).' : '';
+  $('#perfModeNote').textContent = !pw.via ? "This PC doesn't offer power modes to Linux." : pw.via === 'governor' ? 'Set with the CPU speed setting (this PC has no power-profiles service).'
+    : pw.via === 'windows' ? (pw.mode ? "Windows' power plans." : "Windows' power plans: this PC is on one of its own, so none is marked.") : '';
   $('#perfModes').querySelectorAll('[data-m]').forEach(b => b.onclick = async () => {
     b.disabled = true;
     try { await adminPost(perfUrl('/power'), { mode: b.dataset.m }); toast(`${PMODES.find(m => m[0] === b.dataset.m)[1]} mode on`); } catch (e) { toast(e.message); }
@@ -3583,12 +3587,14 @@ async function loadPerf(){
 async function perfPreview(){
   const box = $('#perfClean'); box.innerHTML = '<div class="note">Looking…</div>';
   let r; try { r = await adminPost(perfUrl('/cleanup-preview'), {}); } catch (e) { box.innerHTML = `<div class="note">${esc(e.message)}</div>`; return; }
-  const rows = [['Old app versions left by updates', fmtBytes(r.docker || 0)], ['Saved installer files', fmtBytes(r.aptCache || 0)],
+  // a Windows PC sends its own list ("rows"); Linux sends the named parts
+  const rows = r.rows ? r.rows.map(([k, v]) => [esc(k), fmtBytes(v || 0)])
+    : [['Old app versions left by updates', fmtBytes(r.docker || 0)], ['Saved installer files', fmtBytes(r.aptCache || 0)],
     ['Packages nothing uses any more', r.unusedPackages ? `${r.unusedPackages} (${esc((r.packageNames || '').split(' ').slice(0, 3).join(', '))}${r.unusedPackages > 3 ? '…' : ''})` : 'none'],
     ['System logs (keeps the last 2 weeks)', `${fmtBytes(r.logsTotal || 0)} now`]];
-  const sum = (r.docker || 0) + (r.aptCache || 0);
+  const sum = r.rows ? (r.total || 0) : (r.docker || 0) + (r.aptCache || 0);
   box.innerHTML = `<div class="pclean">${rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
-    <button type="button" class="primary" id="perfGo" style="margin-top:10px">Clean up${sum ? ' about ' + fmtBytes(sum) + ' (plus old logs)' : ''}</button>`;
+    <button type="button" class="primary" id="perfGo" style="margin-top:10px">Clean up${sum ? ' about ' + fmtBytes(sum) + (r.rows ? '' : ' (plus old logs)') : ''}</button>`;
   $('#perfGo').onclick = async () => {
     const b = $('#perfGo'); b.disabled = true; b.textContent = 'Cleaning up… (can take a minute)';
     try { const x = await adminPost(perfUrl('/cleanup'), {}); box.innerHTML = `<div class="note">✓ Done. Freed ${fmtBytes(x.freed || 0)}.</div>`; loadSystem(); }

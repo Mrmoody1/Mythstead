@@ -138,6 +138,12 @@ Olympus can show your main PC above the server: CPU, temperature, memory, graphi
 in a terminal **on your main PC**. (Or on the server: `mythstead add-pc my-desktop`.) It only reports; nothing else
 on your main PC changes, and only Olympus can read it.
 
+**A Windows main PC** works too. Install Tailscale for Windows there first (tailscale.com, signed in with the same
+account as the server). Olympus then gives a PowerShell line instead: right-click Start, choose **Terminal (Admin)**,
+paste it and press Enter. It shows up in **Installed apps** as *Mythstead PC report*, and uninstalling it there takes
+it off again. Performance works the same way: Windows' power plans (Power saver, Balanced, High performance) and
+clearing Windows' temporary files and old update downloads (never your own files).
+
 ### Odysseus (or another AI workspace) on your main PC
 
 Keep Odysseus on the PC with the graphics card: AI models run far faster there. To show it in Olympus on the server:

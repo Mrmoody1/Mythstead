@@ -3,6 +3,7 @@
 ## 1.0.0 (the first release, 21 Nov 2026)
 Everything below is in the first download.
 - **Windows is a beta for now.** It installs and passes every check on Windows 11, but has been tried on fewer PCs than Linux. If anything goes wrong, run `mythstead selftest` (see docs/troubleshooting.md) and send the report it saves. Windows needs 8 GB of memory or more; with 4 GB it runs, but slowly. It's tested with Windows Defender: other antivirus programs may block setup (pause them while it runs).
+- **Windows main PCs in Olympus:** with Mythstead on a server, a Windows PC can now show on the home screen too (CPU, temperature, memory, graphics, storage, drives' health, on or off) with its own Performance page. Settings › PCs › Add a PC gives a one-line install for PowerShell; it shows in Installed apps as *Mythstead PC report*.
 - **Docker Desktop and Mythstead side by side (Windows):** Mythstead's Docker has its own private connection, so installing Docker Desktop (with its WSL integration on) no longer takes over Mythstead's backups, app updates and checks. Existing installs get it with this update.
 - **`mythstead selftest`** checks everything in about a minute (apps, accounts, music filing, backups, phone addresses) and says what to do about anything wrong. One runs by itself a minute after setup.
 - **After a restart**, apps that are still starting show amber "starting…" in Olympus for the first few minutes, and send no "is down" alerts to your phone.

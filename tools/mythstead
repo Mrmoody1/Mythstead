@@ -132,13 +132,12 @@ s = importlib.util.spec_from_file_location("oly", sys.argv[1]); m = importlib.ut
 r = m.pc_add({"host": sys.argv[2], "name": sys.argv[3]})
 if not r.get("ok"):
     print("✗ " + r.get("error", "Couldn't add it")); sys.exit(1)
-print(f"✓ Added {r['name']}. One step left, ON THAT PC ({sys.argv[2]}): open a terminal there and paste this line:")
+where = ("right-click Start, choose Terminal (Admin), and paste this line" if r.get("windows") else "open a terminal there and paste this line")
+print(f"✓ Added {r['name']}. One step left, ON THAT PC ({sys.argv[2]}): {where}:")
 print()
 print("  " + r["command"])
 print()
 print("Olympus then shows it first, above this PC. Rename it or change the order in Olympus › Settings › Your PCs.")
-if r.get("windows"):
-    print("(That PC runs Windows. This line is for Linux; a Windows version is coming.)")
 PY
     ;;
   remove-workspace)
