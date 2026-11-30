@@ -115,9 +115,19 @@ trap {
 function Say([string]$text, [string]$small = '') { $status.Text = $text; $hint.Text = $small; Log $text; [System.Windows.Forms.Application]::DoEvents() }
 function Pump([int]$ms = 200) { $end = (Get-Date).AddMilliseconds($ms); while ((Get-Date) -lt $end) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 } }
 function Ask([string]$q, [string]$caption = 'Mythstead Setup') { [System.Windows.Forms.MessageBox]::Show($form, $q, $caption, 'YesNo', 'Question') -eq 'Yes' }
+# a third-party antivirus (anything but Defender) can block Setup's scripts or WSL's network: name it when Setup stops
+function Other-Antivirus {
+    try {
+        @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction Stop |
+            Where-Object { $_.displayName -notmatch 'Defender' } | ForEach-Object { $_.displayName } | Select-Object -Unique)
+    } catch { @() }
+}
 function Stop-Setup([string]$why, [string]$more = '') {
+    $av = @(Other-Antivirus)
+    if ($av.Count) { $more += "`nUsing $($av -join ', ')? Mythstead is tested with Windows Defender: pause $($av[0]) for an hour, then run Mythstead Setup again." }
     Log "STOPPED: $why $more"
     $bar.Style = 'Blocks'; $bar.Value = 0
+    if ($hint.Height -lt 100) { $form.Height += 70; $hint.Height = 110; $btn.Top += 70 }   # room for the longer messages
     Say $why ($more + "`nDetails: $Log")
     $btn.Visible = $true
     while ($form.Visible) { Pump 200 }
@@ -161,6 +171,7 @@ function WslPath([string]$p) { '/mnt/' + $p.Substring(0, 1).ToLower() + ($p.Subs
 function Distro-Exists { $r = Run 'wsl.exe' '--list --quiet' 2; return ($r.text -split "`r?`n" | ForEach-Object { $_.Trim() }) -contains $Distro }
 
 Log "==== Mythstead Setup started (resume=$Resume) from $Root"
+$avAtStart = @(Other-Antivirus); if ($avAtStart.Count) { Log "Other antivirus: $($avAtStart -join ', ')" }
 
 # ======================================================================= 1. checks
 Say 'Checking this PC…'

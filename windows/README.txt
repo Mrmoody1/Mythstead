@@ -20,6 +20,10 @@ and virtualisation switched on (it is on most PCs from the last few years; setup
 With 4 GB it runs, but slowly. Photos, Drive, voice control and investments are the heavy apps:
 they need 8 GB or more on their own, and 16 GB for everything together.
 
+Antivirus: Mythstead is tested with Windows Defender (built into Windows). Other antivirus programs
+(Avast, AVG, Norton, McAfee and the like) may block setup. If setup stops, pause your antivirus,
+run Mythstead Setup again, and turn the antivirus back on when it's finished.
+
 Mythstead runs whenever you're signed in to Windows. To remove it:
 Settings > Apps > Installed apps > Mythstead > Uninstall. Your media folder and backups are kept.
 

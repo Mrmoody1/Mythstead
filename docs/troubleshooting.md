@@ -160,3 +160,9 @@ Run `mythstead status` and `mythstead logs <the app>`, and send both to support.
 Mythstead runs its own Docker inside its own system, with a private connection, so Docker Desktop can be installed alongside it, with or without its WSL integration for Mythstead.
 Mythstead's Docker leaves the usual connection (`/run/docker.sock`) to Docker Desktop. Inside Mythstead's system, `docker ps` shows Mythstead's apps (its docker command uses the `mythstead` context). To use Docker Desktop's from there instead: `docker --context default ps`.
 If Olympus or `mythstead selftest` ever says Docker Desktop has taken over Mythstead's Docker, run Mythstead Setup again: it puts Mythstead's own connection back.
+
+## Windows: antivirus
+
+Mythstead is tested with Windows Defender. Another antivirus (Avast, AVG, Norton, McAfee…) can block Setup's scripts, WSL's network or Tailscale.
+If Setup stops, or the apps or phone addresses don't work afterwards: pause the antivirus, run Mythstead Setup again, then turn it back on.
+If it blocks Mythstead again once it's back on, add an exception in the antivirus for `C:\Users\<you>\AppData\Local\Mythstead` and for `wsl.exe`.

@@ -23,6 +23,7 @@ Built into Olympus, nothing extra to install:
 ## What you need
 
 - **Windows:** Windows 11 or Windows 10 22H2 (64-bit), 8 GB of memory or more (4 GB runs, but slowly), 20 GB free on C:, virtualisation on (it is on most PCs from the last few years).
+  Tested with Windows Defender. Other antivirus programs (Avast, AVG, Norton, McAfee and the like) may block setup: if it stops, pause the antivirus, run Mythstead Setup again, and turn it back on afterwards.
 - **Linux:** a 64-bit PC or Raspberry Pi 4/5 running **Linux Mint 21+**, **Ubuntu 22.04+**, **Debian 12+** or **Raspberry Pi OS (64-bit)**, with at least 10 GB free. (Fedora, Arch and other families aren't supported yet.)
 - A free **Tailscale** account. The installer sets it up; it's how your phone reaches the PC securely.
 - Your own music and films.
