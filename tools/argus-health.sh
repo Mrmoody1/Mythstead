@@ -59,8 +59,9 @@ for d in smart(["--scan-open"]).get("devices", []):
     })
 
 out = sys.argv[1]
-with open(out + ".tmp", "w") as f:
+tmp = f"{out}.{os.getpid()}.tmp"     # its own name: Argus and the PC helper can both run this at the same moment
+with open(tmp, "w") as f:
     json.dump({"checked": time.time(), "drives": drives}, f)
-os.replace(out + ".tmp", out)
+os.replace(tmp, out)
 os.chmod(out, 0o644)
 PY
