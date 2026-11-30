@@ -901,6 +901,19 @@ footer button{color:var(--muted);text-decoration:underline}
 .otherpc.off .ptiles{opacity:.45}
 .otherpc .offnote{font-size:12px;color:var(--muted);margin:-4px 0 0}
 .pctag{font-size:11px;font-weight:400;color:var(--muted);margin-left:6px}
+.pcflow{display:flex;flex-direction:column;gap:12px;margin:12px 0 6px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.pcstep{display:flex;gap:12px;align-items:flex-start} .pcstep>div{flex:1;min-width:0} .pcstep .sub{color:var(--muted);font-size:13px;margin-top:3px}
+.pcstep .num{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:var(--accent);color:var(--bg)}
+.pcstep.done .num{background:var(--line);color:var(--muted)} .pcstep.done b{color:var(--muted);font-weight:600}
+.pcol{margin:6px 0 0;padding-left:18px;color:var(--text)} .pcol li{margin:4px 0}
+.pccopy{margin-top:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.pccopy details{font-size:12px;color:var(--muted);max-width:100%} .pccopy code{display:block;margin-top:6px;padding:8px 10px;border-radius:9px;background:var(--bg);border:1px solid var(--line);font-size:11px;word-break:break-all}
+.pcwait{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--bg);color:var(--muted);font-size:13px}
+.pcwait.ok{color:var(--text);border:1px solid var(--accent)}
+.pcwait .spin{flex:none;width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:pcspin 1s linear infinite}
+@keyframes pcspin{to{transform:rotate(360deg)}}
+.pccopy .primary{padding:9px 18px} .pcpeers button:disabled{opacity:.5;cursor:not-allowed}
+.linkbtn{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit}
 .pccmd{display:flex;gap:8px;align-items:stretch;margin:8px 0}
 .pccmd code{flex:1;min-width:0;padding:9px 10px;border-radius:9px;background:var(--bg);border:1px solid var(--line);font-size:11px;word-break:break-all}
 .pcpeers{display:flex;flex-direction:column;gap:6px;margin:8px 0}
@@ -1283,7 +1296,7 @@ body.on-windows .linux-only{display:none !important}
     <div class="spane hidden" data-pane="pcs" role="tabpanel">
       <div id="movedSet"></div>
       <h4>Your PCs</h4>
-      <p class="note">Mythstead runs on one PC, the server. Add your other PCs (your main PC, say) and Olympus shows how each is doing too: CPU, temperature, memory, graphics, storage, and whether it's on. Nothing else changes on them.</p>
+      <p class="note">Mythstead runs on this PC, the server. Add your other PCs (your main PC, say) to see them on the home screen too: CPU, temperature, memory, storage, drives and whether they're on. Windows or Linux. It takes about two minutes, and nothing else changes on them.</p>
       <div id="pcsSet"><p class="note">Checking…</p></div>
       <div class="bkbar"><button type="button" class="primary" id="pcAddBtn">+ Add a PC</button></div>
       <div id="pcAddBox"></div>
@@ -2018,7 +2031,8 @@ async function paintPcsSettings(){
   const row = (id, name, sub, extra) => `<div class="srow" data-pc="${esc(id)}"><span class="t"><b>${esc(name)}</b><small>${sub}</small></span>${extra}</div>`;
   box.innerHTML = row('', j.server, 'The server: Mythstead and your apps run here', '<button type="button" class="mini" data-rename="">Rename</button>')
     + (j.pcs || []).map(p => row(p.id, p.name, `${esc(p.host)} · ${p.online ? 'on' : p.neverSeen ? 'not set up yet' : 'off'} · shown ${p.first ? 'above' : 'below'} the server`,
-        `<button type="button" class="mini" data-order="${esc(p.id)}" data-first="${p.first ? '0' : '1'}">${p.first ? 'Show below' : 'Show above'}</button>`
+        (p.neverSeen ? `<button type="button" class="mini" data-pcsetup="${esc(p.host)}" data-pcname="${esc(p.name)}">Set up</button>` : '')
+        + `<button type="button" class="mini" data-order="${esc(p.id)}" data-first="${p.first ? '0' : '1'}">${p.first ? 'Show below' : 'Show above'}</button>`
         + `<button type="button" class="mini" data-rename="${esc(p.id)}">Rename</button><button type="button" class="mini" data-pcrm="${esc(p.id)}">Remove</button>`)).join('');
   const save = async (body) => { try { const r = await (await pcPost('/api/pcs/update', body)).json(); if (!r.ok) throw 0; } catch { toast('Sign in with the music admin account to change this.'); return; } paintPcsSettings(); loadPcs(); };
   box.querySelectorAll('[data-rename]').forEach(b => b.onclick = () => {
@@ -2028,29 +2042,72 @@ async function paintPcsSettings(){
   });
   box.querySelectorAll('[data-order]').forEach(b => b.onclick = () => save({ id: b.dataset.order, first: b.dataset.first === '1' }));
   box.querySelectorAll('[data-pcrm]').forEach(b => b.onclick = () => save({ remove: b.dataset.pcrm }));
+  box.querySelectorAll('[data-pcsetup]').forEach(b => b.onclick = () => { pcSetup(b.dataset.pcsetup, b.dataset.pcname); $('#pcAddBox').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 }
-$('#pcAddBtn').addEventListener('click', async () => {
+// ---- Add a PC: 1 Tailscale on it · 2 pick it · 3 one line on it · then this page says when it's connected
+const OSNAME = { windows: 'Windows', linux: 'Linux', macos: 'Mac', darwin: 'Mac' };
+let pcWait = null;
+function pcStep(n, title, body, state = ''){
+  return `<div class="pcstep ${state}"><span class="num">${state === 'done' ? '✓' : n}</span><div><b>${title}</b>${body ? `<div class="sub">${body}</div>` : ''}</div></div>`;
+}
+async function pcPick(){
   const box = $('#pcAddBox');
-  box.innerHTML = '<p class="note">Looking for your PCs on Tailscale…</p>';
+  clearInterval(pcWait);
+  box.innerHTML = `<div class="pcflow">${pcStep(1, 'Put Tailscale on that PC', 'Install it from <a href="https://tailscale.com/download" target="_blank" rel="noopener">tailscale.com/download</a> and sign in with <b>the same account</b> as this server. Already done? Go to step 2.')}
+    ${pcStep(2, 'Pick it', '<span class="note">Looking for your devices on Tailscale…</span>')}</div>`;
   let j; try { j = await (await pcPost('/api/pcs/peers', {})).json(); } catch { j = null; }
-  if (!j || !j.ok) { box.innerHTML = '<p class="note">Sign in with the music admin account to add a PC.</p>'; return; }
-  if (!(j.peers || []).length) { box.innerHTML = '<p class="note">No other PCs on your Tailscale yet. Install Tailscale on that PC and sign in with the same account, then try again.</p>'; return; }
-  box.innerHTML = '<p class="note">Which PC? These are your devices on Tailscale.</p><div class="pcpeers">' + j.peers.map(p =>
-    `<button type="button" data-host="${esc(p.host)}"><span>${esc(p.host)}</span><small>${esc(p.os || '')} · ${p.online ? 'on' : 'off'}</small></button>`).join('') + '</div>';
-  box.querySelectorAll('[data-host]').forEach(b => b.onclick = async () => {
-    b.disabled = true;
-    let r; try { r = await (await pcPost('/api/pcs/add', { host: b.dataset.host })).json(); } catch { r = { ok: false, error: "Couldn't reach the PC just now." }; }
-    if (!r.ok) { box.innerHTML = `<p class="note">${esc(r.error || "Couldn't add it.")}</p>`; return; }
-    const how = r.windows
-      ? `On ${esc(r.name)}, right-click the Start button and choose <b>Terminal (Admin)</b> (or Windows PowerShell (Admin)), click Yes, then paste this line and press Enter.`
-      : `Open a terminal there (Ctrl+Alt+T), paste this line and press Enter. It asks for that PC's password once.`;
-    box.innerHTML = `<p class="note"><b>One step left, on ${esc(r.name)}.</b> ${how}</p>
-      <div class="pccmd"><code>${esc(r.command)}</code><button type="button" class="mini" id="pcCopy">Copy</button></div>
-      <p class="note">${esc(r.name)} then shows on the home screen, above this server. Change the order or rename it here.${r.windows ? ' To take it off that PC later: Settings › Apps › Installed apps › Mythstead PC report.' : ''}</p>`;
-    $('#pcCopy').onclick = (e) => copyText(r.command, e.target);
-    paintPcsSettings(); loadPcs();
-  });
-});
+  const step2 = box.querySelectorAll('.pcstep')[1].querySelector('.sub');
+  if (!j || !j.ok) { step2.innerHTML = 'Sign in with the music admin account first, then click Add a PC again.'; return; }
+  const peers = (j.peers || []);
+  const list = peers.map(p => {
+    const os = OSNAME[(p.os || '').toLowerCase()] || p.os || 'Unknown';
+    const mac = os === 'Mac';
+    return `<button type="button" data-host="${esc(p.host)}" ${mac ? 'disabled' : ''}><span><b>${esc(p.host)}</b></span>
+      <small>${esc(os)}${mac ? ' · not supported yet' : ''} · ${p.online ? 'on' : 'off'}</small></button>`;
+  }).join('');
+  step2.innerHTML = (peers.length ? `<div class="pcpeers">${list}</div>` : '<span class="note">None yet.</span>')
+    + `<div class="note">Not in the list? Check Tailscale is on there and signed in to the same account, then <button type="button" class="linkbtn" id="pcRefresh">look again</button>.</div>`;
+  $('#pcRefresh').onclick = pcPick;
+  step2.querySelectorAll('[data-host]').forEach(b => b.onclick = () => pcSetup(b.dataset.host));
+}
+async function pcSetup(host, name){
+  const box = $('#pcAddBox');
+  clearInterval(pcWait);
+  let r; try { r = await (await pcPost('/api/pcs/add', { host, name: name || '' })).json(); } catch { r = { ok: false, error: "Couldn't reach Olympus just now." }; }
+  if (!r.ok) { box.innerHTML = `<p class="note">${esc(r.error || "Couldn't add it.")}</p>`; return; }
+  paintPcsSettings();
+  const n = esc(r.name);
+  const steps = r.windows
+    ? [`On <b>${n}</b>, right-click the <b>Start</b> button and choose <b>Terminal (Admin)</b>. Click <b>Yes</b> when Windows asks.`,
+       `Click <b>Copy</b> below, then right-click inside that window to paste, and press <b>Enter</b>.`]
+    : [`On <b>${n}</b>, open a terminal: press <b>Ctrl+Alt+T</b>.`,
+       `Click <b>Copy</b> below, then paste with <b>Ctrl+Shift+V</b> and press <b>Enter</b>. Type that PC's password when it asks (nothing shows as you type).`];
+  box.innerHTML = `<div class="pcflow">
+    ${pcStep(1, 'Tailscale is on it', '', 'done')}
+    ${pcStep(2, `Picked: ${n}`, `${r.windows ? 'Windows' : 'Linux'}`, 'done')}
+    ${pcStep(3, `Run one line on ${n}`, `<ol class="pcol">${steps.map(t => `<li>${t}</li>`).join('')}</ol>
+      <div class="pccopy"><button type="button" class="primary" id="pcCopy">Copy the line</button>
+      <details><summary>Show the line</summary><code>${esc(r.command)}</code></details></div>`)}
+    <div class="pcwait" id="pcWait"><span class="spin"></span>Waiting for ${n}… This page shows it as soon as it's connected.</div></div>`;
+  $('#pcCopy').onclick = (e) => copyText(r.command, e.target);
+  const started = Date.now();
+  pcWait = setInterval(async () => {
+    let j; try { j = await (await fetch('/api/pcs')).json(); } catch { return; }
+    const pc = (j.pcs || []).find(p => p.id === r.id);
+    const w = $('#pcWait'); if (!w) { clearInterval(pcWait); return; }
+    if (pc && pc.online) {
+      clearInterval(pcWait);
+      w.className = 'pcwait ok';
+      w.innerHTML = `✓ <b>${n} is connected.</b> It's on the home screen now${r.windows ? '. To take it off that PC later: Settings › Apps › Installed apps › Mythstead PC report' : ''}.`;
+      paintPcsSettings(); loadPcs();
+    } else if (Date.now() - started > 15 * 60e3) {
+      clearInterval(pcWait);
+      w.className = 'pcwait';
+      w.innerHTML = `Still not hearing from ${n}. Did the line finish with <b>✓ Done</b>? If it showed a red ✗, it says what to do. You can come back to this any time: <b>Set up</b> next to ${n} above.`;
+    }
+  }, 3000);
+}
+$('#pcAddBtn').addEventListener('click', pcPick);
 
 async function loadBackup(){
   let b;
