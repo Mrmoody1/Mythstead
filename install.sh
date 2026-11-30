@@ -132,7 +132,7 @@ ok "Done"
 # Docker Desktop for Windows can share itself into WSL systems; Mythstead needs its own Docker, inside its own system
 if [ "$IS_WSL" = 1 ] && DD=$(bash "$SRC/tools/docker-desktop-check.sh"); then
   echo "Docker Desktop found: $DD" >>"$LOG"
-  die "Docker Desktop is sharing itself with Mythstead's system, and Mythstead needs its own.
+  die "Docker Desktop has taken over Mythstead's Docker (its WSL integration is on for Mythstead), and Mythstead needs its own.
     In Docker Desktop: Settings › Resources › WSL integration, switch off Mythstead, click Apply, then run Mythstead Setup again."
 fi
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then

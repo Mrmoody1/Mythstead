@@ -33,7 +33,7 @@ mkdir -p "$SDIR"; echo "=== update $OLD -> $MYTHSTEAD_VERSION $(date)" >> "$LOG"
 # Docker Desktop sharing itself into Mythstead's system (Windows) would leave the password and money apps unreachable
 if DD=$(bash "$SRC/tools/docker-desktop-check.sh"); then
   echo "Docker Desktop found: $DD" >> "$LOG"
-  die "Docker Desktop is sharing itself with Mythstead's system, and Mythstead needs its own. Nothing was changed.
+  die "Docker Desktop has taken over Mythstead's Docker (its WSL integration is on for Mythstead), and Mythstead needs its own. Nothing was changed.
     In Docker Desktop: Settings › Resources › WSL integration, switch off Mythstead, click Apply, then run Mythstead Setup again."
 fi
 

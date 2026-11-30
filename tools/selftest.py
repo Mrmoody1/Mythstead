@@ -132,7 +132,8 @@ def check_system(S):
     if is_wsl():
         rc, out = run(["bash", os.path.join(DEST, "tools/docker-desktop-check.sh")], 20)
         if rc == 0:
-            fail("Docker Desktop is sharing itself with Mythstead's system, so the password and money apps can't be reached",
+            fail("Docker Desktop has taken over Mythstead's Docker: the apps still run, but backups, app updates and checks "
+                 "of passwords, money, photos and your Drive stop working",
                  "In Docker Desktop: Settings › Resources › WSL integration, switch off Mythstead, click Apply, then in PowerShell: wsl --shutdown")
     rc, out = run(["timedatectl", "show", "-p", "NTPSynchronized", "--value"], 5)
     if out.strip() == "yes":
