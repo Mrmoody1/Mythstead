@@ -21,10 +21,16 @@ def ts_ip():
     ip = os.environ.get("AEGIS_TS_IP")
     if ip:
         return ip
-    out = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=10).stdout.split()
-    if not out:
-        raise SystemExit("Tailscale isn't up, so there's nothing to switch.")
-    return out[0]
+    # at start-up Tailscale can still be connecting: give it up to 90 seconds before giving up
+    for _ in range(18):
+        try:
+            out = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=10).stdout.split()
+        except (OSError, subprocess.SubprocessError):
+            out = []
+        if out:
+            return out[0]
+        time.sleep(5)
+    raise SystemExit("Tailscale isn't up, so there's nothing to switch.")
 
 
 def aegis_answers(ip, tries=1):

@@ -102,6 +102,11 @@ HOOK
   echo "   the PC coming back, and until then turn off 'Use Tailscale DNS' in the phone's Tailscale app.)"
 }
 [ "${1:-}" = switch ] && { switch_on; exit $?; }
+# already switching itself on and off: keep its tool up to date (updates run this setup again)
+if [ -f /usr/local/bin/aegis-switch ]; then
+  sudo install -m 755 "$(cd "$(dirname "$0")" && pwd)/aegis-switch" /usr/local/bin/aegis-switch
+  systemctl is-failed -q aegis-switch.service && sudo systemctl restart aegis-switch.service || true
+fi
 # Whole home: also answer on this PC's home-network address, so the router can hand Aegis to every device
 # (smart TVs, consoles, guests) without Tailscale. Best on a PC that's always on.
 aegis_home(){
