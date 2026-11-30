@@ -108,6 +108,13 @@ function Stop-Setup([string]$why, [string]$more = '') {
     while ($form.Visible) { Pump 200 }
     exit 1
 }
+# wsl.exe's own messages come out as UTF-16, Linux programs' as UTF-8: read each the right way (so "✗" and "›" survive)
+function Read-Output([string]$f) {
+    if (-not (Test-Path $f)) { return '' }
+    $b = [IO.File]::ReadAllBytes($f)
+    if ($b.Length -ge 2 -and ($b[1] -eq 0 -or ($b[0] -eq 0xFF -and $b[1] -eq 0xFE))) { return [Text.Encoding]::Unicode.GetString($b).TrimStart([char]0xFEFF) }
+    return [Text.Encoding]::UTF8.GetString($b).TrimStart([char]0xFEFF)
+}
 # Run a program without freezing the window; returns its exit code and output
 function Run([string]$exe, [string]$argline, [int]$timeoutMin = 60) {
     $out = Join-Path $env:TEMP ("ms-" + [guid]::NewGuid().ToString('N') + '.txt')
@@ -116,7 +123,7 @@ function Run([string]$exe, [string]$argline, [int]$timeoutMin = 60) {
     $null = $p.Handle                                        # so the exit code can be read afterwards
     $limit = (Get-Date).AddMinutes($timeoutMin)
     while (-not $p.HasExited) { Pump 200; if ((Get-Date) -gt $limit) { try { $p.Kill() } catch {}; break } }
-    $text = ((Get-Content $out -Raw -ErrorAction SilentlyContinue) + (Get-Content "$out.err" -Raw -ErrorAction SilentlyContinue))
+    $text = (Read-Output $out) + (Read-Output "$out.err")
     Remove-Item -Force $out, "$out.err", "$out.in" -ErrorAction SilentlyContinue
     Log "  $exe $argline -> $($p.ExitCode)"; if ($text) { Log ("    " + ($text.Trim() -replace "`0", '' -replace "`r?`n", "`n    ")) }
     return @{ code = $p.ExitCode; text = ($text -replace "`0", '') }
@@ -289,7 +296,17 @@ $inst = Run 'wsl.exe' "-d $Distro -u mythstead -- test -f /home/mythstead/.myths
 if ($inst.code -eq 0) {
     Say 'Updating Mythstead…' 'Your settings, music, films and passwords stay as they are. A minute or two.'
     $r = Run 'wsl.exe' "-d $Distro -u mythstead -- bash /home/mythstead/mythstead-src/update.sh" 90
-    if ($r.code -ne 0) { Stop-Setup 'The update didn''t finish.' 'Run Mythstead Setup again. If it stops here again, send the details file to support.' }
+    if ($r.code -ne 0) {
+        # the updater says why in a "✗ …" line (and an indented line after it): show that, not a general message
+        $lines = @($r.text -split "`r?`n")
+        $i = [array]::FindIndex([string[]]$lines, [Predicate[string]]{ param($l) $l -match '✗' })
+        if ($i -ge 0) {
+            $why = ($lines[$i] -replace '^\s*✗\s*', '').Trim()
+            $how = (@($lines[($i + 1)..([math]::Min($i + 2, $lines.Count - 1))] | Where-Object { $_ -match '^\s{3,}\S' -and $_ -notmatch 'Details:' }) -join ' ').Trim()
+            Stop-Setup "The update stopped: $why" $(if ($how) { $how } else { 'Run Mythstead Setup again. If it stops here again, send the details file to support.' })
+        }
+        Stop-Setup 'The update didn''t finish.' 'Run Mythstead Setup again. If it stops here again, send the details file to support.'
+    }
     $updated = $true
 }
 

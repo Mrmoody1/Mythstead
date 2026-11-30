@@ -30,6 +30,13 @@ else echo "  From version $OLD to $MYTHSTEAD_VERSION."; fi
 echo "  Your settings, accounts, music, films and passwords stay as they are."
 mkdir -p "$SDIR"; echo "=== update $OLD -> $MYTHSTEAD_VERSION $(date)" >> "$LOG"
 
+# Docker Desktop sharing itself into Mythstead's system (Windows) would leave the password and money apps unreachable
+if DD=$(bash "$SRC/tools/docker-desktop-check.sh"); then
+  echo "Docker Desktop found: $DD" >> "$LOG"
+  die "Docker Desktop is sharing itself with Mythstead's system, and Mythstead needs its own. Nothing was changed.
+    In Docker Desktop: Settings › Resources › WSL integration, switch off Mythstead, click Apply, then run Mythstead Setup again."
+fi
+
 sudo -n true 2>/dev/null || { echo; echo "  Your PC password is needed to restart the apps."; sudo -v || die "No password, so nothing was changed."; }
 
 # ---------- 1. keep the version you have now, so it can be put back ----------
