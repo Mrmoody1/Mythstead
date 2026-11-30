@@ -43,6 +43,24 @@ ctx(){
     || sudo -u "$who" -H docker context create mythstead --description "Mythstead's own Docker" --docker "host=unix://$SOCK" >/dev/null
   [ "$(sudo -u "$who" -H docker context show 2>/dev/null)" = mythstead ] || sudo -u "$who" -H docker context use mythstead >/dev/null
 }
-ctx root
-[ -n "$U" ] && [ "$U" != root ] && id "$U" >/dev/null 2>&1 && ctx "$U"
+# Docker Desktop also writes "credsStore": "desktop.exe" into ~/.docker/config.json; once Docker Desktop is closed or
+# removed, every download of an app update then fails. Mythstead only downloads public images, so it needs no store.
+nocreds(){
+  local f; f="$(getent passwd "$1" | cut -d: -f6)/.docker/config.json"
+  [ -f "$f" ] && grep -q 'desktop' "$f" && python3 - "$f" <<'PY'
+import json, sys
+f = sys.argv[1]
+try:
+    c = json.load(open(f))
+except ValueError:
+    sys.exit(0)
+if "desktop" in str(c.get("credsStore", "")):
+    c.pop("credsStore")
+    json.dump(c, open(f, "w"), indent=1)
+    print("removed Docker Desktop's credsStore from", f)
+PY
+  return 0
+}
+ctx root; nocreds root
+[ -n "$U" ] && [ "$U" != root ] && id "$U" >/dev/null 2>&1 && { ctx "$U"; nocreds "$U"; }
 exit 0
