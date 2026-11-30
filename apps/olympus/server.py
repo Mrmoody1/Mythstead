@@ -1137,7 +1137,7 @@ def pc_add(body):
         cmd = ""
     elif win:       # pasted into PowerShell opened as administrator
         cmd = (f"[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; "
-               f"& ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing {base}/pc/install.ps1))) {key} {base}")
+               f"& ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing '{base}/pc/install.ps1'))) -Key '{key}' -Base '{base}'")
     else:
         cmd = f"curl -fsSL {base}/pc/install.sh | bash -s -- {key} {base}"
     return {"ok": True, "id": pc["id"], "name": name, "windows": win, "command": cmd}
