@@ -63,7 +63,7 @@ for m in json.load(sys.stdin):
     occ config:system:get blacklisted_files 2>/dev/null | grep -qx '.athena' || {
       occ config:system:set blacklisted_files 0 --value=.htaccess >/dev/null 2>&1
       occ config:system:set blacklisted_files 1 --value=.athena >/dev/null 2>&1; }
-    [ -n "$MID" ] && echo "  Athena's letters and bills are in your Drive, in Letters & bills (read-only: copy them into your own folders)"
+    [ -n "$MID" ] && [ -z "${MYTHSTEAD_UPDATE:-}" ] && echo "  Athena's letters and bills are in your Drive, in Letters & bills (read-only: copy them into your own folders)"
   fi
 
   have=$(sudo docker exec -u www-data hermes php occ config:system:get trusted_domains 2>/dev/null || true)
@@ -113,7 +113,7 @@ TS=$(setting TS_HERMES); TS=${TS:-7844}; set_s TS_HERMES "$TS"
 set_s TS_NEXTCLOUD "$NC_TS"
 for _ in $(seq 1 10); do curl -fs -m 2 -o /dev/null "http://127.0.0.1:$PORT/api/health" && break; sleep 1; done
 if curl -fs -m 2 -o /dev/null "http://127.0.0.1:$PORT/api/health"; then
-  echo "  Hermes is running on http://localhost:$PORT"
+  echo "  ✓ Hermes is running:  http://localhost:$PORT"
   # on your phone: https over Tailscale
   if [ -n "$HOST" ]; then
     timeout 30 sudo tailscale serve --bg --https="$TS" "$PORT" >/dev/null 2>&1 && { [ -n "${MYTHSTEAD:-}" ] || echo "  On your phone: https://$HOST:$TS"; } \

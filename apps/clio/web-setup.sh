@@ -45,7 +45,7 @@ set_s CLIO_URL "http://127.0.0.1:$PORT"
 TS=$(setting TS_CLIO); TS=${TS:-4444}; set_s TS_CLIO "$TS"
 for _ in $(seq 1 10); do curl -fs -m 2 -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 1; done
 if curl -fs -m 2 -o /dev/null "http://127.0.0.1:$PORT/"; then
-  echo "  Clio is running on http://localhost:$PORT"
+  echo "  ✓ Clio is running:  http://localhost:$PORT"
   # on your phone: https over Tailscale
   timeout 30 sudo tailscale serve --bg --https="$TS" "$PORT" >/dev/null 2>&1 || echo "  (No phone address for Clio yet: turn on HTTPS Certificates in the Tailscale admin page.)"
 else

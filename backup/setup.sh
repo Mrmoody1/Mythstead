@@ -116,7 +116,11 @@ if [ "$KOOFR_ENABLED" = 1 ] && ! has_place koofr; then
 fi
 
 # An update only needs the new command and the places list: no questions, no first backup
-if [ "${1:-}" = --refresh ]; then say "Backups updated (your places, password and sign-ins are unchanged)"; exit 0; fi
+if [ "${1:-}" = --refresh ]; then
+  if by_installer; then echo "  ✓ Up to date (your backup places, password and sign-ins are unchanged)"
+  else say "Backups updated (your places, password and sign-ins are unchanged)"; fi
+  exit 0
+fi
 
 # ---------------------------------------------------------------- 4. a backup drive (if one was chosen)
 say "Backup drive"

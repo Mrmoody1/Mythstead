@@ -135,12 +135,16 @@ for svc in apollo phantasos olympus; do
   fi
 done
 
+# From here each app's own setup runs as it does under the installer: its steps indented under the heading here,
+# download and package detail in the update log, and no first-time "do this next" steps.
+export MYTHSTEAD=1 MYTHSTEAD_UPDATE=1 MYTHSTEAD_LOG="$LOG"
+
 # ---------- 5. voice control (new in this version, or updated) ----------
 # (only if it's installed: it's optional, and can be added with  mythstead add echo)
 if { has apollo || has phantasos; } && unit echo; then
   say "Updating Echo (voice control)"
   PORT_ECHO=${PORT_ECHO:-8093} PORT_ECHO_VOICE=${PORT_ECHO_VOICE:-8094} PORT_ECHO_KOKORO=${PORT_ECHO_KOKORO:-8092} NAVIDROME_URL=http://127.0.0.1:${PORT_NAVIDROME:-4533} JELLYFIN_URL=http://127.0.0.1:${PORT_JELLYFIN:-8096} \
-    bash "$DEST/apps/echo/setup.sh" 2>&1 | tee -a "$LOG" | sed 's/^/  /' \
+    bash "$DEST/apps/echo/setup.sh" 2>&1 | tee -a "$LOG" \
     || warn "Voice control didn't finish. Everything else is updated; run the update again later to try once more."
 fi
 
@@ -149,30 +153,33 @@ if has apollo; then
   MD=$(grep -E '^MEDIA_DIR=' "$SETTINGS" | tail -1 | cut -d= -f2- | tr -d '"'); MD=${MD:-/srv/media}
   if [ -d "$MD/music" ]; then
     say "Checking your albums are in one piece"
-    timeout 600 python3 -u "$DEST/apps/apollo/tidy-music.py" --media "$MD" --albums </dev/null 2>&1 | tee -a "$LOG" | sed 's/^/  /'
+    N_AL=$(find "$MD/music" -mindepth 2 -maxdepth 2 -type d -not -path '*/.*' 2>/dev/null | wc -l)
+    echo "  ${D}·${R} Looking through $N_AL album$([ "$N_AL" = 1 ] || echo s)"
+    OUT_AL=$(timeout 600 python3 -u "$DEST/apps/apollo/tidy-music.py" --media "$MD" --albums --quiet </dev/null 2>&1); echo "$OUT_AL" >>"$LOG"
+    if [ -n "$OUT_AL" ]; then echo "$OUT_AL" | sed 's/^/  /'; else ok "Every album is already in one piece"; fi
   fi
 fi
 
 # ---------- 5c. Athena (documents): Mythstead's own app now; brings documents across from Paperless the first time ----------
 if has athena || [ -d /opt/athena ]; then
   if systemctl cat athena.service >/dev/null 2>&1; then say "Updating Athena (documents)"; else say "Moving Athena to Mythstead's own documents app"; fi
-  bash "$DEST/apps/athena/setup.sh" </dev/null 2>&1 | tee -a "$LOG" | sed 's/^/  /'
+  bash "$DEST/apps/athena/setup.sh" </dev/null 2>&1 | tee -a "$LOG"
   systemctl cat athena.service >/dev/null 2>&1 && ! systemctl is-active --quiet athena && FAILED+=(athena)
 fi
 
 # ---------- 5d. Chrysos (money): its own budget app now; brings an Actual budget across the first time ----------
-if [ -f /etc/mythstead-backup/env ]; then
+if sudo test -f /etc/mythstead-backup/env; then   # (root-only folder: a plain test can't see inside it)
   say "Updating Kronos (backups)"
-  bash "$DEST/backup/setup.sh" --refresh </dev/null 2>&1 | tee -a "$LOG" | sed 's/^/  /'
+  bash "$DEST/backup/setup.sh" --refresh </dev/null 2>&1 | tee -a "$LOG"
 fi
 if has chrysos || [ -d /opt/chrysos ]; then
   if unit chrysos; then say "Updating Chrysos (budget)"; else say "Moving Chrysos to Mythstead's own budget app"; fi
-  bash "$DEST/apps/chrysos/budget-setup.sh" </dev/null 2>&1 | tee -a "$LOG" | sed 's/^/  /'
+  bash "$DEST/apps/chrysos/budget-setup.sh" </dev/null 2>&1 | tee -a "$LOG"
   # Investments' cache moved from Redis to Valkey (same job, simpler open-source licence). Only the cache is
   # renewed: Ghostfolio's data is in /opt/chrysos/postgres and isn't touched.
   if sudo docker inspect -f '{{.Config.Image}}' chrysos-redis 2>/dev/null | grep -qv valkey; then
     say "Updating Chrysos Investments (its cache now uses Valkey)"
-    bash "$DEST/apps/chrysos/setup.sh" </dev/null 2>&1 | tee -a "$LOG" | grep -E "✓|✗|⚠|Waiting|Investments" | sed 's/^/  /'
+    CHRYSOS_NEW=0 bash "$DEST/apps/chrysos/setup.sh" </dev/null 2>&1 | tee -a "$LOG" | grep -E "✓|✗|⚠|Waiting"
   fi
   unit chrysos && ! systemctl is-active --quiet chrysos && FAILED+=(chrysos)
   # settings.env may have a new budget port: read it again for what follows
@@ -182,14 +189,14 @@ fi
 # ---------- 6. Clio's own app, on top of Audiobookshelf (when Clio is installed) ----------
 if has clio || [ -d /opt/clio ]; then
   if unit clio; then say "Updating Clio (books)"; else say "Adding Clio's own app (books, in the same style as Apollo and Phantasos)"; fi
-  bash "$DEST/apps/clio/web-setup.sh" 2>&1 | tee -a "$LOG" | sed 's/^/  /'
+  bash "$DEST/apps/clio/web-setup.sh" 2>&1 | tee -a "$LOG"
   unit clio && ! systemctl is-active --quiet clio && FAILED+=(clio)
 fi
 
 # ---------- 6b. Hermes's own app, on top of Nextcloud (when Hermes is installed) ----------
 if has hermes || [ -d /opt/hermes ]; then
   if unit hermes; then say "Updating Hermes (your Drive)"; else say "Adding Hermes's own app (your files, in the same style as Athena and Apollo)"; fi
-  bash "$DEST/apps/hermes/web-setup.sh" 2>&1 | tee -a "$LOG" | sed 's/^/  /'
+  bash "$DEST/apps/hermes/web-setup.sh" 2>&1 | tee -a "$LOG"
   unit hermes && ! systemctl is-active --quiet hermes && FAILED+=(hermes)
 fi
 
@@ -197,8 +204,7 @@ fi
 if [ -x /opt/AdGuardHome/AdGuardHome ]; then
   say "Aegis (ad blocking)"
   if [ -f "$SDIR/aegis.json" ]; then
-    python3 "$DEST/apps/aegis/defaults.py" apply 2>&1 | tee -a "$LOG" | sed 's/^/  /' || true
-    ok "Up to date"
+    python3 "$DEST/apps/aegis/defaults.py" apply 2>&1 | tee -a "$LOG" || true
   else
     echo "  To see what it blocks and switch on the recommended settings: Olympus → Aegis → Your devices & setup → Connect"
   fi

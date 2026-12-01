@@ -142,7 +142,7 @@ if __name__ == "__main__":
             for line in changed:
                 print("  ✓ " + line)
             if not changed:
-                print("  ✓ Already on (kept from before)")
+                print("  ✓ The recommended settings are already on")
         if what in ("names", "both", "apply"):
             n = names(c)
             if n:

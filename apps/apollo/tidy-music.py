@@ -804,8 +804,7 @@ def tidy_albums(music, quiet=False):
                 n = same_album(f, os.path.join(music, ".tagging"))
                 if n:
                     total += n; albums += 1
-                    if not quiet:
-                        print(f"✓ {ar} · {al}: {n} song{'s' if n != 1 else ''} joined the rest of the album")
+                    print(f"✓ {ar} · {al}: {n} song{'s' if n != 1 else ''} joined the rest of the album")
     try: os.rmdir(os.path.join(music, ".tagging"))
     except OSError: pass
     return total, albums
