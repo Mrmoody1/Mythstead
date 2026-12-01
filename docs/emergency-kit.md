@@ -23,12 +23,14 @@ Fill this in **by hand, in pen**, and keep it somewhere safe, away from the comp
 1. Install Mythstead again from your download (`bash install.sh`).
 2. Install the backup tools: `sudo apt install restic rclone`
 3. Find your backups. Each command below asks for the backup password.
-   - **On a USB drive or hard drive:** plug it in, then use the `Mythstead Backups` folder on it (older setups: `mythstead-restic`). List them:
-     `restic -r "/media/$USER/YOUR-DRIVE/Mythstead Backups" snapshots`
+   - **On a USB drive or hard drive:** plug it in (open it once in the Files app), then use the `Mythstead Backups` folder on it (older setups: `mythstead-restic`). Its files belong to the PC's system account, so drive commands start with `sudo`. List them:
+     `sudo restic -r "/media/$USER/YOUR-DRIVE/Mythstead Backups" snapshots`
    - **In Koofr:** make a new app password in Koofr, then connect it:
      `rclone config create mycloud koofr provider=koofr user=YOUR-EMAIL password=APP-PASSWORD --obscure`
    - **In another cloud (WebDAV):** `rclone config create mycloud webdav url=WEBDAV-ADDRESS vendor=other user=YOUR-USERNAME pass=YOUR-PASSWORD --obscure`
    - Then, for any cloud, list them: `restic -r rclone:mycloud:mythstead-backup snapshots`
 4. Restore the latest one into a new folder (use the same address as above):
-   `restic -r rclone:mycloud:mythstead-backup restore latest --target ~/restore`
+   - From a drive: `sudo restic -r "/media/$USER/YOUR-DRIVE/Mythstead Backups" restore latest --target ~/restore`, then make the files yours: `sudo chown -R $USER: ~/restore`
+   - From a cloud: `restic -r rclone:mycloud:mythstead-backup restore latest --target ~/restore`
+   - Just one file or folder? Add `--include` and its full path, for example `--include /srv/media/music/Oasis`
 5. Copy your data back from `~/restore`: music and films from the media folder, and each app's data from `var/lib/mythstead-backup/snap/…`. Each app's folder is named after where it lives (for example `opt/cerberus/data`).
