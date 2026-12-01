@@ -15,26 +15,26 @@ No subscriptions, and your data stays with you.
 
 **The main apps.** Setup asks about each one.
 
-| App           | What it is                                                                                  |
-|---------------|---------------------------------------------------------------------------------------------|
-| **Olympus**   | The home screen: everything at a glance, phone alerts and backups                           |
-| **Apollo**    | Music: every song you own, with offline downloads, lyrics and playlists                     |
-| **Phantasos** | Films and shows, with offline downloads, casting to the TV and watch-together               |
-| **Cerberus**  | Passwords, with the Bitwarden apps on your phone and browser                                |
+| App           | What it is                                                                                   |
+|---------------|----------------------------------------------------------------------------------------------|
+| **Olympus**   | The home screen: everything at a glance, phone alerts and backups                            |
+| **Apollo**    | Music: every song you own, with offline downloads, lyrics and playlists                      |
+| **Phantasos** | Films and shows, with offline downloads, casting to the TV and watch-together                |
+| **Cerberus**  | Passwords, with the Bitwarden apps on your phone and browser                                 |
 | **Chrysos**   | Your budget (bank statements sorted for you, bills ticked off) and investments (Trading 212) |
-| **Echo**      | Voice control for music and films: "play some Oasis"                                        |
-| **Kronos**    | Nightly, encrypted backups to USB drives, hard drives and clouds                            |
+| **Echo**      | Voice control for music and films: "play some Oasis"                                         |
+| **Kronos**    | Nightly, encrypted backups to USB drives, hard drives and clouds                             |
 
 **The extras.** Pick them during setup, or add them any time later.
 
-| App           | What it is                                                         |
-|---------------|--------------------------------------------------------------------|
-| **Mnemosyne** | Photos: your phone's photos backed up to your PC                   |
-| **Clio**      | Audiobooks, e-books and podcasts, with a reader and a sleep timer  |
+| App           | What it is                                                          |
+|---------------|---------------------------------------------------------------------|
+| **Mnemosyne** | Photos: your phone's photos backed up to your PC                    |
+| **Clio**      | Audiobooks, e-books and podcasts, with a reader and a sleep timer   |
 | **Aegis**     | Blocks ads, trackers and scam sites on your phone, wherever you are |
-| **Athena**    | Letters, bills and scans, searchable by any word                   |
-| **Hermes**    | Your own Drive, synced to your phone and computers                 |
-| **Hestia**    | Smart home: lights, plugs and heating in one place                 |
+| **Athena**    | Letters, bills and scans, searchable by any word                    |
+| **Hermes**    | Your own Drive, synced to your phone and computers                  |
+| **Hestia**    | Smart home: lights, plugs and heating in one place                  |
 
 **Built into Olympus**, nothing to install: **Argus** (drive health and temperatures), **Performance** (what's
 slowing the PC, power modes, a safe clean-up), **Iris** (your home network and internet speed) and **Talos**
@@ -63,18 +63,18 @@ slowing the PC, power modes, a safe clean-up), **Iris** (your home network and i
 **How much memory?** Any 64-bit PC from the last ten years or so will do. Memory matters most:
 
 <!-- linux -->
-| What you install                                     | Memory                        | For example                             |
-|------------------------------------------------------|-------------------------------|-----------------------------------------|
-| Music, films, passwords and budget                   | 4 GB works, 8 GB comfortable  | An old laptop or a mini PC              |
-| Plus voice control, investments, Athena, Clio, Aegis | 8 GB                          | A typical mini PC (Intel N100 and such) |
-| Everything, including photos and your Drive          | 16 GB                         | A desktop, or a mini PC with 16 GB      |
+| What you install                                     | Memory                       | For example                             |
+|------------------------------------------------------|------------------------------|-----------------------------------------|
+| Music, films, passwords and budget                   | 4 GB works, 8 GB comfortable | An old laptop or a mini PC              |
+| Plus voice control, investments, Athena, Clio, Aegis | 8 GB                         | A typical mini PC (Intel N100 and such) |
+| Everything, including photos and your Drive          | 16 GB                        | A desktop, or a mini PC with 16 GB      |
 <!-- /linux -->
 <!-- windows -->
-| What you install                                     | Memory         |
-|------------------------------------------------------|----------------|
-| Music, films, passwords and budget                   | 8 GB           |
-| Plus voice control, investments, Athena, Clio, Aegis | 12 GB          |
-| Everything, including photos and your Drive          | 16 GB or more  |
+| What you install                                     | Memory        |
+|------------------------------------------------------|---------------|
+| Music, films, passwords and budget                   | 8 GB          |
+| Plus voice control, investments, Athena, Clio, Aegis | 12 GB         |
+| Everything, including photos and your Drive          | 16 GB or more |
 
 Windows needs its own share, so these are about 4 GB more than on Linux. With 4 GB, Mythstead runs, but slowly:
 setup warns you and suggests leaving the heavy apps (photos, Drive, voice control, investments) out.
