@@ -288,7 +288,7 @@ fi
 ACCOUNT_USER=$(setting ACCOUNT_USER "")
 NEED_ACCOUNT=0
 [ -z "$ACCOUNT_USER" ] && [[ " ${WANT[*]} " =~ (apollo|phantasos|chrysos) ]] && NEED_ACCOUNT=1
-[[ " ${EXTRA[*]} " =~ (clio|hermes) ]] && NEED_ACCOUNT=1
+for a in clio hermes; do [[ " ${EXTRA[*]} " =~ " $a " ]] && ! was_removed "$a" && NEED_ACCOUNT=1; done   # kept ones have theirs
 if [ $NEED_ACCOUNT = 1 ] && [ -n "$GUIDED" ]; then
   MYTHSTEAD_USER=${MS_USER:-}; MYTHSTEAD_PASS=${MS_PASS:-}
   if [ -n "$ACCOUNT_USER" ] && [ -z "$MYTHSTEAD_PASS" ]; then
@@ -300,10 +300,15 @@ if [ $NEED_ACCOUNT = 1 ] && [ -n "$GUIDED" ]; then
   ACCOUNT_USER=$MYTHSTEAD_USER
 elif [ $NEED_ACCOUNT = 1 ]; then
   say "Your account"
-  echo "  One username and password for your music, films, budget and the extras, and for signing in to"
-  echo "  ${HOME_NAME}. (Your password manager, ${PASSWORDS_NAME}, gets its own master password later. Make that one different.)"
-  wd "The username and password you choose now: your Mythstead account."
-  MYTHSTEAD_USER=$(ask "Username" "${ACCOUNT_USER:-${USER:-$(id -un)}}")
+  if [ -n "$ACCOUNT_USER" ]; then
+    echo "  The new apps use your ${PRODUCT_NAME} account ($ACCOUNT_USER). Type its password, so they can be set up with it."
+    MYTHSTEAD_USER=$ACCOUNT_USER
+  else
+    echo "  One username and password for your music, films, budget and the extras, and for signing in to"
+    echo "  ${HOME_NAME}. (Your password manager, ${PASSWORDS_NAME}, gets its own master password later. Make that one different.)"
+    wd "The username and password you choose now: your Mythstead account."
+    MYTHSTEAD_USER=$(ask "Username" "${USER:-$(id -un)}")
+  fi
   while :; do
     flush; read -rsp "  Password (at least 8 characters, hidden): " MYTHSTEAD_PASS <&3; echo
     flush; read -rsp "  Same password again: " P2 <&3; echo
@@ -629,11 +634,12 @@ fi
 ok "Done: they show in ${HOME_NAME}"
 
 # ---------- 8a. the extras you picked ----------
+FAILED_EXTRAS=()
 for a in "${EXTRA[@]}"; do
   case $a in mnemosyne) say "Setting up Mnemosyne (photos)" ;; clio) say "Setting up Clio (books)" ;; aegis) say "Setting up Aegis (ad blocking)" ;;
              athena) say "Setting up Athena (documents)" ;; hermes) say "Setting up Hermes (your Drive)" ;; hestia) say "Setting up Hestia (smart home)" ;; esac
   MYTHSTEAD_USER="${MYTHSTEAD_USER:-}" MYTHSTEAD_PASS="${MYTHSTEAD_PASS:-}" /usr/local/bin/mythstead add "$a" 2>&1 | tee -a "$LOG" \
-    || warn "$a didn't finish. $( [ -n "$GUIDED" ] && echo "Run the setup again and tick it to carry on." || echo "Carry on later with:  mythstead add $a" )"
+    || { FAILED_EXTRAS+=("$a"); [ -z "$GUIDED" ] || warn "$a didn't finish. Run the setup again and tick it to carry on."; }
 done
 _p=${MYTHSTEAD_PASS:-}; HERMES_OWN_PASS=0; [ ${#_p} -ge 10 ] || HERMES_OWN_PASS=1; unset _p   # Hermes needs 10+ characters, else it got its own
 unset MYTHSTEAD_PASS
@@ -730,13 +736,14 @@ CERB_OPEN=0; has cerberus && ! sudo grep -q 'SIGNUPS_ALLOWED: "false"' /opt/cerb
   echo
   echo "Next steps"
   SN=0
+  for a in "${FAILED_EXTRAS[@]}"; do step "Finish setting up ${a^} (it stopped part-way):  mythstead add $a   (it carries on where it stopped)"; done
   [ $HAS_OLY = 1 ] && step "Open ${HOME_NAME} and sign in${ACCOUNT_USER:+ as $ACCOUNT_USER}. Its Getting started card walks you through the rest."
   [ $NO_PLACE = 1 ] && step "Add a backup place (a USB drive, a second drive or a cloud) in ${HOME_NAME} › Settings › Backups. Nothing is backed up until you do."
   [ $CERB_OPEN = 1 ] && step "Passwords: open ${PASSWORDS_NAME} and create your account, with its own master password. Then run:  mythstead cerberus-lock"
-  new_extra mnemosyne && step "Photos: open Mnemosyne and create your account (the first one is the admin). On your phone: the Immich app, server $(U 6443)"
-  new_extra hestia && step "Smart home: open Hestia and follow its welcome steps. Then run:  mythstead hestia-connect"
-  new_extra hermes && step "Your Drive on your other devices: the Nextcloud app (phone) or Nextcloud desktop app, server $(U "${TS_NEXTCLOUD:-7843}")"
-  [ -z "$BEFORE_APPS" ] && { has apollo || has phantasos; } && \
+  new_extra mnemosyne && ! was_removed mnemosyne && step "Photos: open Mnemosyne and create your account (the first one is the admin). On your phone: the Immich app, server $(U 6443)"
+  new_extra hestia && ! was_removed hestia && step "Smart home: open Hestia and follow its welcome steps. Then run:  mythstead hestia-connect"
+  new_extra hermes && ! was_removed hermes && step "Your Drive on your other devices: the Nextcloud app (phone) or Nextcloud desktop app, server $(U "${TS_NEXTCLOUD:-7843}")"
+  [ -z "$BEFORE_APPS$REMOVED_APPS" ] && { has apollo || has phantasos; } && \
     step "Add your music and films: drop them in $MEDIA_DIR/inbox, or on the drop box in ${HOME_NAME}. They're named and filed for you."
   is_server && step "Show your main PC in ${HOME_NAME} too: Settings › PCs › + Add a PC  (or: mythstead add-pc)"
   step "Fill in your emergency kit (the list at the end of setup, and docs/emergency-kit.md). Keep it away from this PC."
@@ -800,8 +807,8 @@ kit(){ printf '     %s☐ %s%s\n' "$Y" "$1" "$R"; }
 [[ " ${WANT[*]} " =~ " cerberus " ]] && kit "${PASSWORDS_NAME} master password (when you make your vault)"
 [ "$DO_BACKUP" = 1 ]                 && kit "Backup password"
 [ "$CLOUD_ON" = 1 ]                  && kit "Your cloud's login (the email and password of the cloud your backups go to)"
-new_extra mnemosyne                  && kit "Mnemosyne email and password (when you make your account)"
-new_extra hestia                     && kit "Hestia username and password (when you make your account)"
+new_extra mnemosyne                  && kit "Mnemosyne email and password$(was_removed mnemosyne || echo ' (when you make your account)')"
+new_extra hestia                     && kit "Hestia username and password$(was_removed hestia || echo ' (when you make your account)')"
 new_extra aegis                      && kit "Aegis admin username and password"
 new_extra hermes && [ "$HERMES_OWN_PASS" = 1 ] && kit "Hermes (your Drive) username and password"
 kit "This PC's login password"

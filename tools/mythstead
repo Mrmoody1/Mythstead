@@ -164,7 +164,7 @@ PY
       has chrysos && printf '  mythstead add %-10s %s%s\n' investments "${MONEY_NAME} investments (ISAs, Trading 212)" "$([ "${CHRYSOS_INVESTMENTS:-1}" != 0 ] && echo '   ✓ installed')"
       exit 0
     fi
-    bash "$DEST/apps/$a/setup.sh" || { echo "✗ $(opt_info "$a" | cut -d'|' -f1) didn't finish. $( [ -n "${MYTHSTEAD_GUIDED:-}" ] && echo "Run the setup again and tick it to carry on." || echo "Run  mythstead add $a  again to carry on." )"; exit 1; }
+    bash "$DEST/apps/$a/setup.sh" || { echo "  ✗ $(opt_info "$a" | cut -d'|' -f1) didn't finish. $( [ -n "${MYTHSTEAD_GUIDED:-}" ] && echo "Run the setup again and tick it to carry on." || echo "Run  mythstead add $a  again to carry on." )"; exit 1; }
     has "$a" || set_s MYTHSTEAD_APPS "${MYTHSTEAD_APPS:+$MYTHSTEAD_APPS,}$a"
     sudo systemctl restart olympus
     echo "  ✓ $(opt_info "$a" | cut -d'|' -f1) is in ${HOME_NAME} now. Backups include it from tonight." ;;

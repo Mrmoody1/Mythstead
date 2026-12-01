@@ -92,10 +92,12 @@ EOF
 sudo systemctl daemon-reload
 sudo systemctl enable --now clio-tidy.timer >/dev/null 2>&1 && echo "  ✓ On"
 
-MADE=0
+MADE=0   # 1 = Clio has its account (made now, or kept from before)
 if [ -n "${MYTHSTEAD_PASS:-}" ]; then
-  OUT=$(python3 "$(cd "$(dirname "$0")/../.." && pwd)/tools/first-accounts.py" clio "http://127.0.0.1:$PORT" "$MEDIA_DIR" 2>&1) && MADE=1
-  echo "  ✓ $OUT"
+  OUT=$(python3 "$(cd "$(dirname "$0")/../.." && pwd)/tools/first-accounts.py" clio "http://127.0.0.1:$PORT" "$MEDIA_DIR" 2>&1) && rc=0 || rc=$?
+  if [ $rc = 0 ] || [ $rc = 3 ]; then MADE=1; echo "  ✓ $OUT"; else echo "  ⚠ $OUT"; fi
+elif curl -fsS -m 5 "http://127.0.0.1:$PORT/status" 2>/dev/null | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("isInit") else 1)' 2>/dev/null; then
+  MADE=1; echo "  ✓ Books already has an account (kept)"
 fi
 
 say "Clio's own app (the same look as Apollo and Phantasos)"

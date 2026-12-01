@@ -24,6 +24,7 @@ switch_on(){
   say "Automatic on/off for your devices"
   echo "  So your phone never loses the internet when this PC is off, this PC adds itself as your"
   echo "  devices' DNS while Aegis is running, and takes itself off before it shuts down or sleeps."
+  if [ "${REUSE_KEY:-0}" != 1 ]; then
   echo "  It needs a Tailscale key that can change DNS settings and nothing else:"
   echo
   echo "  1. Open https://login.tailscale.com/admin/settings/trust-credentials"
@@ -31,14 +32,19 @@ switch_on(){
   echo "  2. Credential → OAuth. Under scopes, give DNS: Write, nothing else. Description: aegis-switch"
   echo "  3. Generate. It shows a Client ID and a Client secret (shown once)."
   echo
-  read -rp "  Client ID: " CID </dev/tty
-  read -rsp "  Client secret (hidden, paste it): " CSEC </dev/tty; echo
-  [ -n "$CID" ] && [ -n "$CSEC" ] || { echo "Nothing entered, nothing changed."; return 1; }
+  fi
   HERE="$(cd "$(dirname "$0")" && pwd)"
   sudo install -m 755 "$HERE/aegis-switch" /usr/local/bin/aegis-switch
-  sudo install -d -m 700 /etc/aegis-switch
-  CID="$CID" CSEC="$CSEC" sudo --preserve-env=CID,CSEC sh -c 'umask 077; python3 -c "import json,os; json.dump({\"client_id\": os.environ[\"CID\"], \"client_secret\": os.environ[\"CSEC\"]}, open(\"/etc/aegis-switch/oauth.json\", \"w\"))"'
-  unset CSEC
+  if [ "${REUSE_KEY:-0}" = 1 ]; then
+    echo "  Using the Tailscale key you gave it before."
+  else
+    read -rp "  Client ID: " CID </dev/tty
+    read -rsp "  Client secret (hidden, paste it): " CSEC </dev/tty; echo
+    [ -n "$CID" ] && [ -n "$CSEC" ] || { echo "  Nothing entered, nothing changed."; return 1; }
+    sudo install -d -m 700 /etc/aegis-switch
+    CID="$CID" CSEC="$CSEC" sudo --preserve-env=CID,CSEC sh -c 'umask 077; python3 -c "import json,os; json.dump({\"client_id\": os.environ[\"CID\"], \"client_secret\": os.environ[\"CSEC\"]}, open(\"/etc/aegis-switch/oauth.json\", \"w\"))"'
+    unset CSEC
+  fi
   if ! OUT=$(sudo aegis-switch status 2>&1) || ! grep -q '"listed"' <<<"$OUT"; then
     echo "  ✗ Tailscale didn't accept it: $OUT"
     echo "  Check the scope is DNS: Write, copy both again, and rerun:  mythstead aegis-switch"
@@ -181,6 +187,11 @@ if [ ! -x "$DIR/AdGuardHome" ]; then
     curl -fsSL https://raw.githubusercontent.com/AdguardTeam/AdGuardHome/master/scripts/install.sh | sudo sh -s -- -v
   fi
 fi
+# the program and your settings are here but not its service ("mythstead uninstall" keeps them): put the service back
+if ! systemctl cat AdGuardHome.service >/dev/null 2>&1; then
+  say "Putting AdGuard Home's service back (your Aegis settings are kept)"
+  quiet sudo "$DIR/AdGuardHome" -s install || { echo "  ✗ Couldn't put AdGuard Home's service back. See:  $DIR/AdGuardHome -s status"; exit 1; }
+fi
 
 # Start after Tailscale, and keep trying if its address isn't there yet (for example just after start-up)
 sudo mkdir -p /etc/systemd/system/AdGuardHome.service.d
@@ -255,6 +266,8 @@ fi
 say "Switch it on for your devices"
 if [ -f /etc/systemd/system/aegis-switch.service ]; then
   echo "  ✓ Already on: your devices use Aegis whenever this PC is on."
+elif sudo test -s /etc/aegis-switch/oauth.json; then   # switched on before an uninstall, which kept its key
+  REUSE_KEY=1 switch_on || echo "  Not switched on. Try again any time:  mythstead aegis-switch"
 else
   echo "  Aegis is installed but your devices don't use it yet, so nothing has changed for them."
   echo "  Is this PC on all the time (a home server)?"
