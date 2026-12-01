@@ -447,7 +447,7 @@ def check_phone(S):
              "Run:  mythstead fix")
     # Aegis switching itself on and off for your devices needs its Tailscale key: if that key stops working, this PC
     # can't take itself off your devices' DNS when it shuts down, and phones lose the internet while it's off
-    if os.path.exists("/etc/systemd/system/aegis-switch.service"):
+    if os.path.exists("/etc/systemd/system/aegis-switch.service") and run(["systemctl", "is-enabled", "aegis-switch"], 10)[1].strip() == "enabled":
         rc, out = run(["sudo", "-n", "/usr/local/bin/aegis-switch", "status"], 30)
         if rc == 0 and '"listed"' in out:
             ok("Aegis can switch your devices over by itself (its Tailscale key works)")
