@@ -529,6 +529,7 @@ if [ $DO_BACKUP = 1 ]; then
 fi
 
 # ---------- 8. the mythstead command ----------
+say "Setting up the PC health, network and security checks (Argus, Iris and Talos)"
 sudo install -m 755 "$DEST/tools/mythstead" /usr/local/bin/mythstead
 
 # ---------- 8c. Argus: drive health (each drive's own SMART report, every 30 minutes) ----------
@@ -624,6 +625,8 @@ UNIT
 sudo systemctl daemon-reload && sudo systemctl enable --now talos-check.timer >>"$LOG" 2>&1
 sudo systemctl start talos-check.service >>"$LOG" 2>&1 || true
 fi
+
+ok "Done: they show in ${HOME_NAME}"
 
 # ---------- 8a. the extras you picked ----------
 for a in "${EXTRA[@]}"; do
