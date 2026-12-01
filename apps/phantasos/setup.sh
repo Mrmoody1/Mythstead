@@ -20,7 +20,7 @@ fi
 . "$(dirname "${BASH_SOURCE[0]}")/../../tools/look.sh"   # say, quiet, chatter: one tidy block per app under the installer
 
 # ---------- 1. Jellyfin ----------
-if ! dpkg -s jellyfin >/dev/null 2>&1; then
+if ! pkg_installed jellyfin || ! pkg_installed jellyfin-server; then
   say "Installing Jellyfin (the films server Phantasos uses, about 150 MB)"
   . /etc/os-release
   # Ubuntu family (Mint 22 -> noble) uses Jellyfin's ubuntu repo; Debian, Raspberry Pi OS and LMDE use its debian one

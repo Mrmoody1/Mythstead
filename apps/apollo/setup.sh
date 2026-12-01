@@ -30,7 +30,7 @@ else
 fi
 
 # ---------- Navidrome ----------
-if [ "${SKIP_NAVIDROME:-0}" != "1" ] && ! dpkg -s navidrome >/dev/null 2>&1 && ! curl -fs "$NAVIDROME_URL/ping" >/dev/null 2>&1; then
+if [ "${SKIP_NAVIDROME:-0}" != "1" ] && ! pkg_installed navidrome && ! curl -fs "$NAVIDROME_URL/ping" >/dev/null 2>&1; then
   if [ -n "$MYTHSTEAD" ]; then yn=y; say "Installing Navidrome (the music server Apollo uses)"
   else bold "Navidrome (the music server Apollo uses) isn't installed."; read -r -p "Install it now? [Y/n] " yn; fi
   if [[ ! "$yn" =~ ^[Nn] ]]; then

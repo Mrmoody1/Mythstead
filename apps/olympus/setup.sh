@@ -36,3 +36,4 @@ if ! systemctl is-active --quiet olympus; then
   journalctl -u olympus -n 15 --no-pager -o cat 2>/dev/null | sed 's/^/    /'
   exit 1
 fi
+echo "  ✓ Olympus is running:  http://localhost:${PORT_OLYMPUS:-${OLYMPUS_PORT:-8097}}"

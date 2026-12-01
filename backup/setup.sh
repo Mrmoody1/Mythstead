@@ -143,7 +143,7 @@ else
   echo "  1. Make a free account at https://koofr.eu"
   echo "  2. In Koofr: Preferences → Password → App passwords → generate one called mythstead-backup"
   if [ -n "${MYTHSTEAD_GUIDED:-}" ]; then [ -n "${MS_KOOFR_EMAIL:-}" ] && yn=y || yn=n
-  else read -rp "Set up Koofr now? [y/N] " yn </dev/tty; fi
+  else read -rp "  Set up Koofr now? [y/N] " yn </dev/tty; fi
   if [[ "$yn" =~ ^[Yy] ]]; then
     if [ -n "${MYTHSTEAD_GUIDED:-}" ]; then KEMAIL=$MS_KOOFR_EMAIL; KPASS=${MS_KOOFR_PASS:-}
     else
@@ -198,7 +198,7 @@ else
 say "Running the first backup now"
 sudo /usr/local/bin/mythstead-backup backup || true
 fi
-if [ -n "$(sudo /usr/local/bin/mythstead-backup list 2>/dev/null)" ]; then
+if sudo /usr/local/bin/mythstead-backup list 2>/dev/null | grep -qE '^[0-9a-f]{8} '; then   # a real snapshot, not a message
   say "Test restore"
   sudo /usr/local/bin/mythstead-backup test || true
 fi

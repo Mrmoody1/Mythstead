@@ -6,6 +6,9 @@
 
 by_installer(){ [ -n "${MYTHSTEAD:-}" ]; }
 
+# a package that's really installed (dpkg -s also says yes for one that was removed but kept its settings files)
+pkg_installed(){ dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'; }
+
 say(){
   if by_installer; then printf '  \033[2m·\033[0m %s\n' "$*"
   else printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; fi

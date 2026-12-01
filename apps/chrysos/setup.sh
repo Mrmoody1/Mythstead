@@ -135,6 +135,8 @@ bash "$(dirname "${BASH_SOURCE[0]}")/budget-setup.sh"
 
 if [ -n "${MYTHSTEAD_AUTO:-}" ]; then   # from the installer: it makes the investments account straight after this
   say "The budget uses your Mythstead account. Your investments account is made for you next."
+elif by_installer && [ "${CHRYSOS_NEW:-1}" = 0 ]; then
+  say "Your budget and investments accounts are kept from before"
 else
 say "Done"
 cat <<EOF

@@ -26,7 +26,7 @@ sudo chown "$(id -u):$(id -g)" "$DOCS" "$DROP"
 
 say "Installing what reads your documents (free programs: OCRmyPDF, Tesseract, Poppler)"
 NEED=""
-for p in ocrmypdf tesseract-ocr tesseract-ocr-eng poppler-utils img2pdf; do dpkg -s "$p" >/dev/null 2>&1 || NEED="$NEED $p"; done
+for p in ocrmypdf tesseract-ocr tesseract-ocr-eng poppler-utils img2pdf; do pkg_installed "$p" || NEED="$NEED $p"; done
 if [ -n "$NEED" ]; then
   for t in 1 2 3; do
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $NEED >/dev/null 2>&1 && break

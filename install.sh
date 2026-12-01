@@ -211,6 +211,8 @@ fi
 
 # ---------- 2. questions ----------
 BEFORE_APPS=$(setting MYTHSTEAD_APPS "")     # what was here before this run (empty on a first install)
+REMOVED_APPS=$(setting MYTHSTEAD_REMOVED_APPS "")   # what "mythstead uninstall" took away (their data was kept)
+was_removed(){ [[ ",$REMOVED_APPS," == *",$1,"* ]]; }
 part 2 "Your choices" "Which apps, where your files go, and your account. Nothing is installed until you've answered."
 WANT=(); EXTRA=()
 if [ -n "$GUIDED" ]; then
@@ -241,9 +243,10 @@ fi
 echo "  ${D}Extras:${R}"
 extra(){ # key, question, heavy(0/1)
   if had "$1"; then ok "$2 (installed)"; return 0; fi
-  local q=$2
+  local q=$2 def=N
+  was_removed "$1" && { q="$q (you had it before: its data is kept)"; def=Y; }
   if [ "$3" = 1 ] && [ "${RAM_GB:-0}" -lt 8 ]; then q="$q (needs 8 GB of memory; this PC has ${RAM_GB} GB)"; fi
-  if ask_yn "$q" N; then EXTRA+=("$1"); fi
+  if ask_yn "$q" "$def"; then EXTRA+=("$1"); fi
   return 0
 }
 extra mnemosyne "Mnemosyne: your photo home: your phone's photos backed up to this PC" 1
@@ -369,7 +372,7 @@ APPS_LIST=$(IFS=,; echo "${WANT[*]}")$( [ $HAVE_ODYSSEUS = 1 ] && echo ",odysseu
 # keep the extra apps added later with  mythstead add  (photos, books, …)
 for x in mnemosyne:/opt/mnemosyne clio:/opt/clio aegis:/opt/AdGuardHome athena:/opt/athena hermes:/opt/hermes hestia:/opt/hestia; do
   a=${x%%:*}
-  { [[ ",$(setting MYTHSTEAD_APPS ""),"  == *",$a,"* ]] || [ -d "${x#*:}" ]; } && [[ ",$APPS_LIST," != *",$a,"* ]] && APPS_LIST="$APPS_LIST,$a"
+  { [[ ",$(setting MYTHSTEAD_APPS ""),"  == *",$a,"* ]] || { [ -d "${x#*:}" ] && ! was_removed "$a"; }; } && [[ ",$APPS_LIST," != *",$a,"* ]] && APPS_LIST="$APPS_LIST,$a"
 done
 
 write_settings(){
@@ -383,6 +386,7 @@ SUPPORT_EMAIL=$SUPPORT_EMAIL
 SUPPORT_URL=$SUPPORT_URL
 LATEST_URL=$LATEST_URL
 MYTHSTEAD_APPS=$APPS_LIST
+MYTHSTEAD_REMOVED_APPS=
 ACCOUNT_USER=$ACCOUNT_USER
 MEDIA_DIR=$MEDIA_DIR
 OLYMPUS_PORT=$P_OLY
@@ -476,7 +480,7 @@ if [[ " ${WANT[*]} " =~ " chrysos " ]]; then
   NEW_CHRYSOS=1; sudo test -d /opt/chrysos && NEW_CHRYSOS=0
   say "Setting up $MONEY_NAME (money)"
   AUTO=""; [ $NEW_CHRYSOS = 1 ] && [ -n "${MYTHSTEAD_PASS:-}" ] && AUTO=1
-  MYTHSTEAD_AUTO=$AUTO CHRYSOS_INVESTMENTS=$DO_INVEST dockersh "bash '$DEST/apps/chrysos/setup.sh'" 2>&1 | tee -a "$LOG" || warn "$MONEY_NAME didn't finish. See $LOG"
+  MYTHSTEAD_AUTO=$AUTO CHRYSOS_NEW=$NEW_CHRYSOS CHRYSOS_INVESTMENTS=$DO_INVEST dockersh "bash '$DEST/apps/chrysos/setup.sh'" 2>&1 | tee -a "$LOG" || warn "$MONEY_NAME didn't finish. See $LOG"
   set -a; . "$SETTINGS"; set +a
   if [ $NEW_CHRYSOS = 1 ] && [ "$DO_INVEST" = 1 ]; then
     # Investments (Ghostfolio) logs in with a security token instead of a password: make it and show it once
@@ -583,7 +587,7 @@ sudo visudo -cf /tmp/mythstead-serve.sudoers >/dev/null && sudo install -m 440 /
 sudo rm -f /tmp/mythstead-serve.sudoers
 
 # ---------- 8d. Performance: power mode and clean-up from Olympus ----------
-dpkg -s tlp >/dev/null 2>&1 || sudo apt-get install -y -qq power-profiles-daemon >>"$LOG" 2>&1 || true   # not if TLP runs power here: they'd clash
+dpkg-query -W -f='${Status}' tlp 2>/dev/null | grep -q 'install ok installed' || sudo apt-get install -y -qq power-profiles-daemon >>"$LOG" 2>&1 || true   # not if TLP runs power here: they'd clash
 sudo install -m 755 "$DEST/tools/mythstead-perf.sh" /usr/local/bin/mythstead-perf
 PERF=/usr/local/bin/mythstead-perf
 echo "$USER ALL=(root) NOPASSWD: $PERF power-set *, $PERF cleanup-preview, $PERF cleanup" | sudo tee /tmp/mythstead-perf.sudoers >/dev/null

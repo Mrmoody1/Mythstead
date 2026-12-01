@@ -45,7 +45,7 @@ check(){
     if docker_ready "$dir"; then out+=("$key|1||"); else out+=("$key|0||"); fi
   done
   for pkg in jellyfin tailscale; do
-    dpkg -s "$pkg" >/dev/null 2>&1 || dpkg -s "$pkg-server" >/dev/null 2>&1 || continue
+    { dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null || dpkg-query -W -f='${Status}' "$pkg-server" 2>/dev/null; } | grep -q 'install ok installed' || continue
     local p=$pkg; [ "$pkg" = jellyfin ] && p=jellyfin-server
     cur=$(dpkg-query -W -f '${Version}' "$p" 2>/dev/null); new=$(apt-cache policy "$p" 2>/dev/null | awk '/Candidate:/{print $2}')
     [ -n "$new" ] && [ "$new" != "$cur" ] && [ "$new" != "(none)" ] && out+=("$pkg|1|$cur|$new") || out+=("$pkg|0|$cur|")
