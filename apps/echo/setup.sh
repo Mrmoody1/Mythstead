@@ -49,7 +49,7 @@ SIZE=${ECHO_MODEL_SIZE:-$([ "${RAM_GB:-4}" -ge 6 ] && echo large || echo small)}
 get_model(){ # name folder description
   [ -f "$2/am/final.mdl" ] && return 0
   say "Downloading the $3"
-  command -v unzip >/dev/null || sudo apt-get install -y -qq unzip >/dev/null
+  command -v unzip >/dev/null || quiet sudo apt-get install -y -qq unzip
   local tmp; tmp=$(mktemp -d)
   if ! curl -fsSL --retry 3 -o "$tmp/model.zip" "https://alphacephei.com/vosk/models/$1.zip"; then rm -rf "$tmp"; return 1; fi
   unzip -q "$tmp/model.zip" -d "$tmp" || { rm -rf "$tmp"; return 1; }

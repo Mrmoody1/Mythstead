@@ -20,8 +20,9 @@ sudo -v
 
 # ---------------------------------------------------------------- 1. tools
 say "Installing restic $RESTIC_VER, rclone and rsync"
-sudo apt-get update -qq
-sudo apt-get install -y -qq rsync bzip2 curl python3 >/dev/null
+# (quiet: on Ubuntu Server, apt's restart check prints its report on the screen otherwise)
+quiet sudo apt-get update -qq
+quiet sudo apt-get install -y -qq rsync bzip2 curl python3
 if ! /usr/local/bin/restic version 2>/dev/null | grep -q "$RESTIC_VER"; then
   curl -fsSL "https://github.com/restic/restic/releases/download/v$RESTIC_VER/restic_${RESTIC_VER}_linux_amd64.bz2" \
     | bunzip2 | sudo tee /usr/local/bin/restic >/dev/null
@@ -30,7 +31,7 @@ fi
 if ! command -v rclone >/dev/null; then
   TMPD=$(mktemp -d)
   curl -fsSL -o "$TMPD/rclone.deb" https://downloads.rclone.org/rclone-current-linux-amd64.deb
-  sudo dpkg -i "$TMPD/rclone.deb" >/dev/null
+  quiet sudo dpkg -i "$TMPD/rclone.deb"
   rm -rf "$TMPD"
 fi
 { /usr/local/bin/restic version; rclone version 2>/dev/null | head -1; } | chatter || true

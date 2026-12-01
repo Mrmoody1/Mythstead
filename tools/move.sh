@@ -96,7 +96,7 @@ pack(){
 
 from(){
   local SRC="${1:-}"; [[ "$SRC" == *@* ]] || die "Say which PC to move from, like:  mythstead move from you@old-pc"
-  command -v ssh >/dev/null || sudo apt-get install -y -qq openssh-client >/dev/null
+  command -v ssh >/dev/null || sudo apt-get install -y -qq openssh-client >/dev/null 2>&1
   echo; here "the NEW one, the PC you're moving TO"
   echo "${B}Moving Mythstead from $SRC to this PC${R}"
   # one connection, one password prompt

@@ -23,7 +23,7 @@ KEY="${1:-}"; BASE="${2:-}"
 [ "$(uname -s)" = Linux ] || die "This is for Linux. On Windows, see Olympus › Settings › Your PCs."
 command -v tailscale >/dev/null || die "Tailscale isn't on this PC. Install it and sign in with the same account as your server, then run this again."
 tailscale ip -4 >/dev/null 2>&1 || die "Tailscale is installed but not connected. Turn it on (sudo tailscale up), then run this again."
-command -v python3 >/dev/null || sudo apt-get install -y -qq python3 >/dev/null
+command -v python3 >/dev/null || sudo apt-get install -y -qq python3 >/dev/null 2>&1
 
 echo "${B}Letting Olympus show this PC${R}"
 sudo -v || die "Your password is needed to set it up."
