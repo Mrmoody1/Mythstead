@@ -3,7 +3,8 @@
 For the developer only: it is NOT in the download. Keep it in ~/mythstead-dev/ on the main PC.
 
     python3 ~/mythstead-dev/upstream-check.py        the report, on screen
-    (it reads the tested versions from ~/mythstead/versions.conf, which comes with every release)
+    (it reads the tested versions from ~/mythstead/versions.conf, which comes with every release; a tested.conf
+     next to this file, with lines like TESTED_NTFY="2.38.3", records ones tested since)
     python3 ~/mythstead-dev/upstream-check.py --notify         the same, and a phone alert (ntfy) when something is new
                                                      since the last alert (reads ~/.mythstead/settings.env)
     python3 ~/mythstead-dev/upstream-check.py --install-timer  run it with --notify every Monday morning (a user timer)
@@ -24,27 +25,39 @@ import json, os, re, subprocess, sys, time, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATE = os.path.expanduser("~/.mythstead/upstream-seen.json")
-GENERAL = ["breaking", "deprecat", "removed", "no longer", "renamed", "migration", "minimum", "requires", "dropped"]
+# Words in release notes that matter to Mythstead. A plain word matches as a whole word ("auth" isn't "author"),
+# "stem*" matches anything starting with it, and anything with punctuation in it is matched as written.
+GENERAL = ["breaking change*", "breaking:", "deprecat*", "no longer support*", "removed support", "dropped support",
+           "renamed", "minimum supported", "migration required", "manual migration", "must be updated", "action required",
+           "security", "cve-*"]   # security fixes: a reason to move a pin sooner
 
 # name, GitHub repo, TESTED_* key, floating?, what Mythstead relies on (words to look for in the release notes)
 APPS = [
     ("Jellyfin", "jellyfin/jellyfin", "JELLYFIN", True,
-     ["authorization", "x-emby", "header", "authenticatebyname", "startup wizard", "/startup", "api key", "apikey", "virtualfolders", "library"]),
+     ["authorization", "authentication", "x-emby*", "header*", "authenticatebyname", "startup wizard", "/startup", "api key*", "apikey*", "virtualfolders"]),
     ("Navidrome", "navidrome/navidrome", "NAVIDROME", True,
-     ["subsonic", "createadmin", "/auth", "ping", "scanner", "scanschedule", "musicfolder", "navidrome.toml", "config"]),
+     ["subsonic", "createadmin", "/auth", "/ping", "scanschedule", "scanner.schedule", "musicfolder", "navidrome.toml"]),
     ("AdGuard Home", "AdguardTeam/AdGuardHome", "ADGUARD", True,
-     ["/control", "api", "install/configure", "filtering", "upstream", "yaml", "configuration", "bind_hosts", "service"]),
-    ("ntfy", "binwiederhier/ntfy", "NTFY", True, ["v1/health", "health", "auth", "base-url", "cache", "publish"]),
+     ["/control", "install/configure", "http api", "api", "filtering rule*", "upstream dns", "yaml", "bind_hosts", "configuration file"]),
+    ("ntfy", "binwiederhier/ntfy", "NTFY", True, ["v1/health", "health", "auth-*", "base-url", "cache-file", "upstream-base-url"]),
     ("Tailscale", "tailscale/tailscale", "TAILSCALE", True,
-     ["tailscale serve", "serve", "--bg", "https", "status --json", "magicdns", "nameserver", "oauth", "api"]),
-    ("Vaultwarden", "dani-garcia/vaultwarden", "VAULTWARDEN", False, ["signups_allowed", "admin", "/alive", "database", "web-vault"]),
-    ("Ghostfolio", "ghostfolio/ghostfolio", "GHOSTFOLIO", False, ["access token", "security token", "auth", "health", "environment", "redis", "postgres"]),
-    ("Audiobookshelf", "advplyr/audiobookshelf", "AUDIOBOOKSHELF", False, ["api", "/init", "/status", "library", "auth", "token"]),
-    ("Immich", "immich-app/immich", "IMMICH", False, ["api", "/server/ping", ".env", "docker-compose", "upload_location", "postgres", "vectorchord", "env"]),
-    ("Nextcloud", "nextcloud/server", "NEXTCLOUD", False, ["occ", "php", "trusted_domains", "overwritehost", "cron", "app api"]),
-    ("Home Assistant", "home-assistant/core", "HOME_ASSISTANT", False, ["onboarding", "auth", "long-lived", "manifest", "api"]),
-    ("restic", "restic/restic", "RESTIC", False, ["repository format", "snapshots", "--json", "rclone", "restore"]),
+     ["tailscale serve", "serve", "--bg", "--https", "status --json", "magicdns", "nameserver*", "oauth", "https cert*"]),
+    ("Vaultwarden", "dani-garcia/vaultwarden", "VAULTWARDEN", False, ["signups_allowed", "signups", "admin token", "/alive", "web-vault", "database migration*"]),
+    ("Ghostfolio", "ghostfolio/ghostfolio", "GHOSTFOLIO", False, ["access token", "security token", "authentication", "/health", "environment variable*", "redis", "postgres*"]),
+    ("Audiobookshelf", "advplyr/audiobookshelf", "AUDIOBOOKSHELF", False, ["/init", "/status", "/api/", "authentication", "api token*", "access token*"]),
+    ("Immich", "immich-app/immich", "IMMICH", False, ["/server/ping", ".env", "docker-compose", "upload_location", "postgres*", "vectorchord", "environment variable*"]),
+    ("Nextcloud", "nextcloud/server", "NEXTCLOUD", False, ["occ", "php 8*", "trusted_domains", "overwritehost", "overwriteprotocol", "background job*"]),
+    ("Home Assistant", "home-assistant/core", "HOME_ASSISTANT", False, ["onboarding", "long-lived", "manifest.json", "auth provider*", "trusted_proxies", "http integration"]),
+    ("restic", "restic/restic", "RESTIC", False, ["repository format", "repository version", "--json", "--password-file", "rclone backend"]),
 ]
+
+
+def pattern(word):
+    if word.endswith("*"):
+        return re.compile(r"(?<![a-z0-9])" + re.escape(word[:-1]), re.I)
+    if re.fullmatch(r"[a-z0-9 ]+", word):
+        return re.compile(r"(?<![a-z0-9])" + re.escape(word) + r"s?(?![a-z0-9])", re.I)
+    return re.compile(re.escape(word), re.I)
 
 
 def read_conf(path):
@@ -97,6 +110,7 @@ def local_version(key):
 
 def check():
     conf = read_conf(os.path.join(ROOT, "versions.conf")) or read_conf(os.path.expanduser("~/mythstead/versions.conf"))
+    conf.update(read_conf(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tested.conf")))   # noted since the release
     rows, look = [], []
     for name, repo, key, floating, words in APPS:
         tested = conf.get("TESTED_" + key, "")
@@ -121,10 +135,10 @@ def check():
                 if not newer(r["tag_name"], tested):
                     continue
                 hits = []
+                pats = [(w.rstrip("*"), pattern(w)) for w in words + GENERAL]
                 for line in (r.get("body") or "").splitlines():
-                    low = line.lower()
-                    found = [w for w in words + GENERAL if w in low]
-                    if found and len(line.strip()) > 3:
+                    found = [w for w, p in pats if p.search(line)]
+                    if found and len(line.strip()) > 3 and not line.strip().startswith("[") :
                         hits.append({"line": line.strip()[:220], "words": found})
                 row["notes"].append({"version": r["tag_name"], "date": (r.get("published_at") or "")[:10], "url": r.get("html_url", ""),
                                      "hits": hits[:8], "more": max(0, len(hits) - 8)})
@@ -146,7 +160,10 @@ def show(rows, look):
     print(f"\n\033[33m{len(look)} need{'s' if len(look) == 1 else ''} a look\033[0m (floating ones first: they reach people straight away)")
     for r in sorted(look, key=lambda r: not r["floating"]):
         print(f"\n▸ {r['app']} {r['tested']} → {r['latest']}{'   (floating)' if r['floating'] else ''}")
-        for n in r["notes"]:
+        for i, n in enumerate(r["notes"]):
+            if i == 3:                               # the newest three in detail; the rest are on GitHub
+                print(f"  … and {len(r['notes']) - 3} older release{'s' if len(r['notes']) != 4 else ''} since {r['tested']}: https://github.com/{r['repo']}/releases")
+                break
             print(f"  {n['version']} ({n['date']})  {n['url']}")
             for h in n["hits"]:
                 print(f"    · {h['line']}   \033[2m[{', '.join(h['words'])}]\033[0m")
