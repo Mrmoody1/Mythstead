@@ -138,8 +138,11 @@ if __name__ == "__main__":
         if what == "check":
             call(c, "GET", "/control/status"); sys.exit(0)
         if what in ("apply", "both"):
-            for line in apply(c, "--force" in sys.argv):
+            changed = list(apply(c, "--force" in sys.argv))
+            for line in changed:
                 print("  ✓ " + line)
+            if not changed:
+                print("  ✓ Already on (kept from before)")
         if what in ("names", "both", "apply"):
             n = names(c)
             if n:
