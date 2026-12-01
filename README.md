@@ -269,8 +269,9 @@ keeping your settings and data.
    films not filed, forgotten passwords.
 2. **`mythstead selftest`** checks everything in about a minute and says what to do about anything wrong.
 3. **`mythstead status`** shows what's running, and **`mythstead logs <app>`** shows why something stopped.
-4. **Still stuck?** Email {{SUPPORT_EMAIL}} or message us on {{SUPPORT_URL}}, with the report the self-test saves
-   (`~/.mythstead/selftest-latest.txt`).
+4. **Still stuck?** Run **`mythstead report`**: it makes one file with what support needs (no passwords in it).
+   Email it to {{SUPPORT_EMAIL}} or message us on {{SUPPORT_URL}}. **REPORTING-A-PROBLEM.md** walks through it,
+   and is also where to send ideas.
 
 <!-- linux -->
 **To remove Mythstead:** `mythstead uninstall`. Your media, backups and app data are kept (add `--everything` to

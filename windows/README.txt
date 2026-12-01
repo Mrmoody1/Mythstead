@@ -27,4 +27,5 @@ run Mythstead Setup again, and turn the antivirus back on when it's finished.
 Mythstead runs whenever you're signed in to Windows. To remove it:
 Settings > Apps > Installed apps > Mythstead > Uninstall. Your media folder and backups are kept.
 
-Help: docs\troubleshooting.md inside the "mythstead" folder, or the contact details on the Patreon page.
+Help: docs\troubleshooting.md inside the "mythstead" folder. Something wrong? "Reporting a problem.txt"
+(next to this file) shows how to make a report and send it to us. Ideas are welcome there too.

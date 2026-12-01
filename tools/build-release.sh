@@ -12,7 +12,7 @@ NAME="mythstead-$MYTHSTEAD_VERSION"; [ $UPDATE = 1 ] && NAME="mythstead-update-$
 OUT="$ROOT/dist"; STAGE=$(mktemp -d)
 mkdir -p "$OUT" "$STAGE/$NAME"
 (cd "$ROOT" && tar cf - --exclude=./.git --exclude=./dist --exclude=__pycache__ --exclude='*.pyc' \
-  --exclude=./tools/rebrand.py --exclude=./tools/build-release.sh --exclude=./tools/pin-versions.sh --exclude=./windows --exclude=./apps/olympus/chrysos.json .) | (cd "$STAGE/$NAME" && tar xf -)
+  --exclude=./tools/rebrand.py --exclude=./tools/build-release.sh --exclude=./tools/pin-versions.sh --exclude=./tools/upstream-check.py --exclude=./windows --exclude=./apps/olympus/chrysos.json .) | (cd "$STAGE/$NAME" && tar xf -)
 find "$STAGE/$NAME" -name '*.sh' -exec chmod +x {} +
 chmod +x "$STAGE/$NAME/tools/mythstead"
 [ $UPDATE = 1 ] && echo "This download updates an existing Mythstead. It can't install one from scratch." > "$STAGE/$NAME/UPDATE_ONLY"
@@ -31,7 +31,7 @@ fi
 for v in SELLER_NAME SUPPORT_EMAIL SUPPORT_URL; do
   [ -n "${!v:-}" ] || { echo "✗ $v is empty in mythstead.conf. Fill it in, then build again."; rm -rf "$STAGE"; exit 1; }
 done
-for f in "$STAGE/$NAME/LICENSE.txt" "$STAGE/$NAME/README.md"; do
+for f in "$STAGE/$NAME/LICENSE.txt" "$STAGE/$NAME/README.md" "$STAGE/$NAME/REPORTING-A-PROBLEM.md"; do
   python3 - "$f" "$SELLER_NAME" "$SUPPORT_EMAIL" "$SUPPORT_URL" <<'PY'
 import sys
 p, name, mail, url = sys.argv[1:]
@@ -39,8 +39,9 @@ s = open(p).read().replace("{{SELLER_NAME}}", name).replace("{{SUPPORT_EMAIL}}",
 open(p, "w").write(s)
 PY
 done
-# the README has Linux-only and Windows-only parts: each download keeps just its own
-python3 - "$STAGE/$NAME/README.md" "$( [ $WINDOWS = 1 ] && echo windows || echo linux )" <<'PY'
+# the README and the problem-reporting guide have Linux-only and Windows-only parts: each download keeps just its own
+for f in README.md REPORTING-A-PROBLEM.md; do
+python3 - "$STAGE/$NAME/$f" "$( [ $WINDOWS = 1 ] && echo windows || echo linux )" <<'PY'
 import re, sys
 p, keep = sys.argv[1:]
 drop = "linux" if keep == "windows" else "windows"
@@ -50,12 +51,14 @@ s = re.sub(rf"<!-- /?{keep} -->\n", "", s)
 s = re.sub(r"\n{3,}", "\n\n", s)
 open(p, "w").write(s)
 PY
-if grep -n "<!--" "$STAGE/$NAME/README.md"; then echo "✗ README markers left over."; rm -rf "$STAGE"; exit 1; fi
+if grep -n "<!--" "$STAGE/$NAME/$f"; then echo "✗ $f markers left over."; rm -rf "$STAGE"; exit 1; fi
+done
 if grep -rl "{{[A-Z_]*}}" "$STAGE/$NAME" --include='*.md' --include='*.txt'; then echo "✗ Unfilled {{…}} left in the files above."; rm -rf "$STAGE"; exit 1; fi
 if [ $WINDOWS = 1 ]; then
   # Windows download: "Mythstead Setup" + its scripts, with the same Mythstead inside (run in WSL)
   W="$STAGE/mythstead-windows-$MYTHSTEAD_VERSION"; mkdir -p "$W"
   cp "$ROOT/windows/Mythstead Setup.cmd" "$ROOT/windows/README.txt" "$W/"
+  cp "$STAGE/$NAME/REPORTING-A-PROBLEM.md" "$W/Reporting a problem.txt"   # next to README.txt, where Windows people look
   cp -r "$ROOT/windows/setup" "$W/setup"
   mv "$STAGE/$NAME" "$W/mythstead"
   # Windows PowerShell 5 reads scripts without a BOM as ANSI, which breaks characters like – and …

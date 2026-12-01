@@ -319,6 +319,7 @@ elif d.get("error"): print("✗", d["error"])
 elif d.get("missing"): print("⚠ Still not ready:", ", ".join(m["name"] for m in d["missing"]), "- Tailscale can take a few minutes. Try again shortly.")
 else: print("✓ Every app opens on your phone now.")' "$r" ;;
   selftest|self-test|check) exec python3 "$DEST/tools/selftest.py" "${@:2}" ;;
+  report|bug-report) exec python3 "$DEST/tools/report.py" "${@:2}" ;;
   uninstall) exec bash "$DEST/tools/uninstall.sh" "${@:2}" ;;
   logs)   # an app's service log (needs admin rights to read), or its container's log
     U="${2:-olympus}"
@@ -331,6 +332,7 @@ ${C}${PRODUCT_NAME}${R}: ${PRODUCT_TAGLINE}
 
   mythstead status          what's running, and the addresses
   mythstead selftest        check everything works (apps, accounts, filing, backups, phone addresses); --signin tests your password too
+  mythstead report          make one file to send to support when something's wrong (no passwords in it)
   mythstead addresses       the welcome sheet: addresses and first steps
   mythstead alert-test      send a test alert to your phone
   mythstead backup          back up now   (also: backup list | test | check)

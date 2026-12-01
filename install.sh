@@ -45,7 +45,7 @@ ok(){ printf '  %s✓%s %s\n' "$C" "$R" "$*"; }
 warn(){ printf '  ⚠ %s\n' "$*"; }
 die(){ printf '\n  ✗ %s\n\n' "$*"; exit 1; }
 # anything that stops the installer without its own message still says where, so it can be fixed
-trap 'rc=$?; printf "\n  ✗ Setup stopped unexpectedly (step at line %s, code %s). Details: %s\n\n" "$LINENO" "$rc" "$LOG"' ERR
+trap 'rc=$?; printf "\n  ✗ Setup stopped unexpectedly (step at line %s, code %s). Details: %s\n    To send us a report:  python3 %s/tools/report.py   (see REPORTING-A-PROBLEM.md)\n\n" "$LINENO" "$rc" "$LOG" "$SRC"' ERR
 flush(){ while read -r -t 0.05 -n 256 _ <&3 2>/dev/null; do :; done; }   # forget keys pressed while it was busy
 ask_yn(){ # question default(Y/N)
   local a; flush; read -rp "  $1 [$( [ "$2" = Y ] && echo Y/n || echo y/N )] " a <&3; a=${a:-$2}; [[ "$a" =~ ^[Yy] ]]; }

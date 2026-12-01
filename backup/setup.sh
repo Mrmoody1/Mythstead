@@ -212,11 +212,15 @@ if [ $NEW_PASS = 1 ] && [ -n "${MYTHSTEAD_GUIDED:-}" ] && [ -n "${MYTHSTEAD_KIT:
   ( umask 077; printf '%s\t%s\n' "Backup password (needed to restore if this PC dies)" "$(sudo cat "$CONF/restic-pass")" >> "$MYTHSTEAD_KIT" )
   sudo touch "$CONF/.password-shown"
 elif [ $NEW_PASS = 1 ]; then
+  # straight to the screen: the installer copies everything else into its log, and the password must never be in there
+  OUTDEV=/dev/stdout; { : >/dev/tty; } 2>/dev/null && OUTDEV=/dev/tty
+  {
   printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "Your backup password. It's on this PC too, but if the PC dies, you need it:"
   PW=$(sudo cat "$CONF/restic-pass"); LINE=$(printf '─%.0s' $(seq 1 $(( ${#PW} + 4 ))))
   printf '     \033[1;33m┌%s┐\n     │  %s  │\n     └%s┘\033[0m\n' "$LINE" "$PW" "$LINE"; unset PW
   echo "     Keep it with your cloud login, if you use one. Never send it to anyone, and never type it into a website or chat."
   echo "     Show it again later with:  sudo cat $CONF/restic-pass"
+  } >"$OUTDEV"
   sudo touch "$CONF/.password-shown"
   echo
   read -rp "     Press Enter once it's written down. " _ </dev/tty || true

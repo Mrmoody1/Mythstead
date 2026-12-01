@@ -8,10 +8,11 @@ The quick checks first, then the common problems. Each one says what you'll see,
 mythstead selftest        # checks everything (apps, accounts, filing, backups, phone addresses) and says what to do
 mythstead status          # what's running (● running  ○ stopped), with addresses
 mythstead logs olympus    # the last 40 lines from one app: olympus, apollo, phantasos, navidrome, jellyfin…
+mythstead report          # one file for support, with the self-test and logs (passwords taken out)
 ```
 
 On Windows, open **Mythstead** from the Start menu's Terminal list, or run `wsl -d Mythstead` in a terminal, then type `mythstead selftest`.
-Need help? Send support the file `~/.mythstead/selftest-latest.txt` (a self-test also runs by itself a minute after setup).
+Need help? Run `mythstead report` and send support the file it makes: REPORTING-A-PROBLEM.md has the steps.
 
 In Olympus, a red dot in the sidebar means that app isn't answering. Argus, Iris and Talos explain their own problems in plain words, with the fix.
 
@@ -153,7 +154,7 @@ bash install.sh            # from the unzipped download: a fresh install picks y
 
 ## Still stuck?
 
-Run `mythstead status` and `mythstead logs <the app>`, and send both to support. The address is in the README and in **Olympus › Settings › Account › Help and support**. Never send passwords, keys or your emergency kit: support will never ask for them.
+Run `mythstead report` and send support the file it makes (REPORTING-A-PROBLEM.md has the steps). The address is in the README and in **Olympus › Settings › Account › Help and support**. Never send passwords, keys or your emergency kit: support will never ask for them.
 
 ## Windows: Docker Desktop
 

@@ -578,7 +578,7 @@ def main():
             print(f"\033[33m⚠ Everything works, with {len(warns)} warning{'s' if len(warns) != 1 else ''}.\033[0m")
         else:
             print("\033[32m✓ Everything works.\033[0m")
-        print("  Report saved: ~/.mythstead/selftest-latest.txt (send it to support if you need help)")
+        print("  Saved in ~/.mythstead/selftest-latest.txt. Need help? Run  mythstead report  and send support the file it makes.")
     return 1 if fails else (2 if warns else 0)
 
 
