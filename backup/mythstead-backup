@@ -438,7 +438,10 @@ valid_snap(){ [[ "$1" =~ ^[0-9a-f]{8,64}$ || "$1" = latest ]]; }
 
 case "${1:-backup}" in
   backup|now) backup ;;
-  list) while IFS=$'\t' read -r id repo; do echo "== $id =="; "$R" -r "$repo" snapshots --compact; done < <(repos) ;;
+  list) n=0; while IFS=$'\x1f' read -r id kind repo mount usb name; do n=1   # say so when a drive isn't here, never just nothing
+          if [ "$kind" = drive ] && ! drive_ok "$mount"; then echo "== ${name:-$id}: not plugged in. Plug it in (or open it once in the Files app), then try again."; continue; fi
+          echo "== ${name:-$id} =="; "$R" -r "$repo" snapshots --compact; done < <(places)
+        [ $n = 1 ] || echo "No backup places yet. Add one in Olympus › Settings › Backups." ;;
   places) n=0; while IFS=$'\x1f' read -r id kind repo mount usb name; do n=1
             state=""; [ "$kind" = drive ] && ! drive_ok "$mount" && state="  (not plugged in)"
             printf '  %-22s %-6s %s%s\n' "$name" "$kind" "$repo" "$state"; done < <(places)

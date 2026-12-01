@@ -71,11 +71,13 @@ sudo docker rm -f mythstead-ntfy >/dev/null 2>&1; done_
 
 # 4. Native apps: Navidrome, Jellyfin, AdGuard Home
 step "Removing Navidrome, Jellyfin and AdGuard Home"
+# stop them first: removing a package takes away its service file but can leave the program running
+sudo systemctl disable --now navidrome jellyfin >/dev/null 2>&1
 # only the packages that are really here: apt removes nothing at all if one name in the list doesn't exist
 PKGS=""; for p in navidrome jellyfin jellyfin-server jellyfin-web; do dpkg -s "$p" >/dev/null 2>&1 && PKGS="$PKGS $p"; done
 [ -n "$PKGS" ] && sudo apt-get $( [ $EVERYTHING = 1 ] && echo purge || echo remove ) -y -qq $PKGS >/dev/null 2>&1
 [ -x /opt/AdGuardHome/AdGuardHome ] && sudo /opt/AdGuardHome/AdGuardHome -s uninstall >/dev/null 2>&1
-sudo rm -rf /etc/systemd/system/AdGuardHome.service.d; sudo systemctl daemon-reload
+sudo rm -rf /etc/systemd/system/AdGuardHome.service.d; sudo systemctl daemon-reload; sudo systemctl reset-failed >/dev/null 2>&1
 if command -v ufw >/dev/null; then   # Aegis's firewall openings for your Tailscale devices
   for proto in udp tcp; do sudo ufw delete allow in on tailscale0 to any port 53 proto $proto >/dev/null 2>&1; done
 fi
