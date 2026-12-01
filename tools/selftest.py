@@ -445,6 +445,18 @@ def check_phone(S):
     if isinstance(j, dict) and j.get("missing"):
         warn("Olympus says these have no phone address yet: " + ", ".join(m.get("name", m.get("key", "?")) for m in j["missing"]),
              "Run:  mythstead fix")
+    # Aegis switching itself on and off for your devices needs its Tailscale key: if that key stops working, this PC
+    # can't take itself off your devices' DNS when it shuts down, and phones lose the internet while it's off
+    if os.path.exists("/etc/systemd/system/aegis-switch.service"):
+        rc, out = run(["sudo", "-n", "/usr/local/bin/aegis-switch", "status"], 30)
+        if rc == 0 and '"listed"' in out:
+            ok("Aegis can switch your devices over by itself (its Tailscale key works)")
+        elif re.search(r"\b40[13]\b|invalid|unauthori", out, re.I):
+            fail("Aegis's Tailscale key doesn't work any more, so this PC can't take itself off your devices' DNS when it's off",
+                 "Give it a new key:  mythstead aegis-switch   (or stop it switching:  sudo systemctl disable --now aegis-switch aegis-switch-check.timer)")
+        elif "password is required" not in out:
+            last = out.strip().splitlines()[-1][:120] if out.strip() else "no answer"
+            warn(f"Couldn't ask Tailscale whether Aegis is switched on: {last}", "Run the self-test again in a few minutes")
 
 
 def check_background(S):
