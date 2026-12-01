@@ -93,12 +93,19 @@ def unit_exists(unit):
     return run(["systemctl", "cat", unit], 5)[0] == 0
 
 
-def docker_state(name):
+def pick_docker():
+    """How this user can reach Docker right now: plain (in the docker group), with sudo (password still cached), or not at all."""
     for cmd in (["docker"], ["sudo", "-n", "docker"]):
-        rc, out = run(cmd + ["inspect", "-f", "{{.State.Status}} {{.State.Restarting}} {{.RestartCount}}", name], 10)
-        if rc == 0:
-            return out.strip()
+        if run(cmd + ["ps", "-q"], 10)[0] == 0:
+            return cmd
     return None
+
+
+def docker_state(name):
+    if DOCKER is None:
+        return None
+    rc, out = run(DOCKER + ["inspect", "-f", "{{.State.Status}} {{.State.Restarting}} {{.RestartCount}}", name], 10)
+    return out.strip() if rc == 0 else None
 
 
 def is_wsl():
@@ -166,6 +173,8 @@ def check_apps(S):
     head("Apps answering")
     apps = [a for a in S.get("MYTHSTEAD_APPS", "").split(",") if a]
     P = lambda k, d: S.get(k) or d
+    if DOCKER is None:
+        info("Didn't look inside Docker (that needs your password): run  mythstead selftest  in a terminal for every check")
     want = []
     if "apollo" in apps or "phantasos" in apps:
         want.append(("Olympus (home screen)", "olympus", f"http://127.0.0.1:{P('PORT_OLYMPUS', 8097)}/"))
@@ -179,7 +188,7 @@ def check_apps(S):
         want.append(("Cerberus (passwords)", "docker:cerberus", f"http://127.0.0.1:{P('PORT_CERBERUS', 8222)}/alive"))
     if "chrysos" in apps:
         want.append(("Chrysos (budget)", "chrysos", f"http://127.0.0.1:{P('PORT_BUDGET', 5006)}/"))
-        if docker_state("chrysos-ghostfolio") is not None:
+        if S.get("CHRYSOS_INVESTMENTS", "1") != "0" or docker_state("chrysos-ghostfolio") is not None:
             want.append(("Chrysos investments", "docker:chrysos-ghostfolio", f"http://127.0.0.1:{P('PORT_INVESTMENTS', 3333)}/api/v1/health"))
     extra = {"mnemosyne": ("Mnemosyne (photos)", "docker:immich_server", "http://127.0.0.1:2283/api/server/ping"),
              "clio": ("Clio (books)", "docker:clio", f"http://127.0.0.1:{P('PORT_CLIO', 8098)}/"),
@@ -201,10 +210,10 @@ def check_apps(S):
             ok(name)
             continue
         why = ""
-        if unit.startswith("docker:"):
+        if unit.startswith("docker:") and DOCKER:
             st = docker_state(unit[7:])
             why = f" (its container is {st.split()[0] if st else 'missing'})"
-        elif unit:
+        elif unit and not unit.startswith("docker:"):
             st = systemd(unit)
             why = " (it's running but not answering yet; if it restarted in the last few minutes, try again soon)" if st == "active" else f" (its service is {st or 'missing'})"
         fix = (f"Start it with:  sudo docker start {unit[7:]}" if unit.startswith("docker:") else
@@ -216,7 +225,7 @@ def check_apps(S):
         else:
             fail(f"{name} isn't answering{why}", fix)
     # containers stuck restarting
-    rc, out = run(["sudo", "-n", "docker", "ps", "-a", "--format", "{{.Names}}\t{{.Status}}"], 15)
+    rc, out = run(DOCKER + ["ps", "-a", "--format", "{{.Names}}\t{{.Status}}"], 15) if DOCKER else (1, "")
     if rc == 0:
         stuck = [l.split("\t")[0] for l in out.splitlines() if "\t" in l and re.search(r"Restarting|Exited \([1-9]", l.split("\t")[1])]
         if stuck:
@@ -276,8 +285,10 @@ def check_accounts(S, password):
         if isinstance(j, dict):
             (ok if j.get("isInit") else fail)("Books has its account" if j.get("isInit") else "Books (Audiobookshelf) has no account yet",
                                               "Run:  mythstead add clio")
-    if "hermes" in apps:
-        rc, out = run(["sudo", "-n", "docker", "exec", "-u", "33", "hermes", "php", "occ", "status", "--output=json"], 30)
+    if "hermes" in apps and DOCKER is None:
+        info("Your Drive's setup wasn't checked (that needs your password: run the self-test in a terminal)")
+    elif "hermes" in apps:
+        rc, out = run(DOCKER + ["exec", "-u", "33", "hermes", "php", "occ", "status", "--output=json"], 30)
         try:
             st = json.loads(out[out.index("{"):])
             if st.get("installed") and not st.get("maintenance") and not st.get("needsDbUpgrade"):
@@ -516,6 +527,14 @@ def main():
     started = time.time()
     if not JSON:
         print(f"\033[38;2;224;128;95m\033[1mMythstead self-test\033[0m  ({time.strftime('%d %b %Y %H:%M')})")
+    # Looking inside the apps needs Docker: without the docker group (until you log out and in once) that means sudo,
+    # so ask for the password once rather than skip those checks or report them as broken
+    global DOCKER
+    DOCKER = pick_docker()
+    if DOCKER is None and sys.stdin.isatty() and not JSON:
+        print("  A few checks look inside the apps, which needs your password (it isn't saved).")
+        subprocess.run(["sudo", "-v"])
+        DOCKER = pick_docker()
     for fn in (check_system, check_apps, lambda s: check_accounts(s, password), check_filing, check_backups,
                check_phone, check_background, check_ports):
         try:
@@ -556,5 +575,6 @@ try:
 except (OSError, ValueError):
     BOOT_S = 10 ** 6
 JSON = False
+DOCKER = None
 if __name__ == "__main__":
     sys.exit(main())
