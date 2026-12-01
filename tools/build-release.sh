@@ -12,7 +12,7 @@ NAME="mythstead-$MYTHSTEAD_VERSION"; [ $UPDATE = 1 ] && NAME="mythstead-update-$
 OUT="$ROOT/dist"; STAGE=$(mktemp -d)
 mkdir -p "$OUT" "$STAGE/$NAME"
 (cd "$ROOT" && tar cf - --exclude=./.git --exclude=./dist --exclude=__pycache__ --exclude='*.pyc' \
-  --exclude=./tools/rebrand.py --exclude=./tools/build-release.sh --exclude=./tools/pin-versions.sh --exclude=./windows --exclude=./apps/olympus/chrysos.json .) | (cd "$STAGE/$NAME" && tar xf -)
+  --exclude=./tools/rebrand.py --exclude=./tools/build-release.sh --exclude=./tools/pin-versions.sh --exclude=./tools/upstream-check.py --exclude=./windows --exclude=./apps/olympus/chrysos.json .) | (cd "$STAGE/$NAME" && tar xf -)
 find "$STAGE/$NAME" -name '*.sh' -exec chmod +x {} +
 chmod +x "$STAGE/$NAME/tools/mythstead"
 [ $UPDATE = 1 ] && echo "This download updates an existing Mythstead. It can't install one from scratch." > "$STAGE/$NAME/UPDATE_ONLY"

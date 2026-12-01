@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Upstream check: new versions of the apps Mythstead builds on, and whether their notes touch what Mythstead uses.
-For the developer (it comes in the download, but buyers never need it).
+For the developer only: it is NOT in the download. Keep it in ~/mythstead-dev/ on the main PC.
 
-    python3 tools/upstream-check.py                  the report, on screen
-    python3 tools/upstream-check.py --notify         the same, and a phone alert (ntfy) when something is new
+    python3 ~/mythstead-dev/upstream-check.py        the report, on screen
+    (it reads the tested versions from ~/mythstead/versions.conf, which comes with every release)
+    python3 ~/mythstead-dev/upstream-check.py --notify         the same, and a phone alert (ntfy) when something is new
                                                      since the last alert (reads ~/.mythstead/settings.env)
-    python3 tools/upstream-check.py --install-timer  run it with --notify every Monday morning (a user timer)
-    python3 tools/upstream-check.py --json           for other tools (a future support app, say)
+    python3 ~/mythstead-dev/upstream-check.py --install-timer  run it with --notify every Monday morning (a user timer)
+    python3 ~/mythstead-dev/upstream-check.py --json           for other tools (a future support app, say)
 
 Two kinds of app:
   floating  installed at the newest version on the day (Jellyfin, Navidrome, AdGuard Home, ntfy, Tailscale):
