@@ -116,10 +116,10 @@ if curl -fs -m 2 -o /dev/null "http://127.0.0.1:$PORT/api/health"; then
   echo "  Hermes is running on http://localhost:$PORT"
   # on your phone: https over Tailscale
   if [ -n "$HOST" ]; then
-    timeout 30 sudo tailscale serve --bg --https="$TS" "$PORT" >/dev/null 2>&1 && echo "  On your phone: https://$HOST:$TS" \
+    timeout 30 sudo tailscale serve --bg --https="$TS" "$PORT" >/dev/null 2>&1 && { [ -n "${MYTHSTEAD:-}" ] || echo "  On your phone: https://$HOST:$TS"; } \
       || echo "  (No phone address for Hermes yet: turn on HTTPS Certificates in the Tailscale admin page.)"
   fi
-  echo "  Sign in with your Hermes (Drive) account. Nextcloud stays at https://${HOST:-<this PC>}:$NC_TS for its phone and computer apps."
+  [ -n "${MYTHSTEAD:-}" ] || echo "  Sign in with your Hermes (Drive) account. Nextcloud stays at https://${HOST:-<this PC>}:$NC_TS for its phone and computer apps."
 else
   echo "  Hermes didn't start. See why with:  journalctl -u hermes -n 30 --no-pager"
 fi

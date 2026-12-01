@@ -11,7 +11,7 @@ DIR=/opt/AdGuardHome
 WEB_PORT=3080   # its admin page, on this PC only
 TS_PORT=4553    # the admin page over Tailscale (https)
 CONF="$HOME/.mythstead/aegis.json"
-say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
+. "$(dirname "${BASH_SOURCE[0]}")/../../tools/look.sh"   # say, quiet, chatter: one tidy block per app under the installer
 wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
 TSIP=$(tailscale ip -4 2>/dev/null | head -1 || true)
@@ -40,7 +40,7 @@ switch_on(){
   CID="$CID" CSEC="$CSEC" sudo --preserve-env=CID,CSEC sh -c 'umask 077; python3 -c "import json,os; json.dump({\"client_id\": os.environ[\"CID\"], \"client_secret\": os.environ[\"CSEC\"]}, open(\"/etc/aegis-switch/oauth.json\", \"w\"))"'
   unset CSEC
   if ! OUT=$(sudo aegis-switch status 2>&1) || ! grep -q '"listed"' <<<"$OUT"; then
-    echo "✗ Tailscale didn't accept it: $OUT"
+    echo "  ✗ Tailscale didn't accept it: $OUT"
     echo "  Check the scope is DNS: Write, copy both again, and rerun:  mythstead aegis-switch"
     sudo rm -f /etc/aegis-switch/oauth.json; return 1
   fi
@@ -92,12 +92,12 @@ HOOK
   sudo systemctl daemon-reload
   sudo systemctl enable aegis-switch.service aegis-switch-check.timer >/dev/null 2>&1
   sudo systemctl restart aegis-switch.service && sudo systemctl start aegis-switch-check.timer
-  echo "✓ $(sudo aegis-switch status | python3 -c 'import json,sys; d=json.load(sys.stdin); print("Aegis is on for your devices" if d["listed"] else "Aegis is off for your devices (it isn'"'"'t answering)")')"
+  echo "  ✓ $(sudo aegis-switch status | python3 -c 'import json,sys; d=json.load(sys.stdin); print("Aegis is on for your devices" if d["listed"] else "Aegis is off for your devices (it isn'"'"'t answering)")')"
   echo
   echo "  Last step, in the same Tailscale admin page: open DNS and switch on 'Override DNS servers'"
   echo "  (if it's already on, leave it)."
   read -rp "  Press Enter when that's done " _ </dev/tty || true
-  echo "✓ All set. Your phone uses Aegis while this PC is on, and normal internet when it's off."
+  echo "  ✓ All set. Your phone uses Aegis while this PC is on, and normal internet when it's off."
   echo "  (A power cut or crash can't warn Tailscale first: then it switches over within 2 minutes of"
   echo "   the PC coming back, and until then turn off 'Use Tailscale DNS' in the phone's Tailscale app.)"
 }
@@ -123,7 +123,7 @@ open(p, "w").write("\n".join(l for l in lines if l.strip() != f"- {ip}"))
 PY
     sudo ufw status 2>/dev/null | grep -q "Status: active" && { sudo ufw delete allow from "$NET" to any port 53 proto udp >/dev/null 2>&1; sudo ufw delete allow from "$NET" to any port 53 proto tcp >/dev/null 2>&1; }
     sudo systemctl restart AdGuardHome
-    echo "✓ Aegis no longer answers on your home network ($LAN)."
+    echo "  ✓ Aegis no longer answers on your home network ($LAN)."
     echo "  ${B}Set your router's DNS back to automatic${R} (or to your internet provider's), or home devices lose the internet."
     return 0
   fi
@@ -149,7 +149,7 @@ if not any(l.strip() == f"- {ip}" for l in lines):
         sys.exit("bind_hosts not found")
 open(p, "w").write("\n".join(lines))
 PY
-  [ $? = 0 ] || { echo "✗ Couldn't update Aegis's settings."; return 1; }
+  [ $? = 0 ] || { echo "  ✗ Couldn't update Aegis's settings."; return 1; }
   if sudo ufw status 2>/dev/null | grep -q "Status: active"; then
     sudo ufw allow from "$NET" to any port 53 proto udp comment 'Aegis DNS for the home network' >/dev/null
     sudo ufw allow from "$NET" to any port 53 proto tcp comment 'Aegis DNS for the home network' >/dev/null
@@ -160,8 +160,8 @@ import socket, sys
 pkt = b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x07example\x03com\x00\x00\x01\x00\x01"
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(5); s.sendto(pkt, (sys.argv[1], 53)); s.recv(512)
 PY
-  then echo "✓ Aegis now answers on your home network at ${B}$LAN${R}"
-  else echo "✗ Aegis isn't answering on $LAN yet. Try:  sudo systemctl restart AdGuardHome"; return 1; fi
+  then echo "  ✓ Aegis now answers on your home network at ${B}$LAN${R}"
+  else echo "  ✗ Aegis isn't answering on $LAN yet. Try:  sudo systemctl restart AdGuardHome"; return 1; fi
   echo
   echo "${B}Two settings in your router${R} (usually at http://$(ip -4 route | awk '/default/ {print $3; exit}'), login on its sticker):"
   echo "  1. Give this PC a fixed address: find 'DHCP reservation' or 'Address reservation' and reserve $LAN for it."
@@ -196,21 +196,21 @@ sudo systemctl daemon-reload
 
 if curl -fsS -m 3 -o /dev/null "http://127.0.0.1:3000/control/install/get_addresses" 2>/dev/null; then
   say "Setting up Aegis"
-  echo "Choose a username and password for Aegis's admin page."
+  echo "  Choose a username and password for Aegis's admin page."
   wd "Your Aegis admin username and password."
   if [ -n "${MYTHSTEAD_GUIDED:-}" ] && [ -n "${MYTHSTEAD_USER:-}" ] && [ ${#MYTHSTEAD_PASS} -ge 8 ]; then
-    AUSER=$MYTHSTEAD_USER; P1=$MYTHSTEAD_PASS; P2=$P1; PWSET=1; echo "Using your ${PRODUCT_NAME:-Mythstead} account for Aegis's admin page."
-  else read -rp "Username [$USER]: " AUSER </dev/tty; AUSER=${AUSER:-$USER}; fi
+    AUSER=$MYTHSTEAD_USER; P1=$MYTHSTEAD_PASS; P2=$P1; PWSET=1; echo "  Using your ${PRODUCT_NAME:-Mythstead} account for Aegis's admin page."
+  else read -rp "  Username [$USER]: " AUSER </dev/tty; AUSER=${AUSER:-$USER}; fi
   while [ -z "${PWSET:-}" ]; do
-    read -rsp "Password (at least 8 characters, hidden): " P1 </dev/tty; echo
-    read -rsp "Same password again: " P2 </dev/tty; echo
+    read -rsp "  Password (at least 8 characters, hidden): " P1 </dev/tty; echo
+    read -rsp "  Same password again: " P2 </dev/tty; echo
     [ "$P1" = "$P2" ] && [ ${#P1} -ge 8 ] && break
-    echo "They didn't match, or it was shorter than 8 characters. Try again."
+    echo "  They didn't match, or it was shorter than 8 characters. Try again."
   done
   export AEGIS_USER="$AUSER" AEGIS_PW="$P1"      # passed in the environment, never on a command line
   BODY=$(python3 -c 'import json,os,sys; print(json.dumps({"web":{"ip":"127.0.0.1","port":int(sys.argv[1]),"status":"","can_autofix":False},"dns":{"ip":sys.argv[2],"port":53,"status":"","can_autofix":False},"username":os.environ["AEGIS_USER"],"password":os.environ["AEGIS_PW"]}))' "$WEB_PORT" "$TSIP")
   CODE=$(curl -s -o /tmp/aegis-setup.out -w '%{http_code}' -X POST http://127.0.0.1:3000/control/install/configure -H 'Content-Type: application/json' --data-binary @- <<<"$BODY")
-  [ "$CODE" = 200 ] || { echo "✗ Setup didn't work: $(cat /tmp/aegis-setup.out)"; rm -f /tmp/aegis-setup.out; exit 1; }
+  [ "$CODE" = 200 ] || { echo "  ✗ Setup didn't work: $(cat /tmp/aegis-setup.out)"; rm -f /tmp/aegis-setup.out; exit 1; }
   rm -f /tmp/aegis-setup.out
   # So Olympus can show what's blocked and pause it (only readable by you)
   mkdir -p "$(dirname "$CONF")"
@@ -218,25 +218,25 @@ if curl -fsS -m 3 -o /dev/null "http://127.0.0.1:3000/control/install/get_addres
   unset P1 P2 BODY AEGIS_PW
   sleep 3
 else
-  echo "Aegis is already set up."
+  echo "  Aegis is already set up."
 fi
 
 sudo systemctl restart AdGuardHome
-printf 'Waiting for Aegis'
+printf '  Waiting for Aegis'
 for _ in $(seq 1 30); do curl -fsS -m 2 -o /dev/null "http://127.0.0.1:$WEB_PORT/" 2>/dev/null && { echo " ✓"; break; }; printf '.'; sleep 2; done
 
 say "Making the admin page reachable on your phone (https, port $TS_PORT)"
-timeout 30 sudo tailscale serve --bg --https=$TS_PORT $WEB_PORT >/dev/null 2>&1 && echo "✓ https://$HOST:$TS_PORT" || echo "⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
+timeout 30 sudo tailscale serve --bg --https=$TS_PORT $WEB_PORT >/dev/null 2>&1 && echo "  ✓ https://$HOST:$TS_PORT" || echo "  ⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
 
 # If this PC's firewall (ufw) is on, let your Tailscale devices reach it (otherwise phones can't look anything up)
 if sudo ufw status 2>/dev/null | grep -q "Status: active"; then
   sudo ufw allow in on tailscale0 to any port 53 proto udp comment 'Aegis DNS over Tailscale' >/dev/null
   sudo ufw allow in on tailscale0 to any port 53 proto tcp comment 'Aegis DNS over Tailscale' >/dev/null
-  echo "✓ Firewall: your Tailscale devices can use it"
+  echo "  ✓ Firewall: your Tailscale devices can use it"
 fi
 
 say "Checking it answers"
-python3 - "$TSIP" <<'PY' && echo "✓ Aegis is answering on $TSIP" || echo "⚠ No answer from Aegis yet. Give it a minute, then run this again."
+python3 - "$TSIP" <<'PY' && echo "  ✓ Aegis is answering on $TSIP" || echo "  ⚠ No answer from Aegis yet. Give it a minute, then run this again."
 import socket, struct, sys
 pkt = struct.pack(">HHHHHH", 7, 0x0100, 1, 0, 0, 0) + b"\x07example\x03com\x00" + struct.pack(">HH", 1, 1)
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(5); s.sendto(pkt, (sys.argv[1], 53))
@@ -254,7 +254,7 @@ fi
 
 say "Switch it on for your devices"
 if [ -f /etc/systemd/system/aegis-switch.service ]; then
-  echo "✓ Already on: your devices use Aegis whenever this PC is on."
+  echo "  ✓ Already on: your devices use Aegis whenever this PC is on."
 else
   echo "  Aegis is installed but your devices don't use it yet, so nothing has changed for them."
   echo "  Is this PC on all the time (a home server)?"
@@ -275,6 +275,8 @@ else
     *) echo "  Skipped. Olympus shows both ways under Aegis → Your devices & setup." ;;
   esac
 fi
+# From the installer these last steps are in its closing to-do list and emergency kit instead
+if ! by_installer; then
 echo
 echo "  On an Android phone: Settings → Network & internet → Private DNS → Off (or Automatic),"
 echo "  otherwise the phone skips Aegis."
@@ -284,3 +286,4 @@ echo
 echo "  Something won't load? Pause Aegis from Olympus for 10 minutes, or open the admin page:"
 echo "     https://$HOST:$TS_PORT   (or http://localhost:$WEB_PORT on this PC)"
 echo "  To turn it off completely:  sudo systemctl disable --now aegis-switch aegis-switch-check.timer && sudo aegis-switch off"
+fi

@@ -13,7 +13,7 @@ if [ "$(id -u)" = 0 ]; then echo "Run this as yourself, without sudo."; exit 1; 
 ME_HOME="$HOME"
 CONF=/etc/mythstead-backup
 RESTIC_VER=0.17.3
-say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
+. "$(dirname "${BASH_SOURCE[0]}")/../tools/look.sh"   # say, quiet, chatter: one tidy block under the installer
 
 [ -f "$HOME/.mythstead/settings.env" ] && . "$HOME/.mythstead/settings.env"
 sudo -v
@@ -33,7 +33,7 @@ if ! command -v rclone >/dev/null; then
   sudo dpkg -i "$TMPD/rclone.deb" >/dev/null
   rm -rf "$TMPD"
 fi
-/usr/local/bin/restic version; rclone version 2>/dev/null | head -1 || true
+{ /usr/local/bin/restic version; rclone version 2>/dev/null | head -1; } | chatter || true
 
 # ---------------------------------------------------------------- 2. config + password
 say "Creating settings in $CONF"
@@ -121,7 +121,7 @@ if [ "${1:-}" = --refresh ]; then say "Backups updated (your places, password an
 # ---------------------------------------------------------------- 4. a backup drive (if one was chosen)
 say "Backup drive"
 if [ -z "${BACKUP_DIR:-}" ]; then
-  echo "No backup drive chosen here. Add a USB drive or hard drive any time in Olympus › Settings › Backups."
+  echo "  No backup drive chosen here. Add a USB drive or hard drive any time in Olympus › Settings › Backups."
 elif [ -d "$BACKUP_DIR" ] && { mountpoint -q "$BACKUP_DIR" || [ "$(stat -c %d "$BACKUP_DIR")" != "$(stat -c %d /)" ]; }; then
   if ! sudo test -f "$BACKUP_DIR/mythstead-restic/config"; then
     sudo mkdir -p "$BACKUP_DIR"
@@ -129,17 +129,17 @@ elif [ -d "$BACKUP_DIR" ] && { mountpoint -q "$BACKUP_DIR" || [ "$(stat -c %d "$
   else echo "Already set up."; fi
   ensure_place hdd drive "Backup drive" "$BACKUP_DIR/mythstead-restic" "$BACKUP_DIR" "" ""
 else
-  echo "⚠ $BACKUP_DIR isn't on a separate drive (or isn't plugged in). Plug it in and run this again,"
+  echo "  ⚠ $BACKUP_DIR isn't on a separate drive (or isn't plugged in). Plug it in and run this again,"
   echo "  or add a drive later in Olympus › Settings › Backups."
 fi
 
 # ---------------------------------------------------------------- 5. a cloud copy (optional)
 say "A cloud copy (optional)"
 if has_cloud; then
-  echo "Already has a cloud. Add or change clouds in Olympus › Settings › Backups."
+  echo "  Already has a cloud. Add or change clouds in Olympus › Settings › Backups."
 else
-  echo "A copy in a cloud keeps your backups safe if something happens to the house. Any cloud works: add it"
-  echo "in Olympus › Settings › Backups. Koofr is a good free choice (10 GB, in the EU), and can be set up here:"
+  echo "  A copy in a cloud keeps your backups safe if something happens to the house. Any cloud works: add it"
+  echo "  in Olympus › Settings › Backups. Koofr is a good free choice (10 GB, in the EU), and can be set up here:"
   echo "  1. Make a free account at https://koofr.eu"
   echo "  2. In Koofr: Preferences → Password → App passwords → generate one called mythstead-backup"
   if [ -n "${MYTHSTEAD_GUIDED:-}" ]; then [ -n "${MS_KOOFR_EMAIL:-}" ] && yn=y || yn=n
@@ -148,16 +148,16 @@ else
     if [ -n "${MYTHSTEAD_GUIDED:-}" ]; then KEMAIL=$MS_KOOFR_EMAIL; KPASS=${MS_KOOFR_PASS:-}
     else
       printf '  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "Your Koofr email and password (your account's, not the app password)."
-      read -rp "Koofr email: " KEMAIL </dev/tty
-      read -rsp "Koofr app password (hidden as you type): " KPASS </dev/tty; echo
+      read -rp "  Koofr email: " KEMAIL </dev/tty
+      read -rsp "  Koofr app password (hidden as you type): " KPASS </dev/tty; echo
     fi
     out=$(printf '%s\n' "$KPASS" | sudo /usr/local/bin/mythstead-backup add-cloud koofr "$KEMAIL")
     unset KPASS
-    if echo "$out" | grep -q '"ok": *true'; then echo "✓ Koofr added"
-    else echo "✗ $(echo "$out" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("error","Koofr could not be added"))' 2>/dev/null)"
+    if echo "$out" | grep -q '"ok": *true'; then echo "  ✓ Koofr added"
+    else echo "  ✗ $(echo "$out" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("error","Koofr could not be added"))' 2>/dev/null)"
       echo "  Try again in Olympus › Settings › Backups."; fi
   else
-    echo "Skipped. Add a cloud any time in Olympus › Settings › Backups."
+    echo "  Skipped. Add a cloud any time in Olympus › Settings › Backups."
   fi
 fi
 
@@ -188,8 +188,8 @@ RandomizedDelaySec=10m
 WantedBy=timers.target
 EOF
 sudo systemctl daemon-reload
-sudo systemctl enable --now mythstead-backup.timer >/dev/null
-systemctl list-timers mythstead-backup.timer --no-pager 2>/dev/null | head -2 || true
+sudo systemctl enable --now mythstead-backup.timer >/dev/null 2>&1 || echo "  ⚠ The nightly timer didn't switch on. Try:  sudo systemctl enable --now mythstead-backup.timer"
+systemctl list-timers mythstead-backup.timer --no-pager 2>/dev/null | head -2 | chatter || true
 
 # ---------------------------------------------------------------- 7. first run + test
 if [ "$(sudo python3 -c 'import json;print(len(json.load(open("/etc/mythstead-backup/places.json"))))')" = 0 ]; then
@@ -208,11 +208,12 @@ if [ $NEW_PASS = 1 ] && [ -n "${MYTHSTEAD_GUIDED:-}" ] && [ -n "${MYTHSTEAD_KIT:
   sudo touch "$CONF/.password-shown"
 elif [ $NEW_PASS = 1 ]; then
   printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "Your backup password. It's on this PC too, but if the PC dies, you need it:"
-  printf '     \033[1;33m┌───────────────────────────────┐\n     │  %-27s  │\n     └───────────────────────────────┘\033[0m\n' "$(sudo cat "$CONF/restic-pass")"
+  PW=$(sudo cat "$CONF/restic-pass"); LINE=$(printf '─%.0s' $(seq 1 $(( ${#PW} + 4 ))))
+  printf '     \033[1;33m┌%s┐\n     │  %s  │\n     └%s┘\033[0m\n' "$LINE" "$PW" "$LINE"; unset PW
   echo "     Keep it with your cloud login, if you use one. Never send it to anyone, and never type it into a website or chat."
   echo "     Show it again later with:  sudo cat $CONF/restic-pass"
   sudo touch "$CONF/.password-shown"
   echo
   read -rp "     Press Enter once it's written down. " _ </dev/tty || true
 fi
-say "Done. Manage backup places in Olympus › Settings › Backups. Handy commands: mythstead backup | mythstead backup places | mythstead backup test"
+by_installer || say "Done. Manage backup places in Olympus › Settings › Backups. Handy commands: mythstead backup | mythstead backup places | mythstead backup test"

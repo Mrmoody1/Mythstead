@@ -14,7 +14,8 @@ Everything below is in the first download.
 - **Moving to another PC:** waits for your Drive to be ready before it looks for your files, and explains how to keep Odysseus on the old PC and show it in Olympus.
 - **Backups:** Settings › Backups no longer says "Couldn't read the backup places" before your first backup.
 - **Backups:** clearer messages when Koofr turns a sign-in down, including when it has paused sign-ins after too many tries.
-- **README:** a one-line install for PCs with no desktop.
+- **Clearer setup:** it runs in four labelled parts, each app is one tidy block (downloads and other detail go to the install log), and it ends with your addresses, what to do on your phone, numbered next steps and every password for your emergency kit in one list.
+- **README:** reorganised into numbered sections, with only the instructions for your download (Linux or Windows), and a one-line install for PCs with no desktop.
 - **Music naming:** several songs that came with no artist get one box to name them all ("4 songs need an artist"), with an optional album, instead of one at a time. Song names taken from file names are tidied ("big love" → "Big Love").
 - **Music naming, optional:** new **Online song naming** in Settings › Music (off until you turn it on). Songs with no details are looked up on MusicBrainz by their names, together, so twelve songs from one album are filed as that album, with track numbers. A song is only filed when at least two from the inbox agree on the artist; a lone song waits, with the likely artist filled in. Only the song names are sent.
 - **Moving to another PC:** the films app's sign-in key and Lyra's settings now come across too, so Phantasos works straight after a move.

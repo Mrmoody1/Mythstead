@@ -5,7 +5,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SETTINGS="$HOME/.mythstead/settings.env"
-say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
+. "$(dirname "${BASH_SOURCE[0]}")/../../tools/look.sh"   # say, quiet, chatter: one tidy block per app under the installer
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
 setting(){ grep -E "^$1=" "$SETTINGS" 2>/dev/null | tail -n1 | cut -d= -f2- | tr -d '"' || true; }
 set_s(){ mkdir -p "$(dirname "$SETTINGS")"; touch "$SETTINGS"
@@ -81,13 +81,13 @@ sudo systemctl daemon-reload
 sudo systemctl enable chrysos >/dev/null 2>&1
 sudo systemctl restart chrysos
 for _ in $(seq 1 20); do curl -fsS -m 2 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && break; sleep 1; done
-curl -fsS -m 2 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && echo "✓ Chrysos is running" || echo "⚠ Chrysos didn't start. See why:  journalctl -u chrysos -n 30"
+curl -fsS -m 2 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && echo "  ✓ Chrysos is running" || echo "  ⚠ Chrysos didn't start. See why:  journalctl -u chrysos -n 30"
 
 # ---------- on your phone: the budget's Tailscale address now opens Chrysos
 if command -v tailscale >/dev/null && tailscale status >/dev/null 2>&1; then
   timeout 30 sudo tailscale serve --bg --https="$TB" "$PORT" >/dev/null 2>&1 \
-    && echo "✓ On your phone: https://$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null):$TB" \
-    || echo "⚠ No phone address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run the update again"
+    && echo "  ✓ On your phone: https://$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null):$TB" \
+    || echo "  ⚠ No phone address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run the update again"
 fi
 # the apps that link to Chrysos pick up its address
 for s in athena olympus; do systemctl is-active --quiet "$s" && sudo systemctl restart "$s" || true; done

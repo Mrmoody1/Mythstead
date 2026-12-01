@@ -7,7 +7,7 @@ V="$(cd "$(dirname "$0")/../.." && pwd)/versions.conf"; [ -f "$V" ] && . "$V"   
 DIR=/opt/cerberus
 PORT=${PORT_CERBERUS:-8222}      # on this PC only
 TS_PORT=${TS_CERBERUS:-7443}     # https over Tailscale
-say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
+. "$(dirname "${BASH_SOURCE[0]}")/../../tools/look.sh"   # say, quiet, chatter: one tidy block per app under the installer
 wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
 command -v docker >/dev/null || { echo "Docker isn't installed."; exit 1; }
@@ -39,13 +39,13 @@ EOF
 }
 
 up(){
-  bash "$(dirname "${BASH_SOURCE[0]}")/../../tools/compose-pull.sh" "$DIR" && (cd "$DIR" && sudo docker compose up -d 2>&1 | tail -n 3)
-  printf 'Waiting for Cerberus to start'
+  bash "$(dirname "${BASH_SOURCE[0]}")/../../tools/compose-pull.sh" "$DIR" && (cd "$DIR" && sudo docker compose up -d 2>&1 | chatter 3)
+  printf '  Waiting for Cerberus to start'
   for _ in $(seq 1 40); do
     curl -fsS -m 2 "http://127.0.0.1:$PORT/alive" >/dev/null 2>&1 && { echo " ✓"; return 0; }
     printf '.'; sleep 2
   done
-  echo; echo "✗ It didn't start. See why with:  docker logs cerberus --tail 30"; exit 1
+  echo; echo "  ✗ It didn't start. See why with:  docker logs cerberus --tail 30"; exit 1
 }
 
 if [ "${1:-}" = lock ]; then
@@ -66,12 +66,14 @@ write_compose "$SIGNUPS"
 up
 
 say "Making it reachable on your phone over Tailscale (https, port $TS_PORT)"
-timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null 2>&1 || echo "⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
+timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null 2>&1 || echo "  ⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
 # check the phone address from here even when this system can't look up .ts.net names (Windows' WSL replaces its DNS)
 ts_resolve(){ local hp=${1#https://}; hp=${hp%%/*}; local h=${hp%%:*} p=${hp##*:} ip; [ "$p" = "$hp" ] && p=443
   ip=$(tailscale ip -4 2>/dev/null | head -1); [ -n "$ip" ] && echo "--resolve $h:$p:$ip"; return 0; }
-curl -fsS -m 10 $(ts_resolve "$URL") -o /dev/null "$URL/alive" && echo "✓ $URL is answering" || echo "⚠ Tailscale https isn't answering yet — give it a minute."
+curl -fsS -m 10 $(ts_resolve "$URL") -o /dev/null "$URL/alive" && echo "  ✓ $URL is answering" || echo "  ⚠ Tailscale https isn't answering yet — give it a minute."
 
+# From the installer these last steps are in its closing to-do list and emergency kit instead
+if ! by_installer; then
 say "Done"
 echo "  Open:  $URL"
 if [ "$SIGNUPS" = true ]; then
@@ -85,3 +87,4 @@ else
 fi
 echo
 echo "  Backed up nightly with everything else (the backup pauses it for a few seconds)."
+fi

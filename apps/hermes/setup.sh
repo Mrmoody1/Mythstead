@@ -11,7 +11,7 @@ DIR=/opt/hermes
 DATA=$MEDIA_DIR/drive
 PORT=8081      # on this PC only (it opens through the Tailscale address below)
 TS_PORT=7843   # https over Tailscale
-say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
+. "$(dirname "${BASH_SOURCE[0]}")/../../tools/look.sh"   # say, quiet, chatter: one tidy block per app under the installer
 wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
 command -v docker >/dev/null || { echo "Docker isn't installed."; exit 1; }
@@ -41,19 +41,19 @@ if ! sudo test -f "$DIR/html/config/config.php" || ! sudo grep -q "'installed' =
     AUSER=$MYTHSTEAD_USER; P1=$MYTHSTEAD_PASS; P2=$P1      # your Mythstead account
   else
   say "Create your Hermes account"
-  [ -n "${MYTHSTEAD_PASS:-}" ] && echo "Hermes (Nextcloud) needs a password of at least 10 characters, so it gets its own."
-  echo "Choose a username and password."
+  [ -n "${MYTHSTEAD_PASS:-}" ] && echo "  Hermes (Nextcloud) needs a password of at least 10 characters, so it gets its own."
+  echo "  Choose a username and password."
   wd "Your Hermes username and password."
   GP=${MS_DRIVE_PASS:-}; [ -z "$GP" ] && [ ${#MYTHSTEAD_PASS} -ge 10 ] && GP=$MYTHSTEAD_PASS
   if [ -n "${MYTHSTEAD_GUIDED:-}" ] && [ -n "${MYTHSTEAD_USER:-}" ] && [ ${#GP} -ge 10 ]; then
-    AUSER=$MYTHSTEAD_USER; P1=$GP; P2=$GP; PWSET=1; echo "Using the username $AUSER and the Drive password you chose."
-  else read -rp "Username [$USER]: " AUSER </dev/tty; AUSER=${AUSER:-$USER}; fi
+    AUSER=$MYTHSTEAD_USER; P1=$GP; P2=$GP; PWSET=1; echo "  Using the username $AUSER and the Drive password you chose."
+  else read -rp "  Username [$USER]: " AUSER </dev/tty; AUSER=${AUSER:-$USER}; fi
   unset GP
   while [ -z "${PWSET:-}" ]; do
-    read -rsp "Password (at least 10 characters, hidden): " P1 </dev/tty; echo
-    read -rsp "Same password again: " P2 </dev/tty; echo
+    read -rsp "  Password (at least 10 characters, hidden): " P1 </dev/tty; echo
+    read -rsp "  Same password again: " P2 </dev/tty; echo
     [ "$P1" = "$P2" ] && [ ${#P1} -ge 10 ] && break
-    echo "They didn't match, or it was shorter than 10 characters. Try again."
+    echo "  They didn't match, or it was shorter than 10 characters. Try again."
   done
   fi
   # Handed to Nextcloud once, as files, and deleted as soon as it's installed
@@ -146,19 +146,19 @@ if [ $FIRST = 1 ]; then
 fi
 
 say "Downloading and starting (the first time takes a few minutes)"
-bash "$(dirname "${BASH_SOURCE[0]}")/../../tools/compose-pull.sh" "$DIR" && (cd "$DIR" && sudo docker compose up -d 2>&1 | tail -n 4)
-printf 'Waiting for Hermes to finish setting itself up'
+bash "$(dirname "${BASH_SOURCE[0]}")/../../tools/compose-pull.sh" "$DIR" && (cd "$DIR" && sudo docker compose up -d 2>&1 | chatter 4)
+printf '  Waiting for Hermes to finish setting itself up'
 for _ in $(seq 1 120); do
   sudo docker exec -u www-data hermes php occ status --output=json 2>/dev/null | grep -q '"installed":true' && { echo " ✓"; break; }
   printf '.'; sleep 5
 done
 sudo docker exec -u www-data hermes php occ status --output=json 2>/dev/null | grep -q '"installed":true' || {
-  echo; echo "✗ It didn't finish. See why with:  cd $DIR && sudo docker compose logs --tail 40 app"; exit 1; }
+  echo; echo "  ✗ It didn't finish. See why with:  cd $DIR && sudo docker compose logs --tail 40 app"; exit 1; }
 
 if [ $FIRST = 1 ]; then          # forget the one-time secrets
   sudo rm -f "$DIR/secrets/admin_user" "$DIR/secrets/admin_password"
   write_compose 0
-  (cd "$DIR" && sudo docker compose up -d 2>&1 | tail -n 1)
+  (cd "$DIR" && sudo docker compose up -d 2>&1 | chatter 1)
   sudo docker exec -u www-data hermes php occ background:cron >/dev/null       # background jobs via the cron container
   sudo docker exec -u www-data hermes php occ maintenance:repair --include-expensive >/dev/null 2>&1 || true
   sudo docker exec -u www-data hermes php occ config:system:set default_phone_region --value=GB >/dev/null || true
@@ -171,7 +171,7 @@ sudo docker exec -u www-data hermes php occ config:system:delete overwritehost >
 sudo docker exec -u www-data hermes php occ config:system:delete overwriteprotocol >/dev/null 2>&1 || true
 
 say "Making it reachable over Tailscale (https, port $TS_PORT)"
-timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null 2>&1 && echo "✓ $URL" || echo "⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
+timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null 2>&1 && echo "  ✓ $URL" || echo "  ⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
 
 say "Copying the database every night before the backup"
 sudo tee /etc/systemd/system/hermes-dump.service >/dev/null <<EOF
@@ -191,11 +191,13 @@ Persistent=true
 WantedBy=timers.target
 EOF
 sudo systemctl daemon-reload && sudo systemctl enable --now hermes-dump.timer >/dev/null 2>&1
-sudo systemctl start hermes-dump.service && echo "✓ First copy made"
+sudo systemctl start hermes-dump.service && echo "  ✓ First copy made"
 
 say "Starting Hermes's own app (your files, in Mythstead's style)"
 bash "$(dirname "${BASH_SOURCE[0]}")/web-setup.sh"
 
+# From the installer these last steps are in its closing to-do list and emergency kit instead
+if ! by_installer; then
 say "Done"
 HP=$(grep -oP '^TS_HERMES=\K.*' "$HOME/.mythstead/settings.env" 2>/dev/null || echo 7844)
 echo "  Open Hermes:  https://$HOST:$HP   (on this PC: http://localhost:$(grep -oP '^PORT_HERMES=\K.*' "$HOME/.mythstead/settings.env" 2>/dev/null || echo 8099))"
@@ -204,3 +206,4 @@ echo
 echo "  To keep a folder in step (offline too): the Nextcloud app (phone) or Nextcloud desktop app (computers),"
 echo "  with the server address $URL"
 echo "  Your photos already back up to Mnemosyne, so you don't need Nextcloud's photo upload."
+fi

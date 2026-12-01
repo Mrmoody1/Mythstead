@@ -24,7 +24,7 @@ if [ "${CHRYSOS_INVESTMENTS:-1}" = 0 ] && ! sudo test -f "$DIR/docker-compose.ym
 fi
 set_s CHRYSOS_INVESTMENTS 1
 PI=${PORT_INVESTMENTS:-3333}; TB=${TS_BUDGET:-5443}; TI=${TS_INVESTMENTS:-3443}
-say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
+. "$(dirname "${BASH_SOURCE[0]}")/../../tools/look.sh"   # say, quiet, chatter: one tidy block per app under the installer
 wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
 command -v docker >/dev/null || { echo "Docker isn't installed."; exit 1; }
@@ -36,7 +36,7 @@ sudo -v
 # Ports must be free (or already ours).
 for p in $PI; do
   if ss -ltn | awk '{print $4}' | grep -qE "[:.]$p\$" && ! sudo docker ps --format '{{.Names}}' | grep -q '^chrysos-'; then
-    echo "✗ Port $p is already used by something else:"; sudo ss -ltnp | grep ":$p " ; exit 1
+    echo "  ✗ Port $p is already used by something else:"; sudo ss -ltnp | grep ":$p " ; exit 1
   fi
 done
 
@@ -116,29 +116,27 @@ set +e
 bash "$(dirname "${BASH_SOURCE[0]}")/../../tools/compose-pull.sh" "$DIR" || exit 1
 # --renew-anon-volumes: the cache starts empty (an older Redis cache file can't be read by Valkey, and isn't needed)
 (cd "$DIR" && sudo docker compose up -d --force-recreate --renew-anon-volumes 2>&1) \
-  | grep --line-buffered -vE 'Pulling fs|Waiting|Downloading|Extracting|Verifying|Pull complete|Already exists|Download complete|^\s*$'
+  | grep --line-buffered -vE 'Pulling fs|Waiting|Downloading|Extracting|Verifying|Pull complete|Already exists|Download complete|^\s*$' | chatter
 RC=${PIPESTATUS[0]}
 set -e
-[ "$RC" = 0 ] || { echo "✗ Docker couldn't start the money apps (see above)."; exit 1; }
+[ "$RC" = 0 ] || { echo "  ✗ Docker couldn't start the money apps (see above)."; exit 1; }
 
 wait_for(){ # name url tries
-  printf 'Waiting for %s' "$1"
+  printf '  Waiting for %s' "$1"
   for _ in $(seq 1 "$3"); do curl -fsS -m 3 "$2" >/dev/null 2>&1 && { echo " ✓"; return 0; }; printf '.'; sleep 3; done
   echo " ✗"; return 1
 }
-wait_for "Investments (Ghostfolio)" http://127.0.0.1:$PI/api/v1/health 80 || { echo "See why: docker logs chrysos-ghostfolio --tail 30"; exit 1; }
+wait_for "Investments (Ghostfolio)" http://127.0.0.1:$PI/api/v1/health 80 || { echo "  See why: docker logs chrysos-ghostfolio --tail 30"; exit 1; }
 
 say "Making them reachable on your phone over Tailscale"
-timeout 30 sudo tailscale serve --bg --https=$TI $PI >/dev/null 2>&1 || echo "⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
+timeout 30 sudo tailscale serve --bg --https=$TI $PI >/dev/null 2>&1 || echo "  ⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
 
 bash "$(dirname "${BASH_SOURCE[0]}")/budget-setup.sh"
 
-say "Done"
-if [ -n "${MYTHSTEAD_AUTO:-}" ]; then
-  echo "  Budget:       https://$HOST:$TB"
-  echo "  Investments:  https://$HOST:$TI"
-  echo "  The budget uses your Mythstead account. Your investments account is made for you next."
+if [ -n "${MYTHSTEAD_AUTO:-}" ]; then   # from the installer: it makes the investments account straight after this
+  say "The budget uses your Mythstead account. Your investments account is made for you next."
 else
+say "Done"
 cat <<EOF
   Budget:       https://$HOST:$TB
   Investments:  https://$HOST:$TI

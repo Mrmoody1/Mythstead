@@ -14,7 +14,7 @@ DROP=$MEDIA_DIR/inbox/documents
 PORT=8010      # on this PC only
 TS_PORT=8843   # https over Tailscale, for your phone
 SETTINGS="$HOME/.mythstead/settings.env"
-say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
+. "$(dirname "${BASH_SOURCE[0]}")/../../tools/look.sh"   # say, quiet, chatter: one tidy block per app under the installer
 setting(){ grep -E "^$1=" "$SETTINGS" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"'; }
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
 HOST=$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true)
@@ -35,9 +35,9 @@ if [ -n "$NEED" ]; then
   done
 fi
 for c in ocrmypdf tesseract pdftotext pdftoppm img2pdf; do
-  command -v $c >/dev/null || { echo "✗ $c didn't install. Try:  sudo apt install ocrmypdf tesseract-ocr-eng poppler-utils img2pdf"; exit 1; }
+  command -v $c >/dev/null || { echo "  ✗ $c didn't install. Try:  sudo apt install ocrmypdf tesseract-ocr-eng poppler-utils img2pdf"; exit 1; }
 done
-echo "✓ Ready"
+echo "  ✓ Ready"
 
 # ---------- Paperless-ngx from an earlier version: bring everything across, then switch it off ----------
 if sudo test -f "$OLD/docker-compose.yml" && sudo grep -q paperless-ngx "$OLD/docker-compose.yml" && [ ! -f "$OLD/MOVED-TO-ATHENA.txt" ]; then
@@ -68,7 +68,7 @@ if sudo test -f "$OLD/docker-compose.yml" && sudo grep -q paperless-ngx "$OLD/do
     LOGX=$(mktemp)
     if ! { pl document_exporter ../export --no-progress-bar >"$LOGX" 2>&1 || pl document_exporter ../export >>"$LOGX" 2>&1; } \
        || ! sudo test -f "$OLD/export/manifest.json"; then
-      echo "✗ Paperless couldn't copy your documents out, so it's been left running as it was. Nothing has changed."
+      echo "  ✗ Paperless couldn't copy your documents out, so it's been left running as it was. Nothing has changed."
       echo "  What it said:"; tail -n 8 "$LOGX" | sed 's/^/    /'
       rm -f "$LOGX"
       exit 1
@@ -77,7 +77,7 @@ if sudo test -f "$OLD/docker-compose.yml" && sudo grep -q paperless-ngx "$OLD/do
     sudo chown -R "$(id -u):$(id -g)" "$OLD/export"
     echo "  Bringing them into Athena (about a second each: for thousands, this is a good time for a cup of tea)…"
     if ! MEDIA_DIR="$MEDIA_DIR" python3 -u "$APP/server.py" --import-paperless "$OLD/export"; then
-      echo "⚠ Some documents couldn't be brought across (listed above). Paperless has been left running, so nothing is lost."
+      echo "  ⚠ Some documents couldn't be brought across (listed above). Paperless has been left running, so nothing is lost."
       echo "  Run  mythstead add athena  again to try once more."
       exit 1
     fi
@@ -91,7 +91,7 @@ if sudo test -f "$OLD/docker-compose.yml" && sudo grep -q paperless-ngx "$OLD/do
   fi
   echo "Moved to Mythstead's own Athena on $(date). Paperless's files (and its copies of your documents, in paperless-files) are kept here in case; once you're happy, remove them with:  sudo rm -rf $OLD" \
     | sudo tee "$OLD/MOVED-TO-ATHENA.txt" >/dev/null
-  echo "✓ Everything's across"
+  echo "  ✓ Everything's across"
 fi
 
 # ---------- the app ----------
@@ -144,15 +144,17 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now athena athena-dump.timer >/dev/null 2>&1
 sudo systemctl restart athena
 for _ in $(seq 1 20); do curl -fs -m 2 -o /dev/null "http://127.0.0.1:$PORT/api/health" && break; sleep 1; done
-curl -fs -m 2 -o /dev/null "http://127.0.0.1:$PORT/api/health" || { echo "✗ Athena didn't start. See why:  journalctl -u athena -n 30 --no-pager"; exit 1; }
-echo "✓ Running"
+curl -fs -m 2 -o /dev/null "http://127.0.0.1:$PORT/api/health" || { echo "  ✗ Athena didn't start. See why:  journalctl -u athena -n 30 --no-pager"; exit 1; }
+echo "  ✓ Running"
 
 if [ -n "$HOST" ]; then
   timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null 2>&1 \
-    && echo "✓ On your phone: https://$HOST:$TS_PORT" \
-    || echo "⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run this again"
+    && echo "  ✓ On your phone: https://$HOST:$TS_PORT" \
+    || echo "  ⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run this again"
 fi
 
+# From the installer these last steps are in its closing to-do list and emergency kit instead
+if ! by_installer; then
 say "Done"
 echo "  On this PC:  http://localhost:$PORT${HOST:+      Anywhere:  https://$HOST:$TS_PORT}"
 echo "  Sign in with your Mythstead account (the same one as Olympus and Apollo)."
@@ -160,3 +162,4 @@ echo
 echo "  Add documents: drop them on Athena, or on the 'Drop letters, bills or scans' box in Olympus,"
 echo "  or put them in $DROP. On your phone, Scan takes a photo of each page."
 echo "  Athena reads every word, so you can search for anything, like 'council tax' or 'P60'."
+fi

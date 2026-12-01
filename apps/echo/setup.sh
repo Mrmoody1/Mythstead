@@ -10,6 +10,7 @@
 #   NAVIDROME_URL   the music server (default http://127.0.0.1:4533)
 #   JELLYFIN_URL    the film server (default http://127.0.0.1:8096)
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/../../tools/look.sh"   # say, quiet, chatter: one tidy block per app under the installer
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
 OPT=/opt/echo
@@ -26,18 +27,18 @@ sudo mkdir -p "$OPT" && sudo chown "$USER:$USER" "$OPT"
 
 # ---------- Python environment with Vosk ----------
 if [ ! -x "$OPT/venv/bin/python" ] || ! "$OPT/venv/bin/python" -c "import vosk" 2>/dev/null; then
-  echo "▸ Installing the speech recogniser (Vosk)"
+  say "Installing the speech recogniser (Vosk)"
   # Ubuntu and Mint leave out the part of Python that makes these environments: add it first
   if ! python3 -c "import ensurepip" 2>/dev/null; then
     PYV=$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')
     sudo apt-get install -y -qq "python$PYV-venv" python3-venv >/dev/null 2>&1 \
       || { sudo apt-get update -qq >/dev/null 2>&1; sudo apt-get install -y -qq "python$PYV-venv" python3-venv >/dev/null 2>&1; } \
-      || { echo "✗ Couldn't add python$PYV-venv. Run:  sudo apt install python$PYV-venv  then the update again."; exit 1; }
+      || { echo "  ✗ Couldn't add python$PYV-venv. Run:  sudo apt install python$PYV-venv  then the update again."; exit 1; }
   fi
   rm -rf "$OPT/venv"
-  python3 -m venv "$OPT/venv" || { echo "✗ Couldn't make Echo's Python environment."; exit 1; }
+  python3 -m venv "$OPT/venv" || { echo "  ✗ Couldn't make Echo's Python environment."; exit 1; }
   "$OPT/venv/bin/pip" install -q --upgrade pip >/dev/null 2>&1 || true
-  "$OPT/venv/bin/pip" install -q "vosk==0.3.45" || { echo "✗ Couldn't install Vosk. Check the internet connection and run the setup again."; exit 1; }
+  "$OPT/venv/bin/pip" install -q "vosk==0.3.45" || { echo "  ✗ Couldn't install Vosk. Check the internet connection and run the setup again."; exit 1; }
 fi
 
 # ---------- the English speech models ----------
@@ -47,7 +48,7 @@ RAM_GB=$(awk '/MemTotal/ {print int($2 / 1048576 + 0.5)}' /proc/meminfo 2>/dev/n
 SIZE=${ECHO_MODEL_SIZE:-$([ "${RAM_GB:-4}" -ge 6 ] && echo large || echo small)}
 get_model(){ # name folder description
   [ -f "$2/am/final.mdl" ] && return 0
-  echo "▸ Downloading the $3"
+  say "Downloading the $3"
   command -v unzip >/dev/null || sudo apt-get install -y -qq unzip >/dev/null
   local tmp; tmp=$(mktemp -d)
   if ! curl -fsSL --retry 3 -o "$tmp/model.zip" "https://alphacephei.com/vosk/models/$1.zip"; then rm -rf "$tmp"; return 1; fi
@@ -61,7 +62,7 @@ if [ -d "$OPT/model" ] && [ ! -L "$OPT/model" ]; then
   if [ -d "$OPT/model-small" ]; then rm -rf "$OPT/model"; else mv "$OPT/model" "$OPT/model-small"; fi
 fi
 get_model "$MODEL_NAME" "$OPT/model-small" "small English speech model (about 40 MB)" \
-  || { echo "✗ Couldn't download the speech model. Check the internet connection and run the setup again."; exit 1; }
+  || { echo "  ✗ Couldn't download the speech model. Check the internet connection and run the setup again."; exit 1; }
 USE=small
 if [ "$SIZE" = large ]; then
   if get_model vosk-model-en-us-0.22-lgraph "$OPT/model-large" "better English speech model (about 130 MB, once)"; then USE=large
@@ -74,7 +75,7 @@ ln -sfn "$OPT/model-$USE" "$OPT/model"
 # the part that turns words into sounds, phonemizer + espeak-ng, is GPL); Echo talks to it over http on this PC.
 KOKORO_OK=1
 if [ ! -x "$OPT/kokoro-venv/bin/python" ] || ! "$OPT/kokoro-venv/bin/python" -c "import kokoro_onnx" 2>/dev/null; then
-  echo "▸ Installing Echo's voice (Kokoro)"
+  say "Installing Echo's voice (Kokoro)"
   python3 -m venv "$OPT/kokoro-venv" && "$OPT/kokoro-venv/bin/pip" install -q --upgrade pip >/dev/null 2>&1
   "$OPT/kokoro-venv/bin/pip" install -q "kokoro-onnx==0.6.1" || KOKORO_OK=0
 fi
@@ -83,7 +84,7 @@ KREL=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v
 for f in kokoro-v1.0.int8.onnx voices-v1.0.bin; do
   [ $KOKORO_OK = 1 ] || break
   [ -s "$OPT/kokoro/$f" ] && continue
-  echo "▸ Downloading Echo's voice ($f, about $([ "$f" = voices-v1.0.bin ] && echo 28 || echo 92) MB, once)"
+  say "Downloading Echo's voice ($f, about $([ "$f" = voices-v1.0.bin ] && echo 28 || echo 92) MB, once)"
   curl -fsSL --retry 3 -o "$OPT/kokoro/$f.part" "$KREL/$f" && mv "$OPT/kokoro/$f.part" "$OPT/kokoro/$f" \
     || { rm -f "$OPT/kokoro/$f.part"; echo "  (Couldn't download it just now. The next update tries again.)"; KOKORO_OK=0; }
 done
@@ -131,7 +132,7 @@ fi
 #   Northern English Male: trained on Google's open British-accents recordings (CC BY-SA 4.0)
 VOICE_OK=1
 if [ ! -x "$OPT/voice-venv/bin/python" ] || ! "$OPT/voice-venv/bin/python" -c "import piper, flask" 2>/dev/null; then
-  echo "▸ Installing Echo's voice (Piper)"
+  say "Installing Echo's voice (Piper)"
   python3 -m venv "$OPT/voice-venv" && "$OPT/voice-venv/bin/pip" install -q --upgrade pip >/dev/null 2>&1
   "$OPT/voice-venv/bin/pip" install -q "piper-tts==1.8.0" "flask>=3,<4" || VOICE_OK=0
 fi
@@ -140,7 +141,7 @@ mkdir -p "$OPT/voices"
 if [ $VOICE_OK = 1 ]; then
   for v in "$CORI" en_GB-northern_english_male-medium; do
     [ -f "$OPT/voices/$v.onnx" ] && continue
-    echo "▸ Downloading the voice $v (about 60-110 MB, once)"
+    say "Downloading the voice $v (about 60-110 MB, once)"
     "$OPT/voice-venv/bin/python" -m piper.download_voices --data-dir "$OPT/voices" "$v" >/dev/null 2>&1 \
       || echo "  (Couldn't download $v just now. The next update tries again.)"
   done
@@ -218,7 +219,7 @@ if ! up && [ "$USE" = large ]; then
   up || true
 fi
 if ! curl -fsS -m 2 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
-  echo "✗ Echo didn't start. See why with:  journalctl -u echo -n 30 --no-pager"; exit 1
+  echo "  ✗ Echo didn't start. See why with:  journalctl -u echo -n 30 --no-pager"; exit 1
 fi
 [ "$USE" = large ] && echo "  Using the better English speech model."
 if [ $KOKORO_OK = 1 ]; then
@@ -231,4 +232,4 @@ if [ $VOICE_OK = 1 ]; then
   curl -fsS -m 2 "http://127.0.0.1:$VPORT/info" >/dev/null 2>&1 && echo "  Echo's other voices are ready (More voices, your own voice)." \
     || echo "  Echo's voice didn't start, so it uses your browser's voice. See why with:  journalctl -u echo-voice -n 20 --no-pager"
 fi
-echo "✓ Echo (voice control) is ready: press the microphone in Olympus, Apollo or Phantasos"
+echo "  ✓ Echo (voice control) is ready: press the microphone in Olympus, Apollo or Phantasos"

@@ -31,6 +31,14 @@ kit_add(){ # label value: only in guided mode; the page shows it once and delete
 C=$'\033[38;2;224;128;95m'; B=$'\033[1m'; D=$'\033[2m'; R=$'\033[0m'
 say(){ printf '\n%s▸ %s%s\n' "$C" "$*" "$R"; [ -n "${GUIDED:-}" ] && printf '##STEP %s\n' "$*"; return 0; }
 Y=$'\033[1;33m'; WDL=$'\033[30;43m'   # yellow = goes on your emergency kit
+# the four parts of setup, so it's clear how far along it is
+PARTS=4
+part(){ # number title what-happens
+  local line; line=$(printf '━%.0s' $(seq 1 $(( 52 - ${#2} ))))
+  printf '\n\n  %s━━ Part %s of %s · %s %s%s\n' "$C$B" "$1" "$PARTS" "$2" "$line" "$R"
+  [ -n "${3:-}" ] && printf '  %s%s%s\n' "$D" "$3" "$R"
+  return 0
+}
 wd(){ printf '\n  %s ✎ WRITE THIS DOWN %s %s%s%s\n' "$WDL" "$R" "$Y" "$*" "$R"; }
 wdbox(){ local w=$(( ${#1} + 4 )); printf '     %s┌%s┐\n     │  %s  │\n     └%s┘%s\n' "$Y" "$(printf '─%.0s' $(seq 1 $w))" "$1" "$(printf '─%.0s' $(seq 1 $w))" "$R"; }
 ok(){ printf '  %s✓%s %s\n' "$C" "$R" "$*"; }
@@ -82,6 +90,7 @@ if [ -f "$SRC/UPDATE_ONLY" ] && [ ! -f "$SETTINGS" ]; then
   die "This is an update for a Mythstead that's already installed, and there isn't one on this PC yet.
     To install Mythstead for the first time, use the full download from the Shop: ${SUPPORT_URL:-your Patreon}"
 fi
+part 1 "Getting this PC ready" "Checks this PC, then adds Docker and Tailscale. A few minutes."
 say "Checking this PC"
 [ "$(id -u)" != 0 ] || die "Run this as yourself, not with sudo. It will ask for your password when it needs it."
 OS_IDS=$(. /etc/os-release; echo " ${ID:-} ${ID_LIKE:-} "); OS_NAME=$(. /etc/os-release; echo "${PRETTY_NAME:-unknown}")
@@ -201,6 +210,8 @@ elif ! https_on; then
 fi
 
 # ---------- 2. questions ----------
+BEFORE_APPS=$(setting MYTHSTEAD_APPS "")     # what was here before this run (empty on a first install)
+part 2 "Your choices" "Which apps, where your files go, and your account. Nothing is installed until you've answered."
 WANT=(); EXTRA=()
 if [ -n "$GUIDED" ]; then
   IFS=, read -ra WANT <<<"${MS_APPS:-}"; IFS=, read -ra EXTRA <<<"${MS_EXTRAS:-}"
@@ -440,7 +451,9 @@ run_app(){ # name, script
   MYTHSTEAD_RESULT="$RESULT" bash "$2" 2>&1 | tee -a "$LOG" || die "$1 didn't finish. See $LOG"
 }
 
+part 3 "Setting up your apps" "The long part: about 15-30 minutes, mostly downloading. A few apps ask a question on the way."
 # ---------- 4. phone alerts ----------
+say "Setting up phone alerts"
 MYTHSTEAD_RESULT="$RESULT" bash "$DEST/apps/ntfy/setup.sh" 2>&1 | tee -a "$LOG"
 NTFY_URL_FINAL=$(grep -oP '^NTFY_URL=\K.*' "$RESULT" || true); NTFY_PHONE_FINAL=$(grep -oP '^NTFY_PHONE=\K.*' "$RESULT" || true)
 PORT_NTFY_FINAL=$(grep -oP '^PORT_NTFY=\K.*' "$RESULT" || true)
@@ -610,9 +623,12 @@ fi
 
 # ---------- 8a. the extras you picked ----------
 for a in "${EXTRA[@]}"; do
+  case $a in mnemosyne) say "Setting up Mnemosyne (photos)" ;; clio) say "Setting up Clio (books)" ;; aegis) say "Setting up Aegis (ad blocking)" ;;
+             athena) say "Setting up Athena (documents)" ;; hermes) say "Setting up Hermes (your Drive)" ;; hestia) say "Setting up Hestia (smart home)" ;; esac
   MYTHSTEAD_USER="${MYTHSTEAD_USER:-}" MYTHSTEAD_PASS="${MYTHSTEAD_PASS:-}" /usr/local/bin/mythstead add "$a" 2>&1 | tee -a "$LOG" \
     || warn "$a didn't finish. $( [ -n "$GUIDED" ] && echo "Run the setup again and tick it to carry on." || echo "Carry on later with:  mythstead add $a" )"
 done
+_p=${MYTHSTEAD_PASS:-}; HERMES_OWN_PASS=0; [ ${#_p} -ge 10 ] || HERMES_OWN_PASS=1; unset _p   # Hermes needs 10+ characters, else it got its own
 unset MYTHSTEAD_PASS
 set -a; . "$SETTINGS"; set +a          # the extras may have added settings (Clio's port, say)
 # Installed extras whose setup has changed since: set them up again (keeps their data)
@@ -622,6 +638,7 @@ if had hermes && sudo grep -q OVERWRITEHOST /opt/hermes/docker-compose.yml 2>/de
 fi
 
 # ---------- 8b. app updates: downloaded each night, applied from Olympus › Settings › Apps ----------
+part 4 "Finishing off" "App updates, phone addresses and a last check."
 say "Setting up app updates"
 sed "s/^ME=@ME@;/ME=$USER;/" "$DEST/tools/mythstead-update.sh" | sudo tee /usr/local/bin/mythstead-update >/dev/null
 sudo chmod 755 /usr/local/bin/mythstead-update
@@ -667,49 +684,66 @@ if [ ${#missing[@]} -gt 0 ]; then
   warn "Not set up yet for ${#missing[@]} app(s). Turn on HTTPS Certificates in the Tailscale admin page (DNS), wait a minute, then run:  bash install.sh  again."
 fi
 
-# ---------- 9. welcome ----------
+# ---------- 9. welcome: saved in WELCOME.txt, shown at the end (headings are the lines that don't start with a space) ----------
 U(){ echo "https://$TS_HOST$( [ "$1" = 443 ] || echo ":$1")"; }
+has(){ [[ " ${WANT[*]} " =~ " $1 " ]]; }
+new_extra(){ [[ " ${EXTRA[*]} " =~ " $1 " ]]; }
+NOW_APPS=$(grep -oP '^MYTHSTEAD_APPS=\K.*' "$SETTINGS" || true)
+now_has(){ [[ ",$NOW_APPS," == *",$1,"* ]]; }
+HAS_OLY=0; { has apollo || has phantasos; } && HAS_OLY=1
+PLACES_NOW=""; [ "$DO_BACKUP" = 1 ] && PLACES_NOW=$(sudo /usr/local/bin/mythstead-backup places 2>/dev/null || true)
+NO_PLACE=0; [ "$DO_BACKUP" = 1 ] && ! grep -qE "drive|cloud" <<<"$PLACES_NOW" && NO_PLACE=1
+CERB_OPEN=0; has cerberus && ! sudo grep -q 'SIGNUPS_ALLOWED: "false"' /opt/cerberus/docker-compose.yml 2>/dev/null && CERB_OPEN=1
 {
   echo "${PRODUCT_NAME} ${MYTHSTEAD_VERSION}: ${PRODUCT_TAGLINE}"
   echo "Installed $(date '+%d %b %Y')."
   echo
+  printf '%-24s %-24s %s\n' "Your apps" "On this PC" "On your phone (Tailscale on)"
   W(){ printf '  %-22s %-24s %s\n' "$1" "$2" "$3"; }
-  W "" "On this PC" "Anywhere (Tailscale on)"
-  has(){ [[ " ${WANT[*]} " =~ " $1 " ]]; }
-  { has apollo || has phantasos; } && W "${HOME_NAME} (start here)" "http://localhost:$P_OLY" "$(U "$TS_OLYMPUS")"
+  [ $HAS_OLY = 1 ] && W "${HOME_NAME} (start here)" "http://localhost:$P_OLY" "$(U "$TS_OLYMPUS")"
   has apollo    && W "${MUSIC_NAME} (music)" "http://localhost:$P_APO" "$(U "$TS_APOLLO")"
   has phantasos && W "${FILMS_NAME} (films)" "http://localhost:$P_PHA" "$(U "$TS_PHANTASOS")"
   has cerberus  && W "${PASSWORDS_NAME} (passwords)" "http://localhost:$P_CER" "$(U "$TS_CERBERUS")"
   has chrysos   && W "${MONEY_NAME} budget" "http://localhost:$P_BUD" "$(U "$TS_BUDGET")" && { [ "${CHRYSOS_INVESTMENTS:-1}" = 0 ] || W "${MONEY_NAME} investments" "http://localhost:$P_INV" "$(U "$TS_INVESTMENTS")"; }
-  NOW_APPS=$(grep -oP '^MYTHSTEAD_APPS=\K.*' "$SETTINGS" || true)
   for x in "mnemosyne|Mnemosyne (photos)|2283|6443" "clio|Clio (books)|${PORT_CLIO:-8098}|${TS_CLIO:-4444}" "aegis|Aegis (ad blocking)|3080|4553" \
            "athena|Athena (documents)|8010|8843" "hermes|Hermes (your Drive)|${PORT_HERMES:-8099}|${TS_HERMES:-7844}" "hestia|Hestia (smart home)|8123|9123"; do
     IFS='|' read -r k n lp tp <<<"$x"
-    [[ ",$NOW_APPS," == *",$k,"* ]] && W "$n" "http://localhost:$lp" "$(U "$tp")"
+    now_has "$k" && W "$n" "http://localhost:$lp" "$(U "$tp")"
   done
-  [ -n "${NTFY_PHONE:-}" ] && { echo; echo "  Phone alerts: install the ntfy app, add server ${NTFY_PHONE}, subscribe to topic: ${NTFY_TOPIC}"; }
+
+  echo
+  echo "On your phone"
+  SN=0; step(){ SN=$((SN + 1)); echo "  $SN. $*"; }
+  step "Install the Tailscale app and sign in with the same Tailscale account as this PC."
+  if [ $HAS_OLY = 1 ]; then step "Open $(U "$TS_OLYMPUS") (or scan the code at the end of setup), then add it to your home screen."
+  else step "Open the apps' phone addresses above, and add them to your home screen."; fi
+  now_has aegis && step "Android: Settings › Network & internet › Private DNS › Off (or Automatic), or Aegis can't block ads."
+  [ -n "${NTFY_PHONE:-}" ] && step "Phone alerts (optional): the ntfy app, server ${NTFY_PHONE}, topic ${NTFY_TOPIC}"
+
+  echo
+  echo "Next steps"
+  SN=0
+  [ $HAS_OLY = 1 ] && step "Open ${HOME_NAME} and sign in${ACCOUNT_USER:+ as $ACCOUNT_USER}. Its Getting started card walks you through the rest."
+  [ $NO_PLACE = 1 ] && step "Add a backup place (a USB drive, a second drive or a cloud) in ${HOME_NAME} › Settings › Backups. Nothing is backed up until you do."
+  [ $CERB_OPEN = 1 ] && step "Passwords: open ${PASSWORDS_NAME} and create your account, with its own master password. Then run:  mythstead cerberus-lock"
+  new_extra mnemosyne && step "Photos: open Mnemosyne and create your account (the first one is the admin). On your phone: the Immich app, server $(U 6443)"
+  new_extra hestia && step "Smart home: open Hestia and follow its welcome steps. Then run:  mythstead hestia-connect"
+  new_extra hermes && step "Your Drive on your other devices: the Nextcloud app (phone) or Nextcloud desktop app, server $(U "${TS_NEXTCLOUD:-7843}")"
+  [ -z "$BEFORE_APPS" ] && { has apollo || has phantasos; } && \
+    step "Add your music and films: drop them in $MEDIA_DIR/inbox, or on the drop box in ${HOME_NAME}. They're named and filed for you."
+  is_server && step "Show your main PC in ${HOME_NAME} too: Settings › PCs › + Add a PC  (or: mythstead add-pc)"
+  step "Fill in your emergency kit (the list at the end of setup, and docs/emergency-kit.md). Keep it away from this PC."
+
   if [ "$DO_BACKUP" = 1 ]; then
     echo
-    echo "  Backups, nightly at 3am, to:"
-    PLACES_NOW=$(sudo /usr/local/bin/mythstead-backup places 2>/dev/null || true)
-    echo "${PLACES_NOW:-    (none yet)}" | sed 's/^  /    /'
-    echo "$PLACES_NOW" | grep -q "drive\|cloud" || echo "    ⚠ Nothing is being backed up until you add a place: ${HOME_NAME} › Settings › Backups."
-    echo "    Add or change USB drives, hard drives and clouds any time in ${HOME_NAME} › Settings › Backups."
+    echo "Backups, every night at 3am"
+    if [ $NO_PLACE = 1 ]; then echo "  None yet."; else echo "$PLACES_NOW"; fi
   fi
   echo
-  echo "First steps:"
-  [ -n "$ACCOUNT_USER" ] && echo "  - Your account for music, films, budget and the extras: $ACCOUNT_USER (password on your emergency kit)"
-  [[ " ${WANT[*]} " =~ (apollo|phantasos) ]] && echo "  - Open ${HOME_NAME} and sign in. Its Getting started card walks you through the rest."
-  [[ " ${WANT[*]} " =~ " apollo " ]]    && echo "  - Music: drop songs or albums in $MEDIA_DIR/inbox, or on the drop box in ${HOME_NAME}."
-  [[ " ${WANT[*]} " =~ " phantasos " ]] && echo "  - Films and shows: the same inbox. They're renamed and filed for you."
-  [[ " ${WANT[*]} " =~ " cerberus " ]]  && echo "  - Passwords: open ${PASSWORDS_NAME}, create your account with its own master password, then run:  mythstead cerberus-lock"
-  is_server && \
-    echo "  - On a server? Show your main PC in ${HOME_NAME} too: Settings › PCs › + Add a PC  (or: mythstead add-pc)"
-  echo "  - Fill in your emergency kit (docs/emergency-kit.md) and keep it somewhere safe. Never only on this PC."
-  echo "  - Add more any time:  mythstead add"
-  echo
-  echo "Help any time:  mythstead help, and docs/troubleshooting.md"
-  [ -n "${SUPPORT_EMAIL:-}${SUPPORT_URL:-}" ] && echo "Still stuck? ${SUPPORT_EMAIL:+Email $SUPPORT_EMAIL}${SUPPORT_EMAIL:+${SUPPORT_URL:+, or }}${SUPPORT_URL:+message us on $SUPPORT_URL}"
+  echo "Help"
+  echo "  mythstead help, mythstead selftest, and docs/troubleshooting.md"
+  [ -n "${SUPPORT_EMAIL:-}${SUPPORT_URL:-}" ] && echo "  Still stuck? ${SUPPORT_EMAIL:+Email $SUPPORT_EMAIL}${SUPPORT_EMAIL:+${SUPPORT_URL:+, or }}${SUPPORT_URL:+message us on $SUPPORT_URL}"
+  echo "  More apps any time:  mythstead add"
 } > "$DEST/WELCOME.txt"
 
 # a self-test a minute after setup (in the background), so support has ~/.mythstead/selftest-latest.txt straight away
@@ -719,14 +753,16 @@ if [ -n "$GUIDED" ]; then
   event "DONE $(U "$TS_OLYMPUS") http://localhost:$P_OLY"
   exit 0
 fi
-printf '\n  ────────────────────────────────────────────────────────────\n'
-printf '\n  %s%s is ready.%s\n\n' "$C$B" "$PRODUCT_NAME" "$R"
-cat "$DEST/WELCOME.txt" | sed 's/^/  /'
-if [[ " ${WANT[*]} " =~ (apollo|phantasos) ]]; then
-  echo; echo "  Scan to open ${HOME_NAME} on your phone (Tailscale on):"
+BAR=$(printf '━%.0s' $(seq 1 72))
+printf '\n\n  %s%s%s\n   %s✓ %s %s is ready%s\n  %s%s%s\n\n' "$C$B" "$BAR" "$R" "$C$B" "$PRODUCT_NAME" "$MYTHSTEAD_VERSION" "$R" "$C$B" "$BAR" "$R"
+tail -n +4 "$DEST/WELCOME.txt" | while IFS= read -r l; do
+  if [ -n "$l" ] && [ "${l:0:1}" != " " ]; then printf '  %s%s%s\n' "$B" "$l" "$R"; else printf '  %s\n' "$l"; fi
+done
+if [ $HAS_OLY = 1 ]; then
+  echo; echo "  ${B}Scan to open ${HOME_NAME} on your phone${R} (Tailscale on):"
   qrencode -t ANSIUTF8 -m 2 "$(U "$TS_OLYMPUS")" | sed 's/^/  /' || true
 fi
-echo; echo "  (Saved in $DEST/WELCOME.txt)"
+echo; echo "  ${D}All of this is saved in $DEST/WELCOME.txt. See it again any time:  mythstead welcome${R}"
 
 # ---------- a server: show the PC you sit at in Olympus too (one line to paste on it) ----------
 if is_server && [ -t 0 ] && [ -x "$DEST/tools/mythstead" ]; then
@@ -757,6 +793,10 @@ kit(){ printf '     %s☐ %s%s\n' "$Y" "$1" "$R"; }
 [[ " ${WANT[*]} " =~ " cerberus " ]] && kit "${PASSWORDS_NAME} master password (when you make your vault)"
 [ "$DO_BACKUP" = 1 ]                 && kit "Backup password"
 [ "$CLOUD_ON" = 1 ]                  && kit "Your cloud's login (the email and password of the cloud your backups go to)"
+new_extra mnemosyne                  && kit "Mnemosyne email and password (when you make your account)"
+new_extra hestia                     && kit "Hestia username and password (when you make your account)"
+new_extra aegis                      && kit "Aegis admin username and password"
+new_extra hermes && [ "$HERMES_OWN_PASS" = 1 ] && kit "Hermes (your Drive) username and password"
 kit "This PC's login password"
 echo "     Keep it somewhere safe, away from the PC. Not as a photo on your phone or a file on this PC."
 echo "     The full kit, with what to do if the PC dies:  $DEST/docs/emergency-kit.md"

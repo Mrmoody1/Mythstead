@@ -9,7 +9,7 @@ TS=${TS_NTFY:-2443}
 OUT=${MYTHSTEAD_RESULT:-/dev/stdout}
 
 if curl -fsS -m 3 "http://127.0.0.1:$PORT/v1/health" 2>/dev/null | grep -q healthy; then
-  echo "  Using the ntfy that's already running on port $PORT."
+  echo "  ✓ Phone alerts are already running (port $PORT)"
 else
   # pick a free port if the default is taken by something that isn't ntfy
   busy(){ ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1\$" || ! python3 -c 'import socket,sys; s=socket.socket(); s.bind(("0.0.0.0", int(sys.argv[1])))' "$1" 2>/dev/null; }   # also sees a port Windows holds (WSL)
@@ -22,7 +22,7 @@ else
     -e NTFY_BASE_URL="http://127.0.0.1:$PORT" -e NTFY_CACHE_FILE=/var/cache/ntfy/cache.db \
     binwiederhier/ntfy serve >/dev/null
   for _ in $(seq 1 20); do curl -fsS -m 2 "http://127.0.0.1:$PORT/v1/health" >/dev/null 2>&1 && break; sleep 1; done
-  echo "  Started ntfy for phone alerts (port $PORT)."
+  echo "  ✓ Phone alerts are running (port $PORT)"
 fi
 
 HOST=$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true)

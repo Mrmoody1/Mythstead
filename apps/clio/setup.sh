@@ -11,7 +11,7 @@ DIR=/opt/clio
 BOOKS=$MEDIA_DIR/books
 PORT=13378     # on this PC only
 TS_PORT=4443   # https over Tailscale, for your phone
-say(){ printf '\n\033[38;2;224;128;95m▸ %s\033[0m\n' "$*"; }
+. "$(dirname "${BASH_SOURCE[0]}")/../../tools/look.sh"   # say, quiet, chatter: one tidy block per app under the installer
 wd(){ printf '\n  \033[30;43m ✎ WRITE THIS DOWN \033[0m \033[1;33m%s\033[0m\n' "$*"; }   # yellow = goes on your emergency kit
 [ "$(id -u)" = 0 ] && { echo "Run this as yourself, without sudo."; exit 1; }
 command -v docker >/dev/null || { echo "Docker isn't installed."; exit 1; }
@@ -49,21 +49,21 @@ services:
 EOF
 
 say "Downloading and starting"
-bash "$(dirname "${BASH_SOURCE[0]}")/../../tools/compose-pull.sh" "$DIR" && (cd "$DIR" && sudo docker compose up -d 2>&1 | tail -n 3)
-printf 'Waiting for Clio to start'
+bash "$(dirname "${BASH_SOURCE[0]}")/../../tools/compose-pull.sh" "$DIR" && (cd "$DIR" && sudo docker compose up -d 2>&1 | chatter 3)
+printf '  Waiting for Clio to start'
 for _ in $(seq 1 60); do
   curl -fsS -m 2 "http://127.0.0.1:$PORT/ping" 2>/dev/null | grep -q success && { echo " ✓"; break; }
   printf '.'; sleep 2
 done
 curl -fsS -m 2 "http://127.0.0.1:$PORT/ping" 2>/dev/null | grep -q success || {
-  echo; echo "✗ It didn't start. See why with:  cd $DIR && sudo docker compose logs --tail 40"; exit 1; }
+  echo; echo "  ✗ It didn't start. See why with:  cd $DIR && sudo docker compose logs --tail 40"; exit 1; }
 
 say "Making it reachable on your phone over Tailscale (https, port $TS_PORT)"
-timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null 2>&1 || echo "⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
+timeout 30 sudo tailscale serve --bg --https=$TS_PORT $PORT >/dev/null 2>&1 || echo "  ⚠ No phone (https) address yet: turn on HTTPS Certificates in the Tailscale admin page (DNS), then run: bash install.sh again"
 # check the phone address from here even when this system can't look up .ts.net names (Windows' WSL replaces its DNS)
 ts_resolve(){ local hp=${1#https://}; hp=${hp%%/*}; local h=${hp%%:*} p=${hp##*:} ip; [ "$p" = "$hp" ] && p=443
   ip=$(tailscale ip -4 2>/dev/null | head -1); [ -n "$ip" ] && echo "--resolve $h:$p:$ip"; return 0; }
-curl -fsS -m 10 $(ts_resolve "$URL") "$URL/ping" 2>/dev/null | grep -q success && echo "✓ $URL is answering" || echo "⚠ Tailscale https isn't answering yet. Give it a minute."
+curl -fsS -m 10 $(ts_resolve "$URL") "$URL/ping" 2>/dev/null | grep -q success && echo "  ✓ $URL is answering" || echo "  ⚠ Tailscale https isn't answering yet. Give it a minute."
 
 say "Filing new books from the inbox every 5 minutes"
 sudo mkdir -p "$MEDIA_DIR/inbox" && sudo chown "$(id -u):$(id -g)" "$MEDIA_DIR/inbox"
@@ -90,12 +90,12 @@ OnUnitActiveSec=5min
 WantedBy=timers.target
 EOF
 sudo systemctl daemon-reload
-sudo systemctl enable --now clio-tidy.timer >/dev/null 2>&1 && echo "✓ On"
+sudo systemctl enable --now clio-tidy.timer >/dev/null 2>&1 && echo "  ✓ On"
 
 MADE=0
 if [ -n "${MYTHSTEAD_PASS:-}" ]; then
   OUT=$(python3 "$(cd "$(dirname "$0")/../.." && pwd)/tools/first-accounts.py" clio "http://127.0.0.1:$PORT" "$MEDIA_DIR" 2>&1) && MADE=1
-  echo "✓ $OUT"
+  echo "  ✓ $OUT"
 fi
 
 say "Clio's own app (the same look as Apollo and Phantasos)"
@@ -103,6 +103,8 @@ bash "$(dirname "${BASH_SOURCE[0]}")/web-setup.sh"
 CPORT=$(grep -oP '^PORT_CLIO=\K[0-9]+' "$HOME/.mythstead/settings.env" 2>/dev/null || echo 8098)
 CTS=$(grep -oP '^TS_CLIO=\K[0-9]+' "$HOME/.mythstead/settings.env" 2>/dev/null || echo 4444)
 
+# From the installer these last steps are in its closing to-do list and emergency kit instead
+if ! by_installer || [ "$MADE" = 0 ]; then
 say "Done"
 echo "  Clio:  http://localhost:$CPORT      Anywhere:  https://$HOST:$CTS"
 echo "  (Audiobookshelf, underneath, for its phone app:  $URL)"
@@ -120,3 +122,4 @@ fi
 echo "  On your phone: open Clio's address and Add to Home screen. For offline listening, the 'Audiobookshelf' app, server address:"
 echo "       $URL"
 echo "  New books: drop them in $MEDIA_DIR/inbox (or the Olympus drop box). They're filed by author and title."
+fi

@@ -17,18 +17,11 @@ if ! command -v python3 >/dev/null; then
   echo "python3 is missing — install it with: sudo apt install python3"; exit 1
 fi
 
-# From the installer: download and package messages go to the install log, not the screen (shown if something fails)
-quiet(){
-  [ -n "${MYTHSTEAD:-}" ] || { "$@"; return; }
-  local out rc; out=$("$@" 2>&1) && rc=0 || rc=$?
-  printf '%s\n' "$out" >>"${MYTHSTEAD_LOG:-/dev/null}"
-  [ $rc = 0 ] || printf '%s\n' "$out" | tail -n 15
-  return $rc
-}
+. "$(dirname "${BASH_SOURCE[0]}")/../../tools/look.sh"   # say, quiet, chatter: one tidy block per app under the installer
 
 # ---------- 1. Jellyfin ----------
 if ! dpkg -s jellyfin >/dev/null 2>&1; then
-  echo "  Installing Jellyfin (the films server Phantasos uses, about 150 MB)…"
+  say "Installing Jellyfin (the films server Phantasos uses, about 150 MB)"
   . /etc/os-release
   # Ubuntu family (Mint 22 -> noble) uses Jellyfin's ubuntu repo; Debian, Raspberry Pi OS and LMDE use its debian one
   if [ -n "${UBUNTU_CODENAME:-}" ]; then DISTRO=ubuntu; SUITE=$UBUNTU_CODENAME; else DISTRO=debian; SUITE="${DEBIAN_CODENAME:-$VERSION_CODENAME}"; fi
@@ -47,7 +40,7 @@ EOF
   quiet sudo apt-get install -y jellyfin
   quiet sudo systemctl enable --now jellyfin
 else
-  echo "Jellyfin is already installed."
+  by_installer || echo "Jellyfin is already installed."
 fi
 
 # ---------- 2. Media folders ----------

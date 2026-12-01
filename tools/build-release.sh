@@ -39,6 +39,18 @@ s = open(p).read().replace("{{SELLER_NAME}}", name).replace("{{SUPPORT_EMAIL}}",
 open(p, "w").write(s)
 PY
 done
+# the README has Linux-only and Windows-only parts: each download keeps just its own
+python3 - "$STAGE/$NAME/README.md" "$( [ $WINDOWS = 1 ] && echo windows || echo linux )" <<'PY'
+import re, sys
+p, keep = sys.argv[1:]
+drop = "linux" if keep == "windows" else "windows"
+s = open(p).read()
+s = re.sub(rf"<!-- {drop} -->\n.*?<!-- /{drop} -->\n", "", s, flags=re.S)
+s = re.sub(rf"<!-- /?{keep} -->\n", "", s)
+s = re.sub(r"\n{3,}", "\n\n", s)
+open(p, "w").write(s)
+PY
+if grep -n "<!--" "$STAGE/$NAME/README.md"; then echo "✗ README markers left over."; rm -rf "$STAGE"; exit 1; fi
 if grep -rl "{{[A-Z_]*}}" "$STAGE/$NAME" --include='*.md' --include='*.txt'; then echo "✗ Unfilled {{…}} left in the files above."; rm -rf "$STAGE"; exit 1; fi
 if [ $WINDOWS = 1 ]; then
   # Windows download: "Mythstead Setup" + its scripts, with the same Mythstead inside (run in WSL)

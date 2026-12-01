@@ -15,14 +15,7 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 MUSIC_DIR="${MUSIC_DIR:-/srv/media/music}"
 NAVIDROME_URL="${NAVIDROME_URL:-http://127.0.0.1:4533}"
 bold() { printf '\033[1m%s\033[0m\n' "$*"; }
-# From the installer: download and package messages go to the install log, not the screen (shown if something fails)
-quiet(){
-  [ -n "${MYTHSTEAD:-}" ] || { "$@"; return; }
-  local out rc; out=$("$@" 2>&1) && rc=0 || rc=$?
-  printf '%s\n' "$out" >>"${MYTHSTEAD_LOG:-/dev/null}"
-  [ $rc = 0 ] || printf '%s\n' "$out" | tail -n 15
-  return $rc
-}
+. "$(dirname "${BASH_SOURCE[0]}")/../../tools/look.sh"   # say, quiet, chatter: one tidy block per app under the installer
 
 command -v python3 >/dev/null || { echo "python3 is missing: sudo apt install python3"; exit 1; }
 command -v systemctl >/dev/null || { echo "This installer needs systemd (Ubuntu, Debian, Mint…)."; exit 1; }
@@ -38,7 +31,7 @@ fi
 
 # ---------- Navidrome ----------
 if [ "${SKIP_NAVIDROME:-0}" != "1" ] && ! dpkg -s navidrome >/dev/null 2>&1 && ! curl -fs "$NAVIDROME_URL/ping" >/dev/null 2>&1; then
-  if [ -n "$MYTHSTEAD" ]; then yn=y; echo "  Installing Navidrome (the music server Apollo uses)…"
+  if [ -n "$MYTHSTEAD" ]; then yn=y; say "Installing Navidrome (the music server Apollo uses)"
   else bold "Navidrome (the music server Apollo uses) isn't installed."; read -r -p "Install it now? [Y/n] " yn; fi
   if [[ ! "$yn" =~ ^[Nn] ]]; then
     ARCH=$(dpkg --print-architecture)
