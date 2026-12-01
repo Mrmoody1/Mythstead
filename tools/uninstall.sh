@@ -50,13 +50,14 @@ fi
 step "Stopping Mythstead's services"
 UNITS="olympus apollo phantasos clio athena hermes chrysos echo echo-voice echo-kokoro apollo-tidy.timer phantasos-tidy.timer clio-tidy.timer athena-dump.timer hermes-dump.timer
   argus-health.timer iris-scan.timer talos-check.timer mythstead-update.timer mythstead-backup.timer chrysos-sync.timer
-  aegis-switch aegis-switch-check.timer"
+  aegis-switch aegis-switch-check.timer mythstead-pc-report mythstead-pc-drives.timer"
 for u in $UNITS; do sudo systemctl disable --now "$u" >/dev/null 2>&1; done
 for u in $UNITS; do
   base=${u%.timer}
   sudo rm -f "/etc/systemd/system/$base.service" "/etc/systemd/system/$base.timer"
 done
 sudo rm -f /usr/lib/systemd/system-sleep/aegis-switch
+sudo rm -rf /opt/mythstead-pc-report /etc/mythstead-pc-report   # the PC report helper (Settings › PCs), if this PC has it
 sudo rm -rf /opt/echo /var/lib/echo   # voice control: the program, its speech model, your own words and screen names
 sudo systemctl daemon-reload; done_
 
@@ -70,23 +71,27 @@ sudo docker rm -f mythstead-ntfy >/dev/null 2>&1; done_
 
 # 4. Native apps: Navidrome, Jellyfin, AdGuard Home
 step "Removing Navidrome, Jellyfin and AdGuard Home"
-for p in navidrome jellyfin; do
-  dpkg -s "$p" >/dev/null 2>&1 && sudo apt-get $( [ $EVERYTHING = 1 ] && echo purge || echo remove ) -y -qq "$p" "${p}-server" "${p}-web" >/dev/null 2>&1
-done
+# only the packages that are really here: apt removes nothing at all if one name in the list doesn't exist
+PKGS=""; for p in navidrome jellyfin jellyfin-server jellyfin-web; do dpkg -s "$p" >/dev/null 2>&1 && PKGS="$PKGS $p"; done
+[ -n "$PKGS" ] && sudo apt-get $( [ $EVERYTHING = 1 ] && echo purge || echo remove ) -y -qq $PKGS >/dev/null 2>&1
 [ -x /opt/AdGuardHome/AdGuardHome ] && sudo /opt/AdGuardHome/AdGuardHome -s uninstall >/dev/null 2>&1
-sudo rm -rf /etc/systemd/system/AdGuardHome.service.d; sudo systemctl daemon-reload; done_
+sudo rm -rf /etc/systemd/system/AdGuardHome.service.d; sudo systemctl daemon-reload
+if command -v ufw >/dev/null; then   # Aegis's firewall openings for your Tailscale devices
+  for proto in udp tcp; do sudo ufw delete allow in on tailscale0 to any port 53 proto $proto >/dev/null 2>&1; done
+fi
+done_
 
 # 5. Phone addresses (only Mythstead's own; anything else you serve over Tailscale is left alone)
 step "Removing the phone addresses"
 for p in ${TS_OLYMPUS:-} ${TS_APOLLO:-} ${TS_CLIO:-} ${TS_PHANTASOS:-} ${TS_CERBERUS:-} ${TS_BUDGET:-} ${TS_INVESTMENTS:-} ${TS_NTFY:-} \
-         ${TS_ODYSSEUS:-} 6443 4443 4553 8843 7843 9123; do
+         ${TS_ODYSSEUS:-} ${TS_HERMES:-7844} ${TS_NEXTCLOUD:-7843} ${TS_ATHENA:-8843} 6443 4443 4553 9123; do
   [ -n "$p" ] && timeout 15 sudo tailscale serve --https="$p" off >/dev/null 2>&1
 done; done_
 
 # 6. Commands and permissions
 step "Removing Mythstead's commands"
 sudo rm -f /usr/local/bin/{mythstead,mythstead-serve,mythstead-perf,mythstead-update,argus-health,iris-scan,talos-check,aegis-switch,chrysos-sync}
-sudo rm -f /etc/sudoers.d/{mythstead-serve,mythstead-perf,mythstead-update,mythstead-talos,mythstead-restore}
+sudo rm -f /etc/sudoers.d/{mythstead-serve,mythstead-perf,mythstead-update,mythstead-talos,mythstead-restore,91-mythstead-pc}
 done_
 echo "  ${G}Kept${R} your backups and the tool that reads them. See what's there:  sudo mythstead-backup list"
 
@@ -104,3 +109,5 @@ echo
 echo "${G}${B}Mythstead is removed.${R} Your media is still in $MEDIA."
 [ $EVERYTHING = 0 ] && echo "Your app data is kept. Run the installer again any time to bring it all back."
 echo "Docker and Tailscale are still installed. To remove them too:  sudo apt remove docker.io tailscale"
+echo "Done with this PC for good? Remove it from Tailscale too (https://login.tailscale.com/admin/machines), or a"
+echo "reinstall gets a new name with -1 on the end."
