@@ -16,6 +16,7 @@ else
   while busy "$PORT"; do PORT=$((PORT + 1)); done
   sudo install -d -m 755 /opt/mythstead-ntfy/cache
   sudo docker rm -f mythstead-ntfy >/dev/null 2>&1 || true
+  sudo docker pull -q binwiederhier/ntfy >/dev/null 2>&1 || true   # quietly first: its progress lines came out jumbled
   sudo docker run -d --name mythstead-ntfy --restart unless-stopped \
     -p "127.0.0.1:$PORT:80" -v /opt/mythstead-ntfy/cache:/var/cache/ntfy \
     -e NTFY_BASE_URL="http://127.0.0.1:$PORT" -e NTFY_CACHE_FILE=/var/cache/ntfy/cache.db \

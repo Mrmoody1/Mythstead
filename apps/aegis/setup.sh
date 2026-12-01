@@ -173,7 +173,13 @@ PY
 [ "${1:-}" = home ] && { aegis_home "${2:-on}"; exit $?; }
 if [ ! -x "$DIR/AdGuardHome" ]; then
   say "Installing AdGuard Home from its official source"
-  curl -fsSL https://raw.githubusercontent.com/AdguardTeam/AdGuardHome/master/scripts/install.sh | sudo sh -s -- -v
+  if [ -n "${MYTHSTEAD:-}" ]; then   # from the installer: its long list of addresses goes to the install log (shown if it fails)
+    out=$(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/AdguardTeam/AdGuardHome/master/scripts/install.sh | sudo sh -s -- 2>&1) && rc=0 || rc=$?
+    printf '%s\n' "$out" >>"${MYTHSTEAD_LOG:-/dev/null}"
+    [ $rc = 0 ] || { printf '%s\n' "$out" | tail -n 15; exit 1; }
+  else
+    curl -fsSL https://raw.githubusercontent.com/AdguardTeam/AdGuardHome/master/scripts/install.sh | sudo sh -s -- -v
+  fi
 fi
 
 # Start after Tailscale, and keep trying if its address isn't there yet (for example just after start-up)

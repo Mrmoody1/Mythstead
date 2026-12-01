@@ -304,7 +304,13 @@ acct(){
   local out rc
   out=$(MYTHSTEAD_USER="$MYTHSTEAD_USER" MYTHSTEAD_PASS="$MYTHSTEAD_PASS" python3 "$DEST/tools/first-accounts.py" "$@" 2>&1) && rc=0 || rc=$?
   echo "first-accounts $1: $out (rc $rc)" >>"$LOG"
-  if [ $rc = 0 ] || [ $rc = 3 ]; then ok "$out"; else warn "$out"; fi
+  if [ $rc = 0 ] || [ $rc = 3 ]; then ok "$out"; return 0; fi
+  warn "$out"
+  case $1 in   # so nobody is left without a way in
+    navidrome) echo "    Make it yourself: open http://localhost:${PORT_NAVIDROME:-4533} and create the account there (same username and password)." ;;
+    jellyfin)  echo "    Make it yourself: open http://localhost:${PORT_JELLYFIN:-8096}, create the account, and add a Movies library ($MEDIA_DIR/movies) and a Shows library ($MEDIA_DIR/shows)." ;;
+  esac
+  return 0
 }
 
 ODYSSEUS_URL=$(setting ODYSSEUS_URL "$ODYSSEUS_URL_DEFAULT"); ODYSSEUS_DIR=$(setting ODYSSEUS_DIR "")
@@ -325,7 +331,7 @@ elif [ $DO_BACKUP = 1 ]; then
   echo
   echo "  Backups can go to a folder on a second drive (internal or USB). Drives I can see:"
   DRIVES=$(lsblk -rno MOUNTPOINT,SIZE,LABEL 2>/dev/null | awk '$1 ~ /^\/(media|mnt|run\/media)/ {printf "     %s  (%s %s)\n", $1, $2, $3}' || true)
-  echo "${DRIVES:-     (none found. Plug in a USB drive first if you want one, or add a cloud.)}"
+  echo "${DRIVES:-     (none found. A drive shows here once it is formatted and opened in the Files app. Or skip this and add one later in ${HOME_NAME} › Settings › Backups.)}"
   BACKUP_DIR=$(ask_path "Folder for backups, or leave empty for cloud only" "$BACKUP_DIR" 1 "")
 fi
 
@@ -425,7 +431,7 @@ fi
 find "$DEST" -name '*.sh' -exec chmod +x {} +
 ok "Done"
 
-export MYTHSTEAD=1 MEDIA_DIR MYTHSTEAD_SETTINGS="$SETTINGS"
+export MYTHSTEAD=1 MEDIA_DIR MYTHSTEAD_SETTINGS="$SETTINGS" MYTHSTEAD_LOG="$LOG"
 set -a; . "$SETTINGS"; set +a
 RESULT=$(mktemp)
 run_app(){ # name, script
