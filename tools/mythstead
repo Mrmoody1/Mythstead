@@ -282,7 +282,12 @@ PY
     ZIP="${2:-}"
     [ -n "$ZIP" ] || { echo "Usage: mythstead update ~/Downloads/mythstead-x.y.z.zip"; exit 1; }
     [ -f "$ZIP" ] || { echo "There's no file at $ZIP on this PC ($(hostname))."
-                       echo "Downloaded it on another PC? Copy it here first, from that PC:  scp the-update.zip $(id -un)@$(hostname):~"; exit 1; }
+                       FOUND=$(ls -t "$HOME"/Downloads/mythstead-*.zip 2>/dev/null | grep -v windows | head -3)
+                       if [ -n "$FOUND" ]; then   # a browser saves a second download as "name (1).zip"
+                         echo "These Mythstead downloads are in your Downloads folder (newest first):"; echo "$FOUND" | sed 's/^/  /'
+                         echo "Update with the newest:  mythstead update \"$(echo "$FOUND" | head -1)\""
+                       else echo "Downloaded it on another PC? Copy it here first, from that PC:  scp the-update.zip $(id -un)@$(hostname):~"; fi
+                       exit 1; }
     T=$(mktemp -d); unzip -q "$ZIP" -d "$T" || exit 1
     NEW=$(dirname "$(find "$T" -maxdepth 2 -name install.sh | head -1)")
     [ -f "$NEW/install.sh" ] || { echo "That zip doesn't look like a Mythstead download."; exit 1; }
