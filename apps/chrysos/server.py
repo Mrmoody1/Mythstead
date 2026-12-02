@@ -358,7 +358,7 @@ def overview(sess, m):
         for back in (1, 2, 3):
             pm = add_months(dt.date.fromisoformat(start), -back)
             ps, pe = month_bounds(pm.isoformat()[:7])
-            cut = min(add_months(t, -back), dt.date.fromisoformat(pe) - dt.timedelta(days=1)).isoformat() if m == month_of(t) else pe
+            cut = min(add_months(t, -back), dt.date.fromisoformat(pe) - dt.timedelta(days=1)).isoformat() if m == month_of(t) else (dt.date.fromisoformat(pe) - dt.timedelta(days=1)).isoformat()
             r = c.execute(f"""SELECT -SUM(t.amount) s FROM tx t LEFT JOIN categories k ON k.id=t.cat WHERE t.deleted IS NULL
                           AND (k.kind='spend' OR (t.cat IS NULL AND t.amount<0)) AND date>=? AND date<=? AND account IN ({qmarks(ids)})""", [ps, cut, *ids]).fetchone()
             prev.append(r["s"] or 0)

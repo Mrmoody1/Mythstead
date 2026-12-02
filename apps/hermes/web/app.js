@@ -66,7 +66,7 @@ const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const base = (p) => p.split('/').filter(Boolean).pop() || 'My files';
 const parent = (p) => '/' + p.split('/').filter(Boolean).slice(0, -1).join('/');
 const join = (a, b) => (a.replace(/\/+$/, '') + '/' + b).replace(/\/+/g, '/');
-const size = (b) => b == null ? '' : b < 1024 ? b + ' B' : b < 1048576 ? Math.round(b / 1024) + ' KB' : b < 1073741824 ? (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' MB' : (b / 1073741824).toFixed(1) + ' GB';
+const size = (b) => b == null ? '' : b < 1024 ? b + ' B' : b < 1048576 ? Math.round(b / 1024) + ' KB' : b < 1073741824 ? (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' MB' : b < 1099511627776 ? (b / 1073741824).toFixed(1) + ' GB' : (b / 1099511627776).toFixed(1) + ' TB';
 function ago(t){
   if (!t) return '';
   const s = Date.now() / 1000 - t, d = new Date(t * 1000);
