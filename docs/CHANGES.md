@@ -1,11 +1,5 @@
 # What's new
 
-## 1.0.1 (not released yet)
-- **Chrysos:** "usual by now" for a past month no longer counts the first day of the next month (rent on the 1st made a month look dearer than it was).
-- **Olympus:** the Apollo and Phantasos tiles line up exactly, whether or not something is playing.
-- **Hermes:** the folder title lines up with the text under it, and free space over 1,000 GB shows in TB.
-- **Athena:** no extra gap at the top of the home page when nothing has been read lately.
-
 ## 1.0.0 (the first release, 21 Nov 2026)
 Everything below is in the first download.
 - **Windows is a beta for now.** It installs and passes every check on Windows 11, but has been tried on fewer PCs than Linux. If anything goes wrong, run `mythstead selftest` (see docs/troubleshooting.md) and send the report it saves. Windows needs 8 GB of memory or more; with 4 GB it runs, but slowly. It's tested with Windows Defender: other antivirus programs may block setup (pause them while it runs).
